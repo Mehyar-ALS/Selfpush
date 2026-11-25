@@ -1,11 +1,13 @@
 # Proposed implementation backlog
 
-All tasks are unstarted. This is planning output, not a request to begin
-implementation. See `plan.md` for assumptions and platform evidence.
+The T0 deployment foundation is implemented; its container-runtime verification
+is pending the first GitHub Actions run (Docker is unavailable on the development
+host). Remaining product tasks are unstarted. See `plan.md` for assumptions and
+platform evidence and `../README.md` for the current runnable surface.
 Android-side slices are broken down further in `android-plan.md` section 14
 (A1-A11); each A-task names the T-task it serves.
 
-Paths below are proposed because no application or build tooling exists yet.
+Paths below are proposed except where the T0 implementation now exists.
 Each task should stay within approximately five implementation/test files;
 split it before starting if generated scaffolding or the chosen framework
 would make it larger. Select real test/build commands when the stack is approved.
@@ -14,6 +16,16 @@ For each task, run the focused tests described below and build affected clients.
 ## T0: Start the application with Docker Compose
 
 - [ ] Complete
+
+Implemented: Go HTTP startup/shutdown, embedded status page, validated settings,
+SQLite schema initialization, persistent attachment storage, container
+healthcheck, non-root image, Compose, and GHCR publishing after CI checks.
+Image publication follows pushes to `main`; the operator applies container
+updates manually. Authentication is explicitly disabled, and content/account
+routes are unavailable. Secret-file settings are deferred until authentication
+needs them. Local Go checks cover restart persistence and invalid configuration;
+the workflow adds fresh-container and recreation checks. Leave this task open
+until that container smoke test passes on a Docker host.
 
 Description: Establish the agreed Go HTTP application, embedded server-rendered
 HTML/CSS/JavaScript, SQLite, and local attachment volume. No Angular or separate

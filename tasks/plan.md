@@ -1,6 +1,6 @@
 # Selfpush
 
-Status: research-backed proposal; no application has been implemented.
+Status: server deployment foundation implemented; product features remain planned.
 Date: 2026-11-25.
 Android client details: see `android-plan.md` (architecture, modules, push
 abstraction, tasks A1-A11 mapped to T1-T9).
@@ -17,7 +17,9 @@ Confirmed scope: personal or family use, approximately 10 users, 30 enrolled
 devices, and 10 simultaneously connected clients on one server. Use Go,
 SQLite, local attachment storage, and a minimal HTML/CSS/JavaScript web
 interface. Deploy with Docker Compose. Android 17 support is required.
-Implementation requires a separate go-ahead; no application exists yet.
+Implementation started with the deployment foundation on 2026-11-25.
+See `../README.md` for the runnable surface and deployment instructions.
+Local login, device enrollment, and sharing remain unimplemented.
 
 Sharing happens only between devices owned by the same application account.
 Several people can have accounts on one server, but they cannot send to each
