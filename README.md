@@ -141,7 +141,7 @@ it. Never remove the volume to apply an ordinary image update.
 
 ## Local development
 
-Requires Go 1.27. The SQLite driver is pure Go; no C compiler or external
+Requires Go 1.27.4 or newer. The SQLite driver is pure Go; no C compiler or external
 database is required for ordinary builds. From PowerShell:
 
 ```powershell
