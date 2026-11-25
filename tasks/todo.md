@@ -1,0 +1,371 @@
+# Proposed implementation backlog
+
+All tasks are unstarted. This is planning output, not a request to begin
+implementation. See `plan.md` for assumptions and platform evidence.
+Android-side slices are broken down further in `android-plan.md` section 14
+(A1-A11); each A-task names the T-task it serves.
+
+Paths below are proposed because no application or build tooling exists yet.
+Each task should stay within approximately five implementation/test files;
+split it before starting if generated scaffolding or the chosen framework
+would make it larger. Select real test/build commands when the stack is approved.
+For each task, run the focused tests described below and build affected clients.
+
+## T0: Start the application with Docker Compose
+
+- [ ] Complete
+
+Description: Establish the agreed Go HTTP application, embedded server-rendered
+HTML/CSS/JavaScript, SQLite, and local attachment volume. No Angular or separate
+frontend build/runtime service. This foundation does not enable public access
+before authentication is implemented.
+
+Acceptance:
+- Default Compose runs the application with persistent storage and no required
+  Authelia, external database, queue, or frontend service.
+- Compose owns startup settings and secret-file references; invalid settings
+  fail explicitly without authentication fallback.
+- Document existing reverse-proxy/TLS requirements and separate optional
+  Authelia and push-distributor services.
+- The display name ("Selfpush") is set once in Go and once in
+  `.env` for Compose. Renaming it changes no API path, cookie, table, volume,
+  or storage path (see "Project name" in `plan.md`).
+
+Verification: Fresh Compose startup, invalid-config and missing-secret checks,
+and container recreation preserving database/settings/attachment fixtures.
+
+Dependencies: None.
+Likely files: proposed Go entry point, container build, Compose example,
+embedded web shell, startup tests.
+Scope: Medium; split generated scaffolding if necessary.
+
+## T1: Prove background delivery
+
+- [ ] Complete
+
+Description: Create a disposable Android transport spike against a minimal relay.
+Compare self-hosted UnifiedPush with optional FCM only if that dependency is
+accepted. Include the fetch-after-wake path rather than testing push receipt alone.
+
+Acceptance:
+- Receive and fetch a test item under Doze, screen-off, reboot, and network changes.
+- Record observed latency, battery behavior, and force-stop limitations.
+- Select one initial transport and document required distributor/credentials.
+
+Verification: Repeat a scripted device-state matrix on a target physical phone;
+include Android 17 LAN permission granted, denied, and revoked. Retain results
+with OS/app versions and transport configuration.
+
+Dependencies: None.
+Likely files: proposed `spikes/android-delivery` and its result record.
+Scope: Medium; keep the disposable spike separate from production clients.
+
+## T2: Prove notification access
+
+- [ ] Complete
+
+Description: Test opt-in Android notification listening and the available
+dismiss/reply actions using controlled notifications.
+
+Acceptance:
+- Detect creation, update, and removal after explicit access is granted.
+- Show supported reply actions and safely reject expired/missing actions.
+- Document behavior for a sensitive notification and denied/revoked access.
+
+Verification: Exercise a controlled test app plus target messaging apps on a
+physical phone, including Android 17; record the low-RAM API 29 limitation. Do
+not collect personal notification content.
+
+Dependencies: None.
+Likely files: proposed `spikes/android-notifications` and its result record.
+Scope: Medium.
+
+## Checkpoint: Feasibility
+
+- [ ] T1-T2 have recorded outcomes.
+- [ ] Target platforms, push dependency, stack, and distribution assumptions reviewed.
+- [ ] Stop or reduce scope if reliable background delivery is unacceptable.
+
+## T3a: Sign in with a standalone local account
+
+- [ ] Complete
+
+Description: Implement local username/password web login, operator-only initial
+administrator bootstrap/password reset, and protected application sessions.
+
+Acceptance:
+- An administrator-created account signs in without Authelia or email; no
+  public registration or unauthenticated first-visitor administrator setup.
+- Use maintained password hashing, rate-limited login, protected cookies,
+  session rotation, CSRF protection, and explicit local logout.
+- Compose selects the login mode; local password login is disabled in OIDC
+  mode and never activates automatically on provider failure.
+
+Verification: Bootstrap/reset and session tests; denied registration,
+invalid-password, brute-force limiting, CSRF, logout, and login-mode tests.
+
+Dependencies: T0, feasibility checkpoint approval.
+Likely files: proposed account/session migration, password module, login view,
+operator commands, authentication tests.
+Scope: Medium; split bootstrap from session handling if needed.
+
+## T3b: Sign in with optional Authelia
+
+- [ ] Complete
+
+Description: Add optional Authelia OIDC web login using the existing application
+sessions, with explicit admission rules and automatic application-account
+creation for allowed, previously unlinked identities.
+
+Acceptance:
+- Authorization Code + PKCE login honors the configured Authelia policy, maps
+  `(issuer, subject)` to a linked account or creates an allowed application
+  account, and sets a protected session.
+- Configure the first administrator explicitly; unknown users do not become
+  admins or gain access merely by signing in.
+- Invalid or replayed login responses fail, and local logout ends the app session.
+
+Verification: Integration test against a real Authelia instance, including
+MFA when configured; test issuer, signature, key rotation, audience, expiry,
+state, nonce, UserInfo subject, CSRF, spoofed headers, provider outage, and
+local logout.
+
+Dependencies: T3a.
+Likely files: proposed OIDC configuration, auth module, identity/session
+migration, login routes, integration tests.
+Scope: Medium; split provider setup from session handling if necessary.
+
+## T3c: Administer accounts and link external identities
+
+- [ ] Complete
+
+Description: Add the minimal authorized admin web interface for local account
+management, identity linking, and account/session/device revocation. Include a
+verified identity-linking flow for migration before normal OIDC admission.
+
+Acceptance:
+- An administrator links an OIDC-verified issuer/subject to an existing account;
+  its account ID, data, settings, and device credentials remain unchanged.
+- Reject duplicate identity mappings and attempts to merge populated accounts;
+  never auto-link by email or elevate an ordinary user to administrator.
+- Authorize and audit administration; display Compose-owned settings read-only
+  with secrets omitted, and never permit web changes to the login mode.
+
+Verification: Cross-user/non-admin denial, linking-request tampering/replay,
+duplicate identity conflicts, and local-to-OIDC migration checks. Confirm an
+identity-proof transaction neither creates a duplicate account nor grants a
+normal session, and retained device credentials still enforce ownership.
+
+Dependencies: T3b.
+Likely files: proposed identity-linking module, admin routes/views, account
+administration module, audit migration, administration tests.
+Scope: Medium; split linking from general account administration if needed.
+
+## T3: Enroll and revoke a device
+
+- [ ] Complete
+
+Description: Let a signed-in web user generate a single-use enrollment key,
+displayed as text/QR, which Android or the extension exchanges for an individual
+revocable device credential.
+
+Acceptance:
+- Only an authenticated user generates a key for their own account; it expires
+  after 10 minutes and can be cancelled before redemption.
+- Atomically consume the key and create one device; reject cancelled, expired,
+  concurrent/replayed redemptions and unauthorized key management.
+- Revocation blocks subsequent API use and closes active live connections.
+
+Verification: API tests for replay, expiry, cancellation, concurrent redemption,
+lost-response recovery, and cross-user access; text/QR Android enrollment in
+both web login modes. Check that logs contain no enrollment or device secrets.
+
+Dependencies: T3c.
+Likely files: proposed device migration, enrollment and device routes,
+web key-generation view, Android onboarding, enrollment tests.
+Scope: Medium.
+
+## T4: Send a note through the web inbox
+
+- [ ] Complete
+
+Description: Publish and retrieve owned notes with durable events and replay.
+
+Acceptance:
+- One transaction persists recipients, note, event, and outbox work.
+- Retried sends create one item; a reused key with changed input is rejected.
+- A second web session catches up after disconnect and server restart.
+- Recipients are limited to the sender's own devices; a device ID from another
+  account is rejected and the API offers no user, friend, or channel targets.
+
+Verification: Integration tests with concurrent duplicate requests and injected
+disconnects; confirm cursor expiry requires a snapshot.
+
+Dependencies: T3.
+Likely files: proposed inbox migration, inbox API/events module, outbox worker,
+web inbox view, integration tests.
+Scope: Medium; split event transport if it exceeds the file budget.
+
+## T5: Share a link with Android
+
+- [ ] Complete
+
+Description: Build the Android share-target/inbox slice using the selected
+transport and the established enrollment API.
+
+Acceptance:
+- Enroll and send a URL using the share sheet to a selected owned device.
+- Persist an offline send intent and reuse its idempotency key on retry.
+- Receive on the phone after wake-up; distinguish stored, received, and opened.
+
+Verification: Phone-to-web and web-to-phone scenarios with offline retries,
+reboot, the T1 state matrix, and Android 17 LAN permission handling.
+
+Dependencies: T1, T4.
+Likely files: proposed Android share activity, inbox screen, API/local repository,
+transport adapter, integration tests.
+Scope: Medium; scaffold/build configuration may require a separate setup task.
+
+## Checkpoint: Text sharing
+
+- [ ] T0, T3a-T3c, and T3-T5 focused tests and builds pass.
+- [ ] User can enroll, send a link, reconnect, and revoke the phone.
+- [ ] Retry/delivery indicators remain truthful under transport failure.
+
+## T6: Transfer a file
+
+- [ ] Complete
+
+Description: Add a bounded streaming upload and authenticated download path.
+
+Acceptance:
+- A completed upload can be attached and downloaded by its intended owner.
+- Oversized, interrupted, expired, and cross-user requests fail explicitly.
+- Orphaned uploads are reclaimed without deleting live attachments.
+
+Verification: Boundary-size and ownership tests; manually transfer a file
+between phone and web and compare its hash.
+
+Dependencies: T5.
+Likely files: proposed attachment migration, attachment API/storage module,
+Android file-share integration, web attachment view, attachment tests.
+Scope: Medium.
+
+## T7: Establish verified encrypted device pairing
+
+- [ ] Complete
+
+Description: Choose a maintained cryptographic implementation and define the
+key lifecycle for sensitive device-to-device content.
+
+Acceptance:
+- Verify device identity out of band and encrypt a payload to authorized devices.
+- A revoked device cannot obtain future keys; tampered payloads fail visibly.
+- Document recovery, metadata exposure, and the server-served web-client boundary.
+
+Verification: Cross-client test vectors plus wrong-key/tamper/revocation tests.
+Review the protocol and key storage before enabling sensitive content.
+
+Dependencies: T5.
+Likely files: proposed protocol specification, server key-envelope routes,
+Android crypto adapter, web crypto adapter, interoperability tests.
+Scope: Medium; protocol review may identify prerequisite work.
+
+## T8: Mirror selected Android notifications
+
+- [ ] Complete
+
+Description: Relay encrypted notification state for apps chosen on the phone.
+
+Acceptance:
+- Access is opt-in and limited by a local allowlist with a pause control.
+- Creation/update/removal converges after reconnect using revisions and a snapshot.
+- Server logs/backups contain no plaintext mirrored bodies; relay data expires.
+
+Verification: Controlled notification lifecycle tests with reordered/duplicate
+events, missed removals, permission revocation, and sensitive content.
+
+Dependencies: T2, T7.
+Likely files: proposed Android listener/filters, relay projection module,
+web notification view, notification tests.
+Scope: Medium.
+
+## T9: Invoke a supported notification action
+
+- [ ] Complete
+
+Description: Route a permitted dismiss/reply action back to the originating phone.
+
+Acceptance:
+- Only a verified authorized device can invoke the advertised action.
+- Bind a command to source notification/revision; reject stale or expired commands.
+- Deduplicate execution; after an ambiguous crash report unknown, without
+  automatically re-invoking the external action.
+
+Verification: Replay, stale-action, revoked-device, and crash-boundary tests;
+confirm UI shows pending/succeeded/failed/unknown correctly.
+
+Dependencies: T8.
+Likely files: proposed command migration, command API, Android executor,
+web action UI, command tests.
+Scope: Medium.
+
+## Checkpoint: Private mirroring
+
+- [ ] T6-T9 focused tests and builds pass.
+- [ ] Pairing/revocation, privacy boundaries, and recovery reviewed.
+- [ ] Unsupported apps and actions are documented; no full-mirroring guarantee.
+
+## T10: Send the current browser tab
+
+- [ ] Complete
+
+Description: Add a Chromium extension for sending the current URL or selection.
+Keep Firefox support a separate compatibility decision.
+
+Acceptance:
+- Redeem a web-generated enrollment key, choose a target, and send from
+  toolbar/context menu; use the resulting device credential without local or
+  Authelia password collection in the extension.
+- Resume correctly after worker termination and browser restart.
+- Display the browser-closed limitation and request only necessary permissions.
+
+Verification: Extension integration test that terminates the worker between
+events, plus send/reconnect checks on the supported browser version.
+
+Dependencies: T4.
+Likely files: proposed extension manifest, worker, popup, shared API client,
+extension integration tests.
+Scope: Medium.
+
+## T11: Deploy and restore the service
+
+- [ ] Complete
+
+Description: Harden the T0 Compose deployment, add persistent operational
+settings to the admin web interface, and document backup/restore.
+
+Acceptance:
+- Standalone and optional-Authelia Compose deployments have TLS/private-network
+  instructions, no sample secrets, documented callbacks/provider reachability,
+  account linking, operator recovery, and account/session/device revocation.
+- Authorized web changes to retention/upload limits persist across restart;
+  reject invalid changes and leave Compose-owned startup settings read-only.
+- Scoped automation tokens publish a note but cannot read notifications.
+- A consistent encrypted backup restores a known note and file on a fresh instance.
+
+Verification: Fresh-host Compose smoke scenarios in both login modes;
+settings persistence/authorization checks, restore exercise and token-scope
+tests; inspect logs for credentials and message bodies.
+
+Dependencies: T6.
+Likely files: proposed admin settings routes/views, operations guide,
+token module, deployment smoke tests.
+Scope: Medium; split operational settings and token support if necessary.
+
+## Checkpoint: Release
+
+- [ ] All selected release tasks pass their acceptance criteria.
+- [ ] Remaining optional tasks are explicitly deferred.
+- [ ] Real-device delivery limits and the encryption scope are published.
+- [ ] Backup restore succeeds and a human approves release.
