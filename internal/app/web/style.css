@@ -28,6 +28,8 @@ main { max-width: 44rem; margin: 3rem auto; padding: 0 1.25rem; }
 h1 { margin: 0; font-size: 2rem; line-height: 1.25; }
 h2 { margin: 0 0 0.75rem; font-size: 1.125rem; }
 p { margin: 0 0 1rem; }
+ol { padding-left: 1.5rem; }
+li { margin-bottom: 0.5rem; }
 .eyebrow, footer { color: var(--muted); font-size: 0.875rem; }
 .eyebrow { margin-bottom: 0.5rem; }
 .intro { margin-top: 0.75rem; }
@@ -40,7 +42,35 @@ section {
 }
 section p:last-child { margin-bottom: 0; }
 a { color: var(--link); text-underline-offset: 0.2em; }
-a:focus-visible { outline: 2px solid var(--link); outline-offset: 0.25rem; }
+a:focus-visible, input:focus-visible, button:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 0.25rem;
+}
+label { display: block; font-weight: 600; margin-bottom: 0.5rem; }
+form { margin-bottom: 1rem; }
+input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  background: var(--background);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  font: inherit;
+}
+button {
+  padding: 0.5rem 1rem;
+  background: var(--link);
+  color: var(--background);
+  border: 0;
+  border-radius: 0.25rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.65; cursor: wait; }
+.help { color: var(--muted); font-size: 0.875rem; margin-top: 0.5rem; }
+.status { margin-top: 0.75rem; }
+.status:empty { margin: 0; }
 code { overflow-wrap: anywhere; }
 @media (max-width: 30rem) {
   main { margin: 1.5rem auto; }

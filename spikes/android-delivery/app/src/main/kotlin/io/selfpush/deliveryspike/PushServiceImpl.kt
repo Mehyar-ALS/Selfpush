@@ -19,23 +19,19 @@ class PushServiceImpl : PushService() {
     }
 
     override fun onMessage(message: PushMessage, instance: String) {
-        if (!message.decrypted) {
-            SpikeStore.status(this, "Push payload could not be decrypted; fetch skipped")
+        val itemId = itemIdFromPush(message)
+        if (itemId == null) {
+            val status = if (message.decrypted) {
+                "Push received with invalid item reference"
+            } else {
+                "Unencrypted or undecryptable push has an invalid item reference"
+            }
+            SpikeStore.status(this, status)
             return
         }
 
-        val itemId = try {
-            JSONObject(message.content.toString(Charsets.UTF_8)).getString("item_id")
-        } catch (_: JSONException) {
-            SpikeStore.status(this, "Push received with invalid item reference")
-            return
-        }
-        if (!ITEM_ID.matches(itemId)) {
-            SpikeStore.status(this, "Push received with invalid item reference")
-            return
-        }
-
-        SpikeStore.status(this, "Push received; durable fetch queued")
+        val pushType = if (message.decrypted) "Push" else "Unencrypted test push"
+        SpikeStore.status(this, "$pushType received; durable fetch queued")
         val request = OneTimeWorkRequestBuilder<FetchItemWorker>()
             .setInputData(Data.Builder().putString(FetchItemWorker.ITEM_ID, itemId).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
@@ -55,8 +51,17 @@ class PushServiceImpl : PushService() {
     override fun onTempUnavailable(instance: String) {
         SpikeStore.status(this, "UnifiedPush distributor temporarily unavailable")
     }
+}
 
-    companion object {
-        private val ITEM_ID = Regex("^[A-Za-z0-9_-]{22}$")
+private val ITEM_ID = Regex("^[A-Za-z0-9_-]{22}$")
+
+internal fun itemIdFromPush(message: PushMessage): String? {
+    // This disposable spike accepts unencrypted item IDs, never personal content.
+    return try {
+        val itemId = JSONObject(message.content.toString(Charsets.UTF_8)).opt("item_id") as? String
+            ?: return null
+        itemId.takeIf(ITEM_ID::matches)
+    } catch (_: JSONException) {
+        null
     }
 }

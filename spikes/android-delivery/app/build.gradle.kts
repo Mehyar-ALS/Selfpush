@@ -30,4 +30,6 @@ kotlin {
 dependencies {
     implementation("org.unifiedpush.android:connector:3.3.6")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20260814")
 }

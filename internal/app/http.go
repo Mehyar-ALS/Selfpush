@@ -19,6 +19,7 @@ var statusTemplate = template.Must(template.ParseFS(assets, "web/index.html"))
 
 func Handler(db *sql.DB, logger *slog.Logger, version string) http.Handler {
 	mux := http.NewServeMux()
+	registerDeliveryTest(mux, logger)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})

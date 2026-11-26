@@ -58,11 +58,12 @@ Scope: Medium; split generated scaffolding if necessary.
 Description: Create a disposable Android transport spike against a minimal relay.
 Compare self-hosted UnifiedPush with optional FCM only if that dependency is
 accepted. Include the fetch-after-wake path rather than testing push receipt alone.
-The disposable receiver and authenticated in-memory relay are in
-`../spikes/android-delivery/`. The build currently targets API 36; API 37 LAN
-permission behavior and real-device delivery results remain unverified.
-Progress: spike scaffold and relay are implemented and build; physical-device
-matrix still needs to run.
+The disposable receiver and token-protected in-memory relay are in
+`../spikes/android-delivery/`. The website also offers a synthetic-only test
+page and fixed item; it is not the product inbox. The build currently targets
+API 36; API 37 LAN permission behavior and real-device delivery results remain
+unverified. Progress: spike scaffold and test paths are implemented;
+physical-device matrix still needs to run.
 
 Acceptance:
 - Receive and fetch a test item under Doze, screen-off, reboot, and network changes.

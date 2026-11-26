@@ -4,7 +4,8 @@ A self-hosted service for sharing content between your own devices.
 This first implementation is a **deployment foundation only**: a Go HTTP
 server, embedded status page, SQLite database, and persistent attachment
 directory. Login, enrollment, sharing, and Android delivery are not implemented.
-There is no unauthenticated setup or content API.
+There is no unauthenticated setup or personal-content API. A disposable Android
+delivery test exposes one fixed synthetic item; it is not the product inbox.
 
 Keep the instance on localhost or a private test network. Do not expose it
 publicly or store personal data yet. A healthy container means the foundation
@@ -193,9 +194,17 @@ Do not pull that local-only tag from GHCR.
 | Request | Response |
 |---|---|
 | `GET /` | Static server-foundation status page with build revision; no settings or secrets |
+| `GET /delivery-test` | Browser UI for sending a synthetic Android delivery hint |
+| `GET /delivery-test.js` | Client-side test sender; the endpoint is not sent to or stored by Selfpush |
+| `GET /v1/items/ZGVsaXZlcnktdGVzdC0wMQ` | Fixed synthetic test item, using the public spike token |
 | `GET /healthz` | `200 {"status":"ok"}` when the HTTP process is alive |
 | `GET /readyz` | `200 {"status":"ok"}` when the database connection responds; otherwise `503 {"status":"unavailable"}` |
 | Unimplemented routes, including `/api/v1/*` | `404 {"error":{"code":"NOT_FOUND","message":"Endpoint not available"}}` |
+
+The delivery test token is public and provides no security. The test page sends
+an unencrypted item ID directly from the browser to the HTTPS UnifiedPush
+distributor. It does not create items or send personal content. See the
+[spike instructions](spikes/android-delivery/README.md).
 
 Health routes also accept `HEAD`. Readiness is a database connection probe,
 not a continuous disk-capacity, attachment-integrity, or product-readiness test.
@@ -211,5 +220,6 @@ share the persistent volume; settings have a reserved table but no editing API.
 The schema version is transactional and refuses unknown future versions.
 
 The product scope and remaining work are in [tasks/plan.md](tasks/plan.md)
-and [tasks/todo.md](tasks/todo.md). The web shell deliberately exposes no
-account or content operations until authentication is implemented.
+and [tasks/todo.md](tasks/todo.md). Apart from the synthetic delivery fixture,
+the web shell exposes no account or content operations until authentication is
+implemented.

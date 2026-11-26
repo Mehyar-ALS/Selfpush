@@ -11,7 +11,32 @@ It targets API 36 for this first build. Retest with `compileSdk` and
 `targetSdk` 37 when the API 37 SDK and a target device are available; this
 build does not verify Android 17's local-network permission behavior.
 
-## Run the relay
+## Test with the website and phone
+
+After the website runs this version and the updated debug APK is installed:
+
+1. Open the website's `/delivery-test` page on the phone.
+2. In the spike app, save the website's HTTPS origin as the relay URL and use
+   the public token shown on the page. Select a UnifiedPush distributor such as
+   ntfy, register, and grant notification permission.
+3. Copy the push endpoint from the app, switch back to the website, paste it,
+   and select **Send test push**. Keep the endpoint private.
+4. Look for **Fetched from relay: Delivery check** in notifications. Reopen the
+   app to refresh its last event and fetched item, and compare the event time
+   with the test.
+
+The website serves one fixed synthetic fixture; it does not create a durable
+product inbox. The browser sends the unencrypted item ID directly to the
+distributor's HTTPS endpoint, without sending the endpoint to Selfpush. The
+distributor must permit browser cross-origin publishing. A send confirmation
+means the distributor accepted the hint, not that the phone received it.
+This path has not yet been verified on a physical device.
+
+The test token is public, not authentication. Never use personal data or a
+production credential in this spike. Unencrypted hints are accepted only as
+item references; the app validates the ID and fetches from its configured relay.
+
+## Alternative: run the LAN relay
 
 Use synthetic content only. The relay is in-memory, expires items after one
 hour, caps storage at 100 items, and requires a bearer token. For testing, the
