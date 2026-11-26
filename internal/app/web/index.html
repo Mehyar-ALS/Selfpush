@@ -15,11 +15,25 @@
       <h1>{{.Name}}</h1>
       <p class="intro">The HTTP server is running.</p>
     </header>
+    <section aria-labelledby="account">
+      <h2 id="account">Account</h2>
+      {{- if not .LoginEnabled}}
+      <p>Sign-in is disabled on this server (<code>APP_LOGIN_MODE=disabled</code>).</p>
+      {{- else if .User}}
+      <p>Signed in as <strong>{{.User.Username}}</strong>{{if .User.IsAdmin}} (administrator){{end}}.</p>
+      <form method="post" action="/logout"><button type="submit">Sign out</button></form>
+      {{- else if eq .Setup "bootstrap"}}
+      <p>No administrator exists yet. <a href="/setup">Create the administrator</a>
+        with the one-time setup code from the server log.</p>
+      {{- else}}
+      <p><a href="/login">Sign in</a> with your account.</p>
+      {{- end}}
+    </section>
     <section aria-labelledby="availability">
       <h2 id="availability">Not ready for personal data</h2>
-      <p>Sign-in, device enrollment, and sharing are not implemented.
-        No account or personal-content endpoints are enabled.</p>
-      <p>Keep this instance on localhost or a private network while testing.</p>
+      <p>Device enrollment and sharing are not implemented.
+        No personal-content endpoints are enabled.</p>
+      <p>Do not store personal data on this instance yet.</p>
       <p><a href="/delivery-test">Try the Android delivery test</a> with a synthetic item.</p>
     </section>
     <section aria-labelledby="checks">

@@ -17,9 +17,13 @@ var assets embed.FS
 
 var statusTemplate = template.Must(template.ParseFS(assets, "web/index.html"))
 
-func Handler(db *sql.DB, logger *slog.Logger, version string) http.Handler {
+// Handler serves the application. auth is nil when login is disabled.
+func Handler(db *sql.DB, auth *Auth, logger *slog.Logger, version string) http.Handler {
 	mux := http.NewServeMux()
 	registerDeliveryTest(mux, logger)
+	if auth != nil {
+		auth.register(mux)
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -34,12 +38,22 @@ func Handler(db *sql.DB, logger *slog.Logger, version string) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		data := struct {
+			Name, Version, Setup string
+			LoginEnabled         bool
+			User                 *User
+		}{Name: DisplayName, Version: version, LoginEnabled: auth != nil}
+		if auth != nil {
+			user, err := auth.currentUser(r)
+			if err != nil {
+				logger.Error("load session", "error", err)
+				http.Error(w, "Unable to load session", http.StatusInternalServerError)
+				return
+			}
+			data.User, data.Setup = user, auth.setupName()
+		}
 		var body bytes.Buffer
-		err := statusTemplate.Execute(&body, struct {
-			Name    string
-			Version string
-		}{DisplayName, version})
-		if err != nil {
+		if err := statusTemplate.Execute(&body, data); err != nil {
 			logger.Error("render status page", "error", err)
 			http.Error(w, "Unable to render status page", http.StatusInternalServerError)
 			return
@@ -54,17 +68,28 @@ func Handler(db *sql.DB, logger *slog.Logger, version string) http.Handler {
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusNotFound, map[string]any{
-			"error": map[string]string{"code": "NOT_FOUND", "message": "Endpoint not available"},
-		})
-	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { notFound(w) })
+	// Rejects cross-origin unsafe requests using Sec-Fetch-Site, or Origin
+	// versus Host for older browsers; SameSite=Lax cookies add depth.
+	csrf := http.NewCrossOriginProtection()
+	if auth != nil {
+		if err := csrf.AddTrustedOrigin(auth.publicURL); err != nil {
+			logger.Error("trust public origin", "error", err)
+		}
+	}
+	protected := csrf.Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-		mux.ServeHTTP(w, r)
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		protected.ServeHTTP(w, r)
+	})
+}
+
+func notFound(w http.ResponseWriter) {
+	writeJSON(w, http.StatusNotFound, map[string]any{
+		"error": map[string]string{"code": "NOT_FOUND", "message": "Endpoint not available"},
 	})
 }
 

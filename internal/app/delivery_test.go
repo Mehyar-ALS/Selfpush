@@ -15,7 +15,7 @@ func TestDeliveryTestFixture(t *testing.T) {
 	if id, err := base64.RawURLEncoding.DecodeString(deliveryTestItemID); err != nil || len(id) != 16 {
 		t.Fatalf("fixture ID is not a valid spike item ID: %v", err)
 	}
-	handler := Handler(nil, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
+	handler := Handler(nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
 
 	for _, tc := range []struct {
 		name, method, path, token string
@@ -60,7 +60,7 @@ func TestDeliveryTestFixture(t *testing.T) {
 }
 
 func TestDeliveryTestPage(t *testing.T) {
-	handler := Handler(nil, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
+	handler := Handler(nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/delivery-test", nil))
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `data-item-id="`+deliveryTestItemID+`"`) {

@@ -21,7 +21,12 @@ func TestConfig(t *testing.T) {
 		{name: "defaults"},
 		{name: "https", env: map[string]string{"APP_PUBLIC_URL": "https://push.example.com", "APP_LISTEN_ADDR": "[::]:9090"}},
 		{name: "loopback", env: map[string]string{"APP_PUBLIC_URL": "http://127.0.0.1:8080"}},
-		{name: "invalid mode", env: map[string]string{"APP_LOGIN_MODE": "local"}, fail: true},
+		{name: "local", env: map[string]string{"APP_LOGIN_MODE": "local"}},
+		{name: "disabled", env: map[string]string{"APP_LOGIN_MODE": "disabled"}},
+		{name: "invalid mode", env: map[string]string{"APP_LOGIN_MODE": "password"}, fail: true},
+		{name: "reset user", env: map[string]string{"APP_PASSWORD_RESET_USER": "Admin"}},
+		{name: "invalid reset user", env: map[string]string{"APP_PASSWORD_RESET_USER": "bad name"}, fail: true},
+		{name: "reset without local login", env: map[string]string{"APP_LOGIN_MODE": "disabled", "APP_PASSWORD_RESET_USER": "admin"}, fail: true},
 		{name: "oidc unavailable", env: map[string]string{"APP_LOGIN_MODE": "oidc"}, fail: true},
 		{name: "public plaintext", env: map[string]string{"APP_PUBLIC_URL": "http://push.example.com"}, fail: true},
 		{name: "missing origin", env: map[string]string{"APP_PUBLIC_URL": "/relative"}, fail: true},
@@ -116,7 +121,7 @@ func TestHTTPFoundation(t *testing.T) {
 	}
 	defer db.Close()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	handler := Handler(db, logger, "<untrusted-build>")
+	handler := Handler(db, nil, logger, "<untrusted-build>")
 	for _, tc := range []struct {
 		method, path, contains string
 		status                 int

@@ -10,10 +10,19 @@ import (
 
 const DisplayName = "Selfpush"
 
+const (
+	LoginLocal    = "local"
+	LoginDisabled = "disabled"
+)
+
 type Config struct {
 	ListenAddr string
 	PublicURL  string
 	DataDir    string
+	LoginMode  string
+	// PasswordResetUser, when set, issues a one-time password reset code for
+	// that existing account at startup.
+	PasswordResetUser string
 }
 
 func LoadConfig(getenv func(string) string) (Config, error) {
@@ -27,9 +36,23 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		ListenAddr: value("APP_LISTEN_ADDR", ":8080"),
 		PublicURL:  value("APP_PUBLIC_URL", "http://localhost:8080"),
 		DataDir:    value("APP_DATA_DIR", "data"),
+		LoginMode:  value("APP_LOGIN_MODE", LoginLocal),
 	}
-	if mode := value("APP_LOGIN_MODE", "disabled"); mode != "disabled" {
-		return Config{}, fmt.Errorf("APP_LOGIN_MODE: only disabled is supported in this foundation; login is not implemented")
+	switch cfg.LoginMode {
+	case LoginLocal, LoginDisabled:
+	case "oidc":
+		return Config{}, fmt.Errorf("APP_LOGIN_MODE: oidc is not implemented yet; use local or disabled")
+	default:
+		return Config{}, fmt.Errorf("APP_LOGIN_MODE must be local or disabled")
+	}
+	if reset := getenv("APP_PASSWORD_RESET_USER"); reset != "" {
+		if cfg.LoginMode != LoginLocal {
+			return Config{}, fmt.Errorf("APP_PASSWORD_RESET_USER requires APP_LOGIN_MODE=local")
+		}
+		cfg.PasswordResetUser = normalizeUsername(reset)
+		if !validUsername(cfg.PasswordResetUser) {
+			return Config{}, fmt.Errorf("APP_PASSWORD_RESET_USER is not a valid username")
+		}
 	}
 	if err := ValidateListenAddr(cfg.ListenAddr); err != nil {
 		return Config{}, err
@@ -52,6 +75,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("APP_PUBLIC_URL requires HTTPS except on loopback")
 		}
 	}
+	cfg.PublicURL = u.Scheme + "://" + u.Host
 	cfg.DataDir, err = filepath.Abs(cfg.DataDir)
 	if err != nil {
 		return Config{}, fmt.Errorf("APP_DATA_DIR: %w", err)

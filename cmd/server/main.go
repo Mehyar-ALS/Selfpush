@@ -39,8 +39,8 @@ func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	startup, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
 	db, err := app.OpenStore(startup, cfg.DataDir)
-	cancel()
 	if err != nil {
 		return err
 	}
@@ -49,9 +49,16 @@ func run(logger *slog.Logger) error {
 			logger.Error("close database", "error", err)
 		}
 	}()
+	var auth *app.Auth
+	if cfg.LoginMode == app.LoginLocal {
+		if auth, err = app.NewAuth(startup, db, cfg, logger); err != nil {
+			return err
+		}
+	}
+	cancel()
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           app.Handler(db, logger, version),
+		Handler:           app.Handler(db, auth, logger, version),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -65,7 +72,7 @@ func run(logger *slog.Logger) error {
 	}
 	stopped := make(chan error, 1)
 	go func() { stopped <- srv.Serve(listener) }()
-	logger.Info("server started", "name", app.DisplayName, "version", version, "listen", listener.Addr().String(), "login", "disabled")
+	logger.Info("server started", "name", app.DisplayName, "version", version, "listen", listener.Addr().String(), "login", cfg.LoginMode)
 	select {
 	case err := <-stopped:
 		return err

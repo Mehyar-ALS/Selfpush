@@ -11,6 +11,32 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// migrations[n] upgrades schema version n to n+1. Never edit a released step.
+var migrations = []string{
+	`CREATE TABLE settings (
+		key TEXT PRIMARY KEY NOT NULL,
+		value TEXT NOT NULL
+	);`,
+	`CREATE TABLE users (
+		id TEXT PRIMARY KEY NOT NULL,
+		username TEXT NOT NULL UNIQUE,
+		password_hash TEXT NOT NULL,
+		is_admin INTEGER NOT NULL CHECK (is_admin IN (0, 1)),
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL
+	) STRICT;
+	CREATE TABLE sessions (
+		token_hash BLOB PRIMARY KEY NOT NULL,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		created_at INTEGER NOT NULL,
+		last_seen_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL
+	) STRICT;
+	CREATE INDEX sessions_user_id ON sessions(user_id);`,
+}
+
+var schemaVersion = len(migrations)
+
 func OpenStore(ctx context.Context, dataDir string) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Join(dataDir, "attachments"), 0700); err != nil {
 		return nil, fmt.Errorf("create attachment storage: %w", err)
@@ -68,18 +94,18 @@ func initializeStore(ctx context.Context, db *sql.DB) error {
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	switch version {
-	case 0:
-		if _, err := tx.ExecContext(ctx, `CREATE TABLE settings (
-			key TEXT PRIMARY KEY NOT NULL,
-			value TEXT NOT NULL
-		);
-		PRAGMA user_version=1;`); err != nil {
+	if version > schemaVersion {
+		return fmt.Errorf("unsupported database schema %d; restore a compatible backup before downgrading", version)
+	}
+	for _, step := range migrations[version:] {
+		if _, err := tx.ExecContext(ctx, step); err != nil {
 			return err
 		}
-	case 1:
-	default:
-		return fmt.Errorf("unsupported database schema %d; restore a compatible backup before downgrading", version)
+	}
+	if version < schemaVersion {
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version=%d", schemaVersion)); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

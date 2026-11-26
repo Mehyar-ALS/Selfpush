@@ -30,7 +30,9 @@ product inbox. The browser sends the unencrypted item ID directly to the
 distributor's HTTPS endpoint, without sending the endpoint to Selfpush. The
 distributor must permit browser cross-origin publishing. A send confirmation
 means the distributor accepted the hint, not that the phone received it.
-This path has not yet been verified on a physical device.
+On 2026-11-26 this path worked on a physical phone in normal state, after
+screen-off, after a network change, and after reboot (first push after reboot
+took a couple of minutes; otherwise seconds). Sustained Doze is still untested.
 
 The test token is public, not authentication. Never use personal data or a
 production credential in this spike. Unencrypted hints are accepted only as

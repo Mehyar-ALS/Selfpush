@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{{if .Reset}}Reset password{{else}}Create administrator{{end}} - {{.Name}}</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">{{.Name}} setup</p>
+      <h1>{{if .Reset}}Reset password{{else}}Create administrator{{end}}</h1>
+      <p class="intro">Enter the one-time setup code printed in the server log
+        (for example, <code>docker compose logs app</code>). The code works once
+        and is replaced when the server restarts.</p>
+    </header>
+    <section aria-label="{{if .Reset}}Reset password{{else}}Create administrator{{end}}">
+      {{- with .Error}}
+      <p class="error" role="alert">{{.}}</p>
+      {{- end}}
+      <form method="post" action="/setup">
+        <label for="code">Setup code</label>
+        <input id="code" name="code" autocomplete="one-time-code" autocapitalize="characters"
+          spellcheck="false" maxlength="64" required>
+        {{- if .Reset}}
+        <label for="username">Account</label>
+        <input id="username" name="username" value="{{.Username}}" autocomplete="username" readonly>
+        {{- else}}
+        <label for="username">Administrator username</label>
+        <input id="username" name="username" value="{{.Username}}" autocomplete="username"
+          autocapitalize="none" spellcheck="false" maxlength="64" required aria-describedby="username-help">
+        <p class="help" id="username-help">Lowercase letters, digits, dots, hyphens, and underscores.</p>
+        {{- end}}
+        <label for="password">New password</label>
+        <input id="password" name="password" type="password" autocomplete="new-password"
+          minlength="15" maxlength="256" required aria-describedby="password-help">
+        <p class="help" id="password-help">At least 15 characters. A passphrase of several random words works well.</p>
+        <label for="confirm">Confirm new password</label>
+        <input id="confirm" name="confirm" type="password" autocomplete="new-password"
+          minlength="15" maxlength="256" required>
+        <button type="submit">{{if .Reset}}Reset password and sign in{{else}}Create and sign in{{end}}</button>
+      </form>
+    </section>
+    <p><a href="/">Back to status</a></p>
+  </main>
+</body>
+</html>

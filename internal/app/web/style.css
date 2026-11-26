@@ -6,6 +6,7 @@
   --muted: #505c68;
   --border: #c9d0d6;
   --link: #07599c;
+  --error: #a4161a;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -15,6 +16,7 @@
     --muted: #b0bdc9;
     --border: #465361;
     --link: #8bc4f3;
+    --error: #ffa198;
   }
 }
 * { box-sizing: border-box; }
@@ -47,6 +49,15 @@ a:focus-visible, input:focus-visible, button:focus-visible {
   outline-offset: 0.25rem;
 }
 label { display: block; font-weight: 600; margin-bottom: 0.5rem; }
+form label:not(:first-child) { margin-top: 1rem; }
+form label ~ button { margin-top: 1.25rem; }
+.error {
+  color: var(--error);
+  border-left: 0.25rem solid var(--error);
+  padding-left: 0.75rem;
+  font-weight: 600;
+}
+input[readonly] { color: var(--muted); }
 form { margin-bottom: 1rem; }
 input {
   width: 100%;

@@ -16,7 +16,7 @@ FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0
 RUN addgroup -g 10001 app && adduser -D -H -u 10001 -G app app \
     && mkdir -p /data/attachments && chown -R app:app /data
 COPY --from=build /out/app /usr/local/bin/app
-ENV APP_LISTEN_ADDR=:8080 APP_DATA_DIR=/data APP_LOGIN_MODE=disabled
+ENV APP_LISTEN_ADDR=:8080 APP_DATA_DIR=/data APP_LOGIN_MODE=local
 USER 10001:10001
 EXPOSE 8080
 STOPSIGNAL SIGTERM

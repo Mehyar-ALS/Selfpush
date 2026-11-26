@@ -61,9 +61,16 @@ accepted. Include the fetch-after-wake path rather than testing push receipt alo
 The disposable receiver and token-protected in-memory relay are in
 `../spikes/android-delivery/`. The website also offers a synthetic-only test
 page and fixed item; it is not the product inbox. The build currently targets
-API 36; API 37 LAN permission behavior and real-device delivery results remain
-unverified. Progress: spike scaffold and test paths are implemented;
-physical-device matrix still needs to run.
+API 36; API 37 LAN permission behavior remains unverified. Progress: on
+2026-11-26 a physical phone received a push sent from the website test page
+through a UnifiedPush distributor, woke the app, fetched the synthetic item
+from `https://selfpush.mehyar.de`, and showed the notification. Follow-up
+checks the same day also delivered and fetched after screen-off, a Wi-Fi/mobile
+network change, and a reboot without opening the app. Latency was seconds,
+except a couple of minutes for the first push after reboot (accepted). Still
+open: sustained Doze (the session was likely too short to enter it), battery
+behavior, force-stop behavior, Android 17 LAN permission, recording the
+phone's OS/distributor versions, and selecting the initial transport.
 
 Acceptance:
 - Receive and fetch a test item under Doze, screen-off, reboot, and network changes.
@@ -107,6 +114,12 @@ Scope: Medium.
 ## T3a: Sign in with a standalone local account
 
 - [ ] Complete
+
+Progress: Implemented with automated tests (setup-code bootstrap and reset,
+Argon2id, per-user and per-address limits, `__Host-` session cookie with
+rotation and idle/absolute expiry, Go cross-origin protection, logout,
+disabled mode, v1→v2 migration). OIDC mode still fails startup until T3b.
+Remaining: verify setup, sign-in, and sign-out on the deployed instance.
 
 Description: Implement local username/password web login, operator-only initial
 administrator bootstrap/password reset, and protected application sessions.

@@ -9,7 +9,8 @@ services:
       APP_LISTEN_ADDR: ":8080"
       APP_DATA_DIR: /data
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:?Set APP_PUBLIC_URL in .env}
-      APP_LOGIN_MODE: disabled
+      APP_LOGIN_MODE: ${APP_LOGIN_MODE:-local}
+      APP_PASSWORD_RESET_USER: ${APP_PASSWORD_RESET_USER:-}
     ports:
       - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8080}:8080"
     volumes:

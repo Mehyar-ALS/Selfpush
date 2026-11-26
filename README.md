@@ -1,15 +1,16 @@
 # Selfpush
 
 A self-hosted service for sharing content between your own devices.
-This first implementation is a **deployment foundation only**: a Go HTTP
-server, embedded status page, SQLite database, and persistent attachment
-directory. Login, enrollment, sharing, and Android delivery are not implemented.
-There is no unauthenticated setup or personal-content API. A disposable Android
-delivery test exposes one fixed synthetic item; it is not the product inbox.
+This implementation is a **deployment foundation with local sign-in**: a Go HTTP
+server, embedded status page, SQLite database, persistent attachment directory,
+and username/password accounts. Device enrollment, sharing, and Android delivery
+are not implemented. There is no public registration or personal-content API.
+A disposable Android delivery test exposes one fixed synthetic item; it is not
+the product inbox.
 
-Keep the instance on localhost or a private test network. Do not expose it
-publicly or store personal data yet. A healthy container means the foundation
-is running, not that the planned product is ready.
+Do not store personal data yet. A healthy container means the foundation is
+running, not that the planned product is ready. Serve any public instance only
+over HTTPS through a reverse proxy.
 
 ## Run with Docker Compose
 
@@ -70,26 +71,55 @@ Edit `.env` before starting:
 | `APP_BIND_ADDRESS` | `127.0.0.1` | Host interface for the published port |
 | `APP_PORT` | `8080` | Host port |
 | `DATA_VOLUME` | `app-data` | Explicit persistent volume name; keep fixed after first deployment |
+| `APP_LOGIN_MODE` | `local` | `local` for username/password sign-in, or `disabled` |
+| `APP_PASSWORD_RESET_USER` | empty | Username to reset at next start; remove after use |
 
 Use a unique `DATA_VOLUME` for each installation. Changing `APP_NAME` or
 `APP_IMAGE` does not replace the data volume. Changing `DATA_VOLUME` points
 the application at different storage. Run only one application instance per
 volume and use local disk, not a network filesystem, for SQLite.
 
-The container listens on `:8080`, uses `/data`, and has login explicitly
-disabled. Direct Go runs can override `APP_LISTEN_ADDR` and `APP_DATA_DIR`.
-`APP_LOGIN_MODE=local` or `oidc` fails startup; there is no authentication
-fallback. This slice uses no secrets. Secret-file configuration and Authelia
-integration will be added with authentication, not simulated here.
-The canonical URL is validated at startup and reserved for later login flows.
+The container listens on `:8080` and uses `/data`. Direct Go runs can override
+`APP_LISTEN_ADDR` and `APP_DATA_DIR`. `APP_LOGIN_MODE=oidc` and unknown modes
+fail startup; there is no authentication fallback. With `disabled`, the sign-in
+routes return 404. The canonical URL is validated at startup and is the only
+cross-origin source trusted for form posts. Use an `https://` URL for any
+non-loopback deployment so the session cookie is `Secure` and `__Host-` prefixed.
+
+### Accounts
+
+There is no public registration. On the first start with an empty database the
+server logs a one-time setup code:
+
+```sh
+docker compose logs app | grep setup_code
+```
+
+Open `<APP_PUBLIC_URL>/setup`, enter the code, and choose the administrator
+username and password (15 to 256 characters; a passphrase works well). The code
+is held in memory only, is single-use, and is replaced on each restart until an
+account exists. Afterwards `/setup` returns 404.
+
+To reset a forgotten password, set `APP_PASSWORD_RESET_USER=<username>` in
+`.env`, run `docker compose up -d`, read the new code from the logs, and set a
+new password at `/setup`. Resetting signs out all of that user's sessions.
+Then remove the variable and run `docker compose up -d` again. Startup fails if
+the named user does not exist.
+
+Passwords are hashed with Argon2id. Sessions use an opaque `HttpOnly` cookie,
+are stored hashed, expire after 7 days of inactivity or 30 days in total, and
+are rotated on sign-in. Sign-in allows 5 attempts per username per minute and
+a burst of 20 per client address. Behind a reverse proxy every client shares the
+proxy's address, so the address limit is effectively global; the server does not
+trust forwarded headers.
 
 For private-network testing, bind to the host's private IP and use an existing
 TLS reverse proxy with `APP_PUBLIC_URL=https://your-test-host.example`.
 Alternatively, a proxy container on the same Compose network can reach
 `app:8080`. Configure certificates and HTTPS at that proxy; do not directly
-publish unencrypted HTTP to the internet. TLS alone does not provide missing
-application authentication. Authelia and a UnifiedPush distributor are
-separate, optional services planned for later slices; neither is needed now.
+publish unencrypted HTTP to the internet. Authelia and a UnifiedPush
+distributor are separate, optional services planned for later slices; neither
+is needed now.
 
 ## Image updates and rollback
 
@@ -165,8 +195,9 @@ go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 ```
 
 CI additionally runs the race detector, builds the image, and tests non-root
-startup with a read-only root filesystem, readiness, disabled content routes,
-invalid settings, and database/file persistence through recreation.
+startup with a read-only root filesystem, readiness, first-run setup code,
+sign-in pages, cross-origin rejection, disabled content routes, invalid
+settings, and database/file persistence through recreation.
 The race detector requires a C compiler; ordinary builds do not.
 Set the `Go checks` and `Container smoke test` checks as required in GitHub
 branch protection if desired; this repository cannot enforce that locally.
@@ -193,7 +224,11 @@ Do not pull that local-only tag from GHCR.
 
 | Request | Response |
 |---|---|
-| `GET /` | Static server-foundation status page with build revision; no settings or secrets |
+| `GET /` | Status page with build revision and account state; no settings or secrets |
+| `GET`, `POST /login` | Sign-in form; success sets the session cookie and redirects to `/` |
+| `POST /logout` | Ends the current session |
+| `GET`, `POST /setup` | First administrator or password reset with the logged one-time code; 404 when none is pending |
+| `GET /api/v1/me` | `200 {"is_admin":…,"username":…}` for a valid session; otherwise `401 UNAUTHENTICATED` |
 | `GET /delivery-test` | Browser UI for sending a synthetic Android delivery hint |
 | `GET /delivery-test.js` | Client-side test sender; the endpoint is not sent to or stored by Selfpush |
 | `GET /v1/items/ZGVsaXZlcnktdGVzdC0wMQ` | Fixed synthetic test item, using the public spike token |
@@ -209,17 +244,18 @@ distributor. It does not create items or send personal content. See the
 Health routes also accept `HEAD`. Readiness is a database connection probe,
 not a continuous disk-capacity, attachment-integrity, or product-readiness test.
 `app healthcheck` probes local `/readyz` without a proxy or registry access.
-Storage is never served directly over HTTP.
+Storage is never served directly over HTTP. Cross-origin form posts are
+rejected with 403 using Go's `http.CrossOriginProtection`.
 
 ## Implementation layout
 
 `cmd/server` owns startup, shutdown, and the health-probe command.
 `internal/app` owns validated configuration, SQLite initialization, HTTP
-handlers, and embedded web assets. `/data/app.db` and `/data/attachments`
+handlers, accounts, and embedded web assets. `/data/app.db` and `/data/attachments`
 share the persistent volume; settings have a reserved table but no editing API.
-The schema version is transactional and refuses unknown future versions.
+Schema migrations are an ordered list applied in one transaction; unknown future
+versions are refused.
 
 The product scope and remaining work are in [tasks/plan.md](tasks/plan.md)
-and [tasks/todo.md](tasks/todo.md). Apart from the synthetic delivery fixture,
-the web shell exposes no account or content operations until authentication is
-implemented.
+and [tasks/todo.md](tasks/todo.md). Apart from the synthetic delivery fixture
+and sign-in, the web shell exposes no content operations yet.
