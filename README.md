@@ -166,10 +166,18 @@ go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 CI additionally runs the race detector, builds the image, and tests non-root
 startup with a read-only root filesystem, readiness, disabled content routes,
 invalid settings, and database/file persistence through recreation.
-The race detector requires a C compiler; ordinary builds do not. It could not
-run on the development host because `gcc` is unavailable.
+The race detector requires a C compiler; ordinary builds do not.
 Set the `Go checks` and `Container smoke test` checks as required in GitHub
 branch protection if desired; this repository cannot enforce that locally.
+
+Go, CI tools, action revisions, the Dockerfile frontend, and container images
+used by the build are pinned for repeatable builds. When updating Go, update
+both `go.mod` and the Docker builder image; the builder will not automatically
+download another toolchain.
+Check module updates with `go list -m -u all`. The
+[SQLite driver](https://pkg.go.dev/modernc.org/sqlite) requires the exact
+`modernc.org/libc` version in its own `go.mod`; CI checks this compatibility.
+Update action SHAs and image digests explicitly when adopting newer releases.
 
 To build locally with Docker:
 
