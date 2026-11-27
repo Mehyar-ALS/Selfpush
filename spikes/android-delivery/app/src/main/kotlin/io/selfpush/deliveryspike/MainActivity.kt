@@ -81,7 +81,7 @@ class MainActivity : Activity() {
         content.addView(enrollmentMessage)
 
         content.addView(heading("Push delivery"))
-        content.addView(text("When enrolled, fetches use the enrolled server and device credential. Otherwise they use the relay below."))
+        content.addView(text("When enrolled, registering sends the push endpoint to the server, and notes sent from the website arrive as notifications. Otherwise fetches use the test relay below."))
         relayUrl = input("Relay URL (for example http://192.168.1.10:8787)")
         relayUrl.setText(SpikeStore.relayUrl(this))
         content.addView(relayUrl)
@@ -160,6 +160,7 @@ class MainActivity : Activity() {
                     device != null -> {
                         SpikeStore.saveEnrollment(this, server, device)
                         SpikeStore.status(this, "Enrolled as ${device.name}")
+                        if (SpikeStore.endpoint(this).isNotBlank()) RegisterEndpointWorker.enqueue(this)
                         getString(R.string.enrollment_done, device.name, device.username)
                     }
                     response.status == 201 -> getString(R.string.enrollment_unclear)

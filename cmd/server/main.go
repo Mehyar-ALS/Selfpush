@@ -50,12 +50,24 @@ func run(logger *slog.Logger) error {
 		}
 	}()
 	var auth *app.Auth
+	outboxDone := make(chan struct{})
 	if cfg.LoginMode != app.LoginDisabled {
 		if auth, err = app.NewAuth(startup, db, cfg, logger); err != nil {
 			return err
 		}
 		go auth.CheckOIDCProvider(ctx)
+		go func() {
+			defer close(outboxDone)
+			auth.RunOutbox(ctx)
+		}()
+	} else {
+		close(outboxDone)
 	}
+	// Deliveries use the database, so let the outbox stop before it closes.
+	defer func() {
+		stop()
+		<-outboxDone
+	}()
 	cancel()
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
@@ -66,6 +78,9 @@ func run(logger *slog.Logger) error {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    16 << 10,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	}
+	if auth != nil {
+		srv.RegisterOnShutdown(auth.CloseLive)
 	}
 	listener, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {

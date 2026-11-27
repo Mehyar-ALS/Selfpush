@@ -60,7 +60,8 @@
         <li>
           <div>
             <strong>{{.Name}}</strong>
-            <p class="help">Added {{.Added}}. Last seen {{.LastSeen}}.</p>
+            <p class="help">Added {{.Added}}. Last seen {{.LastSeen}}.
+              {{if .PushRegistered}}Push registered.{{else}}No push registration.{{end}}</p>
           </div>
           <form method="post" action="/devices/{{.ID}}/revoke">
             <button type="submit" class="danger" aria-label="Revoke {{.Name}}">Revoke</button>

@@ -21,7 +21,7 @@
       <p>Sign-in is disabled on this server (<code>APP_LOGIN_MODE=disabled</code>).</p>
       {{- else if .User}}
       <p>Signed in as <strong>{{.User.Username}}</strong>{{if .User.IsAdmin}} (administrator){{end}}.</p>
-      <p><a href="/devices">Manage devices</a></p>
+      <p><a href="/inbox">Open inbox</a> · <a href="/devices">Manage devices</a></p>
       {{- if eq .Link "linked"}}
       <p>Linked to Authelia. After switching the server to <code>APP_LOGIN_MODE=oidc</code>,
         sign in with Authelia to keep this account and its devices.</p>
@@ -41,9 +41,9 @@
     </section>
     <section aria-labelledby="availability">
       <h2 id="availability">Not ready for personal data</h2>
-      <p>Device enrollment is available for testing. Sharing is not implemented,
-        and no personal-content endpoints are enabled.</p>
-      <p>Do not store personal data on this instance yet.</p>
+      <p>Device enrollment and notes are available for testing. Sharing is not implemented.</p>
+      <p>Notes are stored on this server in plain text and the operator can read them.
+        They are not end-to-end encrypted. Do not send passwords or other sensitive data.</p>
       <p><a href="/delivery-test">Try the Android delivery test</a> with a synthetic item.</p>
     </section>
     <section aria-labelledby="checks">

@@ -143,9 +143,9 @@ Scope: Medium; split bootstrap from session handling if needed.
 
 ## T3b: Sign in with optional Authelia
 
-- [ ] Complete
+- [x] Complete
 
-Progress: Implemented with automated tests against an in-process fake
+Result: Implemented with automated tests against an in-process fake
 provider: `APP_LOGIN_MODE=oidc` with Authorization Code + PKCE (S256), state,
 nonce, RFC 9207 `iss`, pinned asymmetric ID-token algorithms, `at_hash`,
 UserInfo subject match, group admission and admin-group sync, single-use
@@ -153,9 +153,11 @@ transactions, account creation keyed by `(issuer, sub)`, no password fallback
 or setup codes in OIDC mode, provider-outage 503s, key rotation, ignored proxy
 identity headers, and local logout. Also includes the self-service part of T3c
 linking: in local mode a signed-in user links their own account, then the
-operator switches modes and the account and devices carry over. Remaining:
-verify against the deployed Authelia (v4.39) with MFA, including the
-local-to-OIDC switch with the enrolled phone.
+operator switches modes and the account and devices carry over. Verified
+2026-11-27 against the deployed Authelia (v4.39, `two_factor` policy): linking
+the existing local account, switching to `APP_LOGIN_MODE=oidc`, signing in with
+Authelia, and the enrolled phone continuing to work.
+
 Description: Add optional Authelia OIDC web login using the existing application
 sessions, with explicit admission rules and automatic application-account
 creation for allowed, previously unlinked identities.
@@ -222,9 +224,11 @@ logs. The Android delivery spike enrolls from a link or typed key and stores the
 credential encrypted with Android Keystore. Verified 2026-11-27 on a physical
 phone against the deployed HTTPS instance: link enrollment, connection check,
 delivery fetch with the device credential, and website revocation. Enrollment
-works after Authelia sign-in in automated tests. Remaining: verifying it with
-the deployed Authelia, the browser extension, and closing live connections on
-revocation (no live connections exist yet).
+works after Authelia sign-in in automated tests, and the enrolled phone kept
+working after the deployed switch to Authelia on 2026-11-27. Revocation closes
+the device's live connections and cancels its unsent notes since T4 (automated
+tests). Remaining: a fresh enrollment in Authelia mode and the browser
+extension.
 
 Description: Let a signed-in web user generate a single-use enrollment key,
 displayed as text/QR, which Android or the extension exchanges for an individual
@@ -249,6 +253,21 @@ Scope: Medium.
 ## T4: Send a note through the web inbox
 
 - [ ] Complete
+
+Progress: Implemented. Server: `/inbox` page and `/api/v1/pushes` API for
+plaintext notes to the sender's own devices; one transaction stores the note,
+recipients, event, idempotency key, and outbox rows. The outbox posts an
+unencrypted `push_id` hint to each registered UnifiedPush endpoint (SSRF-guarded,
+retried for 24 hours), and the device's first fetch marks the note received.
+`/api/v1/events` catches up from a cursor (30-day retention, `410` when
+expired), and `/api/v1/live` streams change hints to web tabs and devices.
+Tests cover concurrent duplicate sends, reused keys with changed input,
+foreign-device recipients, catch-up after a restart, cursor expiry, live-stream
+closing on revocation and sign-out, delivery retries, and gone endpoints. A
+local browser check sent a note in one tab and saw it appear live in another,
+with HTML escaped. The Android spike registers its endpoint after enrollment
+and shows fetched notes as notifications. Remaining: a phone test against the
+deployed instance.
 
 Description: Publish and retrieve owned notes with durable events and replay.
 

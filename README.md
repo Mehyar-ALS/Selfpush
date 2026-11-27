@@ -1,17 +1,17 @@
 # Selfpush
 
 A self-hosted service for sharing content between your own devices.
-This implementation is a **deployment foundation with local sign-in and device
-enrollment**: a Go HTTP server, embedded web pages, SQLite database, persistent
-attachment directory, username/password accounts, and revocable device
-credentials. Sharing and the production Android client are not implemented.
-There is no public registration or personal-content API.
-A disposable Android delivery test exposes one fixed synthetic item; it is not
-the product inbox.
+This implementation is a **deployment foundation with sign-in, device
+enrollment, and a note inbox**: a Go HTTP server, embedded web pages, SQLite
+database, persistent attachment directory, username/password or Authelia
+accounts, revocable device credentials, and plain-text notes sent from the
+website to enrolled phones over UnifiedPush. Links, files, and the production
+Android client are not implemented. There is no public registration.
+A disposable Android test app in `spikes/android-delivery` receives the notes.
 
-Do not store personal data yet. A healthy container means the foundation is
-running, not that the planned product is ready. Serve any public instance only
-over HTTPS through a reverse proxy.
+Notes are stored unencrypted in the server database, so do not send passwords
+or other sensitive data. Serve any public instance only over HTTPS through a
+reverse proxy.
 
 ## Run with Docker Compose
 
@@ -79,6 +79,7 @@ Edit `.env` before starting:
 | `APP_OIDC_CLIENT_SECRET` | empty | Plain client secret; or set `APP_OIDC_CLIENT_SECRET_FILE` to a mounted file instead |
 | `APP_OIDC_ALLOWED_GROUPS` | empty | Comma-separated groups allowed to sign in |
 | `APP_OIDC_ADMIN_GROUPS` | empty | Comma-separated groups that make an account an administrator; they also allow sign-in |
+| `APP_PUSH_ALLOW_PRIVATE_NETWORKS` | `false` | `true` lets devices register `http://` and private-address push endpoints, for a LAN-only distributor; leave off otherwise |
 
 Use a unique `DATA_VOLUME` for each installation. Changing `APP_NAME` or
 `APP_IMAGE` does not replace the data volume. Changing `DATA_VOLUME` points
@@ -193,8 +194,39 @@ Phone camera apps often refuse to open custom-scheme QR codes. On the phone
 itself, open `/devices` in the browser, generate a key, and tap **Open in the
 Selfpush app**, or type the server and key into the app. Any Android app can
 claim the `selfpush` scheme, so the app shows the server from a link and enrolls
-only after a tap; enroll only with keys from your own server. There are no live
-connections yet, so revocation has none to close.
+only after a tap; enroll only with keys from your own server. Revoking a device
+also closes its live connections and cancels its unsent notes.
+
+### Inbox
+
+Signed-in users send notes at `/inbox`: an optional title (up to 200
+characters) and a body (up to 10,000), to one device or all active devices.
+The page lists recent notes with each device's delivery state and updates
+live in other open tabs.
+
+Delivery works in two steps, so the push service never sees the note:
+
+1. The enrolled app registers its UnifiedPush endpoint with
+   `PUT /api/v1/devices/{id}/push-endpoint`. `/devices` then shows
+   **Push registered.**
+2. When a note is sent, the server's outbox posts `{"push_id":"…"}` to that
+   endpoint (`TTL` 24 hours, `Urgency: high`). The app then fetches the note
+   with its device credential, which marks it **Received by device**.
+
+Network errors, `429`, and `5xx` responses are retried with backoff for up to
+24 hours; other `4xx` responses fail at once. A `404` or `410` from the push
+service also clears the endpoint, and the device must register again. A
+device without an endpoint is shown as **Device has no push registration**;
+registering later does not resend earlier notes. By default only HTTPS
+endpoints on public addresses are accepted, and the check is repeated at
+connect time. Logs never contain endpoints or note text.
+
+Sending allows a burst of 30 notes per user and then one every 2 seconds.
+Every send carries an `Idempotency-Key`; a retry with the same key and content
+returns the original note instead of a duplicate. Keys are kept for 7 days.
+Notes are kept until deleted from the database. Change events, used by
+`/api/v1/events` to catch up after a disconnect, are kept for 30 days; an older
+cursor gets `410 CURSOR_EXPIRED` and the client reloads the list.
 
 For private-network testing, bind to the host's private IP and use an existing
 TLS reverse proxy with `APP_PUBLIC_URL=https://your-test-host.example`.
@@ -320,6 +352,14 @@ Do not pull that local-only tag from GHCR.
 | `POST /api/v1/enrollments`, `DELETE /api/v1/enrollments/{id}` | Generate or cancel a key with a web session |
 | `POST /api/v1/enrollments/exchange` | `{"key","name"}` → `201` with the device and its one-time-displayed bearer `token`; `401 ENROLLMENT_INVALID`, `410 ENROLLMENT_EXPIRED`/`ENROLLMENT_CANCELLED`/`ENROLLMENT_USED` |
 | `GET /api/v1/devices`, `GET`, `DELETE /api/v1/devices/{id}` | List, read, or revoke the user's devices; a device credential may revoke only its own device |
+| `PUT`, `DELETE /api/v1/devices/{id}/push-endpoint` | Device credential only, for its own device: `{"endpoint":"https://…"}` → `204`; `400 INVALID_PUSH_ENDPOINT`, `403 FORBIDDEN` |
+| `GET`, `POST /inbox` | Inbox page and its send form; redirects to `/login` when signed out |
+| `GET /inbox.js` | Live-update script for the inbox page |
+| `POST /api/v1/pushes` | `{"type":"note","title","body","device_ids":[…]}` or `"all_devices":true`, with an `Idempotency-Key` header → `201`, or `200` with `Idempotent-Replayed: true` for a retry; `400 INVALID_REQUEST`/`INVALID_RECIPIENT`/`IDEMPOTENCY_KEY_REQUIRED`, `422 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED` |
+| `GET /api/v1/pushes?limit=&before=` | Newest notes first (up to 100 per page) with a `cursor` for `/api/v1/events`. A device sees only notes it sent or received |
+| `GET /api/v1/pushes/{id}` | One note with its recipients; the recipient device's first read marks it received |
+| `GET /api/v1/events?cursor=` | Changes after the cursor, up to 100 per page; `410 CURSOR_EXPIRED` when too old |
+| `GET /api/v1/live` | Server-sent events: `event: changed` means read `/api/v1/events`. At most 16 streams per user (`429 TOO_MANY_STREAMS`); ends on sign-out, session expiry, or device revocation |
 | `GET /delivery-test` | Browser UI for sending a synthetic Android delivery hint |
 | `GET /delivery-test.js` | Client-side test sender; the endpoint is not sent to or stored by Selfpush |
 | `GET /v1/items/ZGVsaXZlcnktdGVzdC0wMQ` | Fixed synthetic test item, using the public spike token or an active device credential |
@@ -349,4 +389,6 @@ versions are refused.
 
 The product scope and remaining work are in [tasks/plan.md](tasks/plan.md)
 and [tasks/todo.md](tasks/todo.md). Apart from the synthetic delivery fixture,
-sign-in, and device management, the web shell exposes no content operations yet.
+sign-in, device management, and notes, the web shell exposes no content
+operations yet. The outbox runs inside the server process and resumes pending
+deliveries after a restart.

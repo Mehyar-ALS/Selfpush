@@ -63,6 +63,51 @@ var migrations = []string{
 		PRIMARY KEY (issuer, subject),
 		UNIQUE (user_id, issuer)
 	) STRICT;`,
+	`ALTER TABLE devices ADD COLUMN push_endpoint TEXT;
+	CREATE TABLE pushes (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT,
+		id TEXT NOT NULL UNIQUE,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		sender_kind TEXT NOT NULL CHECK (sender_kind IN ('web', 'device')),
+		sender_device_id TEXT REFERENCES devices(id) ON DELETE SET NULL,
+		type TEXT NOT NULL CHECK (type IN ('note')),
+		title TEXT NOT NULL,
+		body TEXT NOT NULL,
+		created_at INTEGER NOT NULL
+	) STRICT;
+	CREATE INDEX pushes_user_seq ON pushes(user_id, seq);
+	CREATE TABLE push_recipients (
+		push_id TEXT NOT NULL REFERENCES pushes(id) ON DELETE CASCADE,
+		device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		state TEXT NOT NULL CHECK (state IN ('pending', 'sent', 'failed', 'no_endpoint', 'cancelled')),
+		attempts INTEGER NOT NULL DEFAULT 0,
+		next_attempt_at INTEGER,
+		last_error TEXT,
+		sent_at INTEGER,
+		fetched_at INTEGER,
+		PRIMARY KEY (push_id, device_id)
+	) STRICT;
+	CREATE INDEX push_recipients_due ON push_recipients(next_attempt_at) WHERE state = 'pending';
+	CREATE INDEX push_recipients_device ON push_recipients(device_id);
+	CREATE TABLE events (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		type TEXT NOT NULL,
+		push_id TEXT NOT NULL REFERENCES pushes(id) ON DELETE CASCADE,
+		created_at INTEGER NOT NULL
+	) STRICT;
+	CREATE INDEX events_user_seq ON events(user_id, seq);
+	CREATE INDEX events_push_id ON events(push_id);
+	CREATE TABLE idempotency_keys (
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		operation TEXT NOT NULL,
+		key TEXT NOT NULL,
+		request_hash BLOB NOT NULL,
+		push_id TEXT NOT NULL REFERENCES pushes(id) ON DELETE CASCADE,
+		created_at INTEGER NOT NULL,
+		PRIMARY KEY (user_id, operation, key)
+	) STRICT;
+	CREATE INDEX idempotency_keys_created_at ON idempotency_keys(created_at);`,
 }
 
 var schemaVersion = len(migrations)

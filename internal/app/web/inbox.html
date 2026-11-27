@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Inbox - {{.Name}}</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/inbox.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">{{.Name}}</p>
+      <h1>Inbox</h1>
+      <p class="intro">Signed in as <strong>{{.User.Username}}</strong>.</p>
+    </header>
+    {{- with .Error}}
+    <p class="error" role="alert">{{.}}</p>
+    {{- end}}
+    <section aria-labelledby="send">
+      <h2 id="send">Send a note</h2>
+      <form method="post" action="/inbox">
+        <input type="hidden" name="key" value="{{.Key}}">
+        <label for="title">Title (optional)</label>
+        <input id="title" name="title" maxlength="200" autocomplete="off" value="{{.Title}}">
+        <label for="body">Note</label>
+        <textarea id="body" name="body" rows="5" maxlength="65536">{{.Body}}</textarea>
+        <label for="target">Send to</label>
+        <select id="target" name="target">
+          <option value="all"{{if eq .Target "all"}} selected{{end}}>All devices</option>
+          {{- range .Devices}}
+          <option value="{{.ID}}"{{if eq $.Target .ID}} selected{{end}}>{{.Name}}{{if not .PushRegistered}} (no push registration){{end}}</option>
+          {{- end}}
+        </select>
+        <button type="submit">Send note</button>
+      </form>
+      <p class="help">Notes are stored on this server and the server operator can read them.
+        They are not end-to-end encrypted, so do not send passwords or other sensitive data.</p>
+    </section>
+    <section aria-labelledby="history">
+      <h2 id="history">Recent notes</h2>
+      <p id="live" class="help" role="status"></p>
+      <ul id="pushes" class="pushes" data-cursor="{{.Cursor}}">
+        {{- range .Pushes}}
+        <li id="push-{{.ID}}">
+          <strong class="push-title">{{.Title}}</strong>
+          <p class="push-body">{{.Body}}</p>
+          <p class="help push-meta">Sent {{.Sent}} from {{.From}}</p>
+          {{- if .Recipients}}
+          <ul class="recipients">
+            {{- range .Recipients}}
+            <li><span>{{.Name}}</span>: {{.Status}}{{with .Detail}} ({{.}}){{end}}</li>
+            {{- end}}
+          </ul>
+          {{- else}}
+          <p class="help recipients">No devices were addressed.</p>
+          {{- end}}
+        </li>
+        {{- end}}
+      </ul>
+      <p id="empty"{{if .Pushes}} hidden{{end}}>No notes yet.</p>
+      {{- if .More}}
+      <p class="help">Only the 50 most recent notes are shown.</p>
+      {{- end}}
+    </section>
+    <p><a href="/devices">Manage devices</a> · <a href="/">Back to status</a></p>
+  </main>
+</body>
+</html>

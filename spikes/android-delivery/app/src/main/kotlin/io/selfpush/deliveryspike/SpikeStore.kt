@@ -50,6 +50,10 @@ internal object SpikeStore {
     fun endpoint(context: Context): String =
         preferences(context).getString(KEY_ENDPOINT, "").orEmpty()
 
+    fun clearEndpoint(context: Context) {
+        preferences(context).edit().remove(KEY_ENDPOINT).apply()
+    }
+
     data class Enrollment(val server: String, val deviceId: String, val deviceName: String, val username: String)
 
     /** Stores the enrollment; throws GeneralSecurityException if the token cannot be sealed. */
@@ -117,7 +121,7 @@ internal object SpikeStore {
             .putString(KEY_LAST_TITLE, title)
             .putString(KEY_LAST_BODY, body)
             .apply()
-        status(context, "Fetched item from relay")
+        status(context, "Fetched latest item")
     }
 
     fun statusText(context: Context): String {

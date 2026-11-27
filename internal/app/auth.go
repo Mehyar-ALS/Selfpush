@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -52,8 +53,15 @@ type Auth struct {
 	// enrollLimit is keyed by user ID; exchangeLimit by client IP.
 	enrollLimit   *keyedLimiter
 	exchangeLimit *keyedLimiter
-	now           func() time.Time
-	mode          string
+	// sendLimit is keyed by user ID.
+	sendLimit *keyedLimiter
+	live      *liveHub
+	// outboxWake nudges RunOutbox when new hints are queued.
+	outboxWake   chan struct{}
+	pushClient   *http.Client
+	allowPrivate bool
+	now          func() time.Time
+	mode         string
 	// oidc is nil unless a provider is configured.
 	oidc      *oidcClient
 	mu        sync.Mutex
@@ -86,6 +94,11 @@ func newAuth(ctx context.Context, db *sql.DB, cfg Config, logger *slog.Logger, p
 		userLimit:     newKeyedLimiter(time.Minute, 5, 10000),
 		enrollLimit:   newKeyedLimiter(30*time.Second, 5, 10000),
 		exchangeLimit: newKeyedLimiter(6*time.Second, 10, 10000),
+		sendLimit:     newKeyedLimiter(2*time.Second, 30, 10000),
+		live:          newLiveHub(),
+		outboxWake:    make(chan struct{}, 1),
+		pushClient:    newPushClient(cfg.PushAllowPrivateNetworks),
+		allowPrivate:  cfg.PushAllowPrivateNetworks,
 		now:           time.Now,
 		mode:          cfg.LoginMode,
 	}

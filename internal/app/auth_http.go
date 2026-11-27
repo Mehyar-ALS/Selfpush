@@ -177,6 +177,7 @@ func (a *Auth) handleLogout(w http.ResponseWriter, r *http.Request) {
 			a.serverError(w, "delete session", err)
 			return
 		}
+		a.live.closeSession(string(hashSecret(c.Value)))
 	}
 	a.setCookie(w, "", -1)
 	http.Redirect(w, r, "/", http.StatusSeeOther)

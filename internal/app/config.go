@@ -29,6 +29,9 @@ type Config struct {
 	// OIDC is nil unless an OpenID Connect provider is configured. In local
 	// mode it only enables linking signed-in accounts to provider identities.
 	OIDC *OIDCConfig
+	// PushAllowPrivateNetworks lets push hints go to UnifiedPush endpoints on
+	// private, loopback, or link-local addresses, and over plain HTTP.
+	PushAllowPrivateNetworks bool
 }
 
 type OIDCConfig struct {
@@ -67,6 +70,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		if !validUsername(cfg.PasswordResetUser) {
 			return Config{}, fmt.Errorf("APP_PASSWORD_RESET_USER is not a valid username")
 		}
+	}
+	if v := getenv("APP_PUSH_ALLOW_PRIVATE_NETWORKS"); v != "" {
+		allow, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("APP_PUSH_ALLOW_PRIVATE_NETWORKS must be true or false")
+		}
+		cfg.PushAllowPrivateNetworks = allow
 	}
 	if err := ValidateListenAddr(cfg.ListenAddr); err != nil {
 		return Config{}, err

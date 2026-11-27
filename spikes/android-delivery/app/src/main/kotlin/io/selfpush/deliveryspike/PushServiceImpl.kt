@@ -16,11 +16,12 @@ import java.util.concurrent.TimeUnit
 class PushServiceImpl : PushService() {
     override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) {
         SpikeStore.saveEndpoint(this, endpoint.url)
+        RegisterEndpointWorker.enqueue(this)
     }
 
     override fun onMessage(message: PushMessage, instance: String) {
-        val itemId = itemIdFromPush(message)
-        if (itemId == null) {
+        val hint = hintFromPush(message)
+        if (hint == null) {
             val status = if (message.decrypted) {
                 "Push received with invalid item reference"
             } else {
@@ -30,14 +31,23 @@ class PushServiceImpl : PushService() {
             return
         }
 
-        val pushType = if (message.decrypted) "Push" else "Unencrypted test push"
+        val pushType = when {
+            hint.kind == HintKind.PUSH -> "Note hint"
+            message.decrypted -> "Push"
+            else -> "Unencrypted test push"
+        }
         SpikeStore.status(this, "$pushType received; durable fetch queued")
         val request = OneTimeWorkRequestBuilder<FetchItemWorker>()
-            .setInputData(Data.Builder().putString(FetchItemWorker.ITEM_ID, itemId).build())
+            .setInputData(
+                Data.Builder()
+                    .putString(FetchItemWorker.KIND, hint.kind.name)
+                    .putString(FetchItemWorker.ITEM_ID, hint.id)
+                    .build()
+            )
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(this)
-            .enqueueUniqueWork("fetch-$itemId", ExistingWorkPolicy.KEEP, request)
+            .enqueueUniqueWork("fetch-${hint.kind.name}-${hint.id}", ExistingWorkPolicy.KEEP, request)
     }
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) {
@@ -45,7 +55,9 @@ class PushServiceImpl : PushService() {
     }
 
     override fun onUnregistered(instance: String) {
+        SpikeStore.clearEndpoint(this)
         SpikeStore.status(this, "UnifiedPush registration removed")
+        RegisterEndpointWorker.enqueue(this)
     }
 
     override fun onTempUnavailable(instance: String) {
@@ -53,14 +65,22 @@ class PushServiceImpl : PushService() {
     }
 }
 
-private val ITEM_ID = Regex("^[A-Za-z0-9_-]{22}$")
+internal val HINT_ID = Regex("^[A-Za-z0-9_-]{22}$")
 
-internal fun itemIdFromPush(message: PushMessage): String? {
-    // This disposable spike accepts unencrypted item IDs, never personal content.
+/** A note from the Selfpush server, or a synthetic item from the test relay. */
+internal enum class HintKind { PUSH, ITEM }
+
+internal data class PushHint(val kind: HintKind, val id: String)
+
+internal fun hintFromPush(message: PushMessage): PushHint? {
+    // Hints carry only an ID; the content is fetched with the device credential.
     return try {
-        val itemId = JSONObject(message.content.toString(Charsets.UTF_8)).opt("item_id") as? String
-            ?: return null
-        itemId.takeIf(ITEM_ID::matches)
+        val json = JSONObject(message.content.toString(Charsets.UTF_8))
+        val (kind, id) = when {
+            json.has("push_id") -> HintKind.PUSH to json.opt("push_id")
+            else -> HintKind.ITEM to json.opt("item_id")
+        }
+        (id as? String)?.takeIf(HINT_ID::matches)?.let { PushHint(kind, it) }
     } catch (_: JSONException) {
         null
     }

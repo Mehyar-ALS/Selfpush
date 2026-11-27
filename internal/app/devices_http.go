@@ -24,6 +24,7 @@ type devicesPage struct {
 
 type deviceView struct {
 	ID, Name, Added, LastSeen string
+	PushRegistered            bool
 }
 
 type enrollmentView struct {
@@ -37,11 +38,12 @@ type newEnrollmentView struct {
 }
 
 type deviceJSON struct {
-	ID         string    `json:"id"`
-	Name       string    `json:"name"`
-	CreatedAt  time.Time `json:"created_at"`
-	LastSeenAt time.Time `json:"last_seen_at"`
-	Current    bool      `json:"current,omitempty"`
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	CreatedAt      time.Time `json:"created_at"`
+	LastSeenAt     time.Time `json:"last_seen_at"`
+	PushRegistered bool      `json:"push_registered"`
+	Current        bool      `json:"current,omitempty"`
 }
 
 // principal is the caller of a JSON API request: a web session, or a device
@@ -62,6 +64,9 @@ func (a *Auth) registerDevices(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/devices", a.handleListDevices)
 	mux.HandleFunc("GET /api/v1/devices/{id}", a.handleGetDevice)
 	mux.HandleFunc("DELETE /api/v1/devices/{id}", a.handleRevokeDevice)
+	mux.HandleFunc("PUT /api/v1/devices/{id}/push-endpoint", a.handlePutPushEndpoint)
+	mux.HandleFunc("DELETE /api/v1/devices/{id}/push-endpoint", a.handleDeletePushEndpoint)
+	a.registerInbox(mux)
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
@@ -128,7 +133,7 @@ func (a *Auth) requireWebSession(w http.ResponseWriter, r *http.Request) *User {
 
 func toDeviceJSON(d Device, current *Device) deviceJSON {
 	return deviceJSON{ID: d.ID, Name: d.Name, CreatedAt: d.CreatedAt.UTC(), LastSeenAt: d.LastSeenAt.UTC(),
-		Current: current != nil && current.ID == d.ID}
+		PushRegistered: d.PushRegistered, Current: current != nil && current.ID == d.ID}
 }
 
 func (a *Auth) rateLimitedEnrollment(w http.ResponseWriter, r *http.Request, userID string) bool {
@@ -310,7 +315,7 @@ func (a *Auth) renderDevices(w http.ResponseWriter, r *http.Request, status int,
 	}
 	page.Name, page.User = DisplayName, user
 	for _, d := range devices {
-		page.Devices = append(page.Devices, deviceView{ID: d.ID, Name: d.Name,
+		page.Devices = append(page.Devices, deviceView{ID: d.ID, Name: d.Name, PushRegistered: d.PushRegistered,
 			Added: d.CreatedAt.UTC().Format(displayTime), LastSeen: d.LastSeenAt.UTC().Format(displayTime)})
 	}
 	if page.New == nil {

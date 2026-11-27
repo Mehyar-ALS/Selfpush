@@ -421,7 +421,8 @@ func TestMigrationPreservesSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Recreate a version 1 database as released before accounts existed.
-	if _, err := db.Exec(`DROP TABLE identities; DROP TABLE enrollments; DROP TABLE devices; DROP TABLE sessions; DROP TABLE users; PRAGMA user_version=1;
+	if _, err := db.Exec(`DROP TABLE events; DROP TABLE idempotency_keys; DROP TABLE push_recipients; DROP TABLE pushes;
+		DROP TABLE identities; DROP TABLE enrollments; DROP TABLE devices; DROP TABLE sessions; DROP TABLE users; PRAGMA user_version=1;
 		INSERT INTO settings (key, value) VALUES ('fixture', 'retained')`); err != nil {
 		t.Fatal(err)
 	}
@@ -443,6 +444,10 @@ func TestMigrationPreservesSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := db.QueryRow("SELECT COUNT(*) FROM devices JOIN enrollments ON enrollments.device_id = devices.id").Scan(&users); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pushes JOIN push_recipients ON push_recipients.push_id = pushes.id
+		JOIN devices ON devices.id = push_recipients.device_id WHERE devices.push_endpoint IS NOT NULL`).Scan(&users); err != nil {
 		t.Fatal(err)
 	}
 }

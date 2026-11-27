@@ -12,7 +12,8 @@ internal class ApiResponse(val status: Int, val body: String) {
 }
 
 internal object SelfpushApi {
-    private const val MAX_RESPONSE_BYTES = 16 * 1024
+    // A note body can be 10,000 characters, which JSON-escaped may exceed 40 KiB.
+    private const val MAX_RESPONSE_BYTES = 128 * 1024
 
     /** Performs a blocking request; call it off the main thread. */
     fun call(baseUrl: String, method: String, path: String, token: String? = null, json: JSONObject? = null): ApiResponse {

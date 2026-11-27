@@ -62,6 +62,27 @@ used: revoke any new device listed on the website and generate a new key. Phone
 camera apps often ignore `selfpush://` QR codes, so use the link on the phone or
 type the key.
 
+## Test notes from the inbox
+
+After the website runs a version with the inbox and the updated debug APK is
+installed over the old one (the enrollment is kept):
+
+1. With the phone enrolled, tap **Select distributor and register**. The app
+   sends its push endpoint to the server and shows **Push registered with
+   server**; the website's devices page shows **Push registered.** An endpoint
+   saved before enrollment is sent right after enrolling, and endpoint changes
+   are sent again automatically.
+2. On the website, open **Inbox**, write a note, choose the phone, and select
+   **Send**.
+3. The phone shows a notification with the note's title (or **Note**) and body.
+   The inbox shows **Received by device** for the phone, and other open inbox
+   tabs update without reloading.
+
+The server sends only an unencrypted note ID to the distributor. The app
+fetches the note from its enrolled server with its device credential and
+ignores note IDs while not enrolled. Unregistering removes the endpoint from
+the server. The delivery test above keeps working alongside this.
+
 ## Alternative: run the LAN relay
 
 Use synthetic content only. The relay is in-memory, expires items after one

@@ -44,6 +44,8 @@ type Device struct {
 	Name       string
 	CreatedAt  time.Time
 	LastSeenAt time.Time
+	// PushRegistered reports whether the device has a UnifiedPush endpoint.
+	PushRegistered bool
 }
 
 type Enrollment struct {
@@ -213,9 +215,10 @@ func (a *Auth) deviceForToken(ctx context.Context, token string) (*Device, *User
 	var u User
 	var created, lastSeen int64
 	var revoked sql.NullInt64
-	err := a.db.QueryRowContext(ctx, `SELECT d.id, d.name, d.created_at, d.last_seen_at, d.revoked_at, u.id, u.username, u.is_admin
+	err := a.db.QueryRowContext(ctx, `SELECT d.id, d.name, d.created_at, d.last_seen_at, d.push_endpoint IS NOT NULL,
+		d.revoked_at, u.id, u.username, u.is_admin
 		FROM devices d JOIN users u ON u.id = d.user_id WHERE d.token_hash = ?`, tokenHash).
-		Scan(&d.ID, &d.Name, &created, &lastSeen, &revoked, &u.ID, &u.Username, &u.IsAdmin)
+		Scan(&d.ID, &d.Name, &created, &lastSeen, &d.PushRegistered, &revoked, &u.ID, &u.Username, &u.IsAdmin)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, nil
 	}
@@ -236,12 +239,12 @@ func (a *Auth) deviceForToken(ctx context.Context, token string) (*Device, *User
 	return &d, &u, nil
 }
 
-const deviceColumns = "id, name, created_at, last_seen_at"
+const deviceColumns = "id, name, created_at, last_seen_at, push_endpoint IS NOT NULL"
 
 func scanDevice(row interface{ Scan(...any) error }) (Device, error) {
 	var d Device
 	var created, lastSeen int64
-	err := row.Scan(&d.ID, &d.Name, &created, &lastSeen)
+	err := row.Scan(&d.ID, &d.Name, &created, &lastSeen, &d.PushRegistered)
 	d.CreatedAt, d.LastSeenAt = time.Unix(created, 0), time.Unix(lastSeen, 0)
 	return d, err
 }
@@ -275,14 +278,35 @@ func (a *Auth) getDevice(ctx context.Context, userID, id string) (Device, error)
 
 // revokeDevice is idempotent for devices that are already revoked. Revoked
 // rows keep their token hash so clients get an explicit DEVICE_REVOKED error.
+// Queued push hints to the device are cancelled and its live streams closed.
 func (a *Auth) revokeDevice(ctx context.Context, userID, id string) error {
+	now := a.now()
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	var one int
-	err := a.db.QueryRowContext(ctx, `UPDATE devices SET revoked_at = coalesce(revoked_at, ?)
-		WHERE id = ? AND user_id = ? RETURNING 1`, a.now().Unix(), id, userID).Scan(&one)
+	err = tx.QueryRowContext(ctx, `UPDATE devices SET revoked_at = coalesce(revoked_at, ?), push_endpoint = NULL
+		WHERE id = ? AND user_id = ? RETURNING 1`, now.Unix(), id, userID).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errNotFound
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	cancelled, err := cancelDeliveries(ctx, tx, userID, id, now)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	a.live.closeDevice(id)
+	if cancelled {
+		a.live.notify(userID)
+	}
+	return nil
 }
 
 func (a *Auth) enrollmentURI(key string) string {
