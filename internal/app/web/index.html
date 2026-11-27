@@ -21,6 +21,7 @@
       <p>Sign-in is disabled on this server (<code>APP_LOGIN_MODE=disabled</code>).</p>
       {{- else if .User}}
       <p>Signed in as <strong>{{.User.Username}}</strong>{{if .User.IsAdmin}} (administrator){{end}}.</p>
+      <p><a href="/devices">Manage devices</a></p>
       <form method="post" action="/logout"><button type="submit">Sign out</button></form>
       {{- else if eq .Setup "bootstrap"}}
       <p>No administrator exists yet. <a href="/setup">Create the administrator</a>
@@ -31,8 +32,8 @@
     </section>
     <section aria-labelledby="availability">
       <h2 id="availability">Not ready for personal data</h2>
-      <p>Device enrollment and sharing are not implemented.
-        No personal-content endpoints are enabled.</p>
+      <p>Device enrollment is available for testing. Sharing is not implemented,
+        and no personal-content endpoints are enabled.</p>
       <p>Do not store personal data on this instance yet.</p>
       <p><a href="/delivery-test">Try the Android delivery test</a> with a synthetic item.</p>
     </section>

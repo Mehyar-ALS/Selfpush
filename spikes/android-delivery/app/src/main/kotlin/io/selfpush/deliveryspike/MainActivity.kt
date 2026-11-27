@@ -7,9 +7,11 @@ import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.text.InputType
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -17,14 +19,29 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONException
+import org.json.JSONObject
 import org.unifiedpush.android.connector.UnifiedPush
+import java.io.IOException
+import java.security.GeneralSecurityException
+import java.security.ProviderException
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
+    private lateinit var enrollmentView: TextView
+    private lateinit var enrollmentMessage: TextView
+    private lateinit var serverUrl: EditText
+    private lateinit var enrollmentKey: EditText
+    private lateinit var deviceName: EditText
+    private lateinit var enrollButton: Button
+    private lateinit var checkButton: Button
+    private lateinit var forgetButton: Button
     private lateinit var relayUrl: EditText
     private lateinit var relayToken: EditText
     private lateinit var endpointView: TextView
     private lateinit var statusView: TextView
     private lateinit var itemView: TextView
+    private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,15 +56,38 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(content) }
 
         content.addView(text("Test-only UnifiedPush delivery and fetch"))
-        content.addView(text("Use a trusted LAN and synthetic data only. This spike permits cleartext HTTP for a private test relay."))
+        content.addView(text("Use synthetic data only. The debug build permits cleartext HTTP for a private test relay."))
 
-        relayUrl = input("Private relay URL (for example http://192.168.1.10:8787)")
+        content.addView(heading("Device enrollment"))
+        enrollmentView = text("")
+        content.addView(enrollmentView)
+        serverUrl = input("Selfpush server (for example https://selfpush.example.com)")
+        serverUrl.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        content.addView(serverUrl)
+        enrollmentKey = input("Enrollment key from the website")
+        enrollmentKey.inputType = InputType.TYPE_CLASS_TEXT or
+            InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        content.addView(enrollmentKey)
+        deviceName = input("Device name")
+        deviceName.setText(defaultDeviceName())
+        content.addView(deviceName)
+        enrollButton = button("Enroll this device") { enroll() }
+        content.addView(enrollButton)
+        checkButton = button("Check connection") { checkConnection() }
+        content.addView(checkButton)
+        forgetButton = button("Forget enrollment") { forgetEnrollment() }
+        content.addView(forgetButton)
+        enrollmentMessage = text("")
+        content.addView(enrollmentMessage)
+
+        content.addView(heading("Push delivery"))
+        content.addView(text("When enrolled, fetches use the enrolled server and device credential. Otherwise they use the relay below."))
+        relayUrl = input("Relay URL (for example http://192.168.1.10:8787)")
         relayUrl.setText(SpikeStore.relayUrl(this))
         content.addView(relayUrl)
 
         relayToken = input("Temporary relay token")
-        relayToken.inputType = android.text.InputType.TYPE_CLASS_TEXT or
-            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        relayToken.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         relayToken.setText(SpikeStore.relayToken(this))
         content.addView(relayToken)
 
@@ -64,12 +104,149 @@ class MainActivity : Activity() {
         content.addView(itemView)
 
         setContentView(scroll)
+        serverUrl.setText(SpikeStore.enrollment(this)?.server ?: normalizedRelayUrl(SpikeStore.relayUrl(this)).orEmpty())
+        if (savedInstanceState == null) handleEnrollmentLink(intent)
         refreshState()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleEnrollmentLink(intent)
     }
 
     override fun onResume() {
         super.onResume()
         if (::statusView.isInitialized) refreshState()
+    }
+
+    // A link only fills in the form; enrolling needs a tap after checking the server,
+    // because any app can register the selfpush scheme or craft a link.
+    private fun handleEnrollmentLink(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val link = intent.dataString?.let(::parseEnrollmentLink)
+        if (link == null) {
+            enrollmentMessage.text = getString(R.string.enrollment_link_invalid)
+            return
+        }
+        serverUrl.setText(link.server)
+        enrollmentKey.setText(groupedEnrollmentKey(link.key))
+        enrollmentMessage.text = getString(R.string.enrollment_link_received, link.server)
+    }
+
+    private fun enroll() {
+        if (SpikeStore.enrollment(this) != null) {
+            enrollmentMessage.text = getString(R.string.enrollment_already)
+            return
+        }
+        val server = normalizedRelayUrl(serverUrl.text.toString())
+        if (server == null) {
+            serverUrl.error = "Use the website's HTTPS address"
+            return
+        }
+        val key = normalizedEnrollmentKey(enrollmentKey.text.toString())
+        if (key == null) {
+            enrollmentKey.error = "Enter the 32-character key shown on the website"
+            return
+        }
+        val name = deviceName.text.toString().trim().ifEmpty { defaultDeviceName() }.take(64)
+        serverUrl.setText(server)
+        runInBackground(getString(R.string.enrollment_working)) {
+            try {
+                val body = JSONObject().put("key", key).put("name", name)
+                val response = SelfpushApi.call(server, "POST", "/api/v1/enrollments/exchange", json = body)
+                val device = if (response.status == 201) parseExchange(response.body) else null
+                when {
+                    device != null -> {
+                        SpikeStore.saveEnrollment(this, server, device)
+                        SpikeStore.status(this, "Enrolled as ${device.name}")
+                        getString(R.string.enrollment_done, device.name, device.username)
+                    }
+                    response.status == 201 -> getString(R.string.enrollment_unclear)
+                    else -> response.error?.message ?: "Enrollment failed: HTTP ${response.status}"
+                }
+            } catch (_: IOException) {
+                getString(R.string.enrollment_unclear)
+            } catch (_: GeneralSecurityException) {
+                getString(R.string.enrollment_not_stored)
+            } catch (_: ProviderException) {
+                getString(R.string.enrollment_not_stored)
+            }
+        }
+    }
+
+    private fun checkConnection() {
+        val enrollment = SpikeStore.enrollment(this)
+        if (enrollment == null) {
+            enrollmentMessage.text = getString(R.string.enrollment_missing)
+            return
+        }
+        runInBackground(getString(R.string.enrollment_checking)) {
+            val token = SpikeStore.deviceToken(this) ?: return@runInBackground SpikeStore.statusText(this)
+            try {
+                val response = SelfpushApi.call(enrollment.server, "GET", "/api/v1/me", token)
+                when {
+                    response.status == 200 -> {
+                        val username = JSONObject(response.body).getString("username")
+                        getString(R.string.enrollment_connected, username)
+                    }
+                    response.status == 401 && response.error?.code == "DEVICE_REVOKED" -> {
+                        SpikeStore.clearEnrollment(this)
+                        SpikeStore.status(this, "Device credential revoked")
+                        getString(R.string.enrollment_revoked)
+                    }
+                    else -> response.error?.message ?: "Check failed: HTTP ${response.status}"
+                }
+            } catch (_: IOException) {
+                getString(R.string.enrollment_unreachable)
+            } catch (_: JSONException) {
+                "Check failed: the server sent an unexpected response"
+            }
+        }
+    }
+
+    private fun forgetEnrollment() {
+        val enrollment = SpikeStore.enrollment(this)
+        if (enrollment == null) {
+            enrollmentMessage.text = getString(R.string.enrollment_missing)
+            return
+        }
+        runInBackground(getString(R.string.enrollment_forgetting)) {
+            val token = SpikeStore.deviceToken(this)
+            val revoked = token != null && try {
+                val status = SelfpushApi.call(enrollment.server, "DELETE", "/api/v1/devices/${enrollment.deviceId}", token).status
+                status == 204 || status == 401 || status == 404
+            } catch (_: IOException) {
+                false
+            }
+            SpikeStore.clearEnrollment(this)
+            SpikeStore.status(this, "Enrollment removed from this phone")
+            getString(if (revoked) R.string.enrollment_forgotten else R.string.enrollment_forgotten_locally)
+        }
+    }
+
+    /** Runs a blocking network task, then shows its message and refreshes the screen. */
+    private fun runInBackground(working: String, task: () -> String) {
+        if (busy) return
+        setBusy(true)
+        enrollmentMessage.text = working
+        background.execute {
+            val message = task()
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                setBusy(false)
+                enrollmentMessage.text = message
+                if (SpikeStore.enrollment(this) != null) enrollmentKey.text.clear()
+                refreshState()
+            }
+        }
+    }
+
+    private fun setBusy(value: Boolean) {
+        busy = value
+        enrollButton.isEnabled = !value
+        checkButton.isEnabled = !value
+        forgetButton.isEnabled = !value
     }
 
     private fun saveRelay(): Boolean {
@@ -91,7 +268,7 @@ class MainActivity : Activity() {
     }
 
     private fun register() {
-        if (!saveRelay()) return
+        if (SpikeStore.enrollment(this) == null && !saveRelay()) return
 
         SpikeStore.status(this, "Waiting for UnifiedPush distributor")
         refreshState()
@@ -124,6 +301,13 @@ class MainActivity : Activity() {
     }
 
     private fun refreshState() {
+        val enrollment = SpikeStore.enrollment(this)
+        enrollmentView.text = if (enrollment == null) {
+            getString(R.string.enrollment_none)
+        } else {
+            getString(R.string.enrollment_state, enrollment.deviceName, enrollment.username, enrollment.server)
+        }
+        enrollmentKey.isEnabled = enrollment == null
         endpointView.text = SpikeStore.endpoint(this).ifBlank {
             getString(R.string.push_endpoint_missing)
         }.let { getString(R.string.push_endpoint_secret, it) }
@@ -146,6 +330,13 @@ class MainActivity : Activity() {
             NotificationManager.IMPORTANCE_DEFAULT
         )
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    private fun defaultDeviceName() = Build.MODEL.orEmpty().trim().ifEmpty { "Android device" }.take(64)
+
+    private fun heading(value: String) = text(value).apply {
+        textSize = 20f
+        setPadding(0, 24, 0, 8)
     }
 
     private fun text(value: String) = TextView(this).apply {
@@ -172,5 +363,6 @@ class MainActivity : Activity() {
     companion object {
         const val CHANNEL_ID = "delivery-spike"
         private const val NOTIFICATION_PERMISSION = 1001
+        private val background = Executors.newSingleThreadExecutor()
     }
 }

@@ -4,4 +4,21 @@
     <string name="push_endpoint_secret">Push endpoint (secret): %1$s</string>
     <string name="last_event">Last event: %1$s</string>
     <string name="last_fetched_item">Last fetched item:\n%1$s</string>
+    <string name="enrollment_none">This phone is not enrolled. On the website, open Manage devices and generate a key.</string>
+    <string name="enrollment_state">Enrolled as %1$s for %2$s on %3$s</string>
+    <string name="enrollment_link_received">Enrollment link for %1$s. Enroll only if this is your own Selfpush server.</string>
+    <string name="enrollment_link_invalid">This enrollment link is not valid. Type the server and key instead.</string>
+    <string name="enrollment_already">This phone is already enrolled. Forget the enrollment first.</string>
+    <string name="enrollment_working">Enrolling…</string>
+    <string name="enrollment_done">Enrolled as %1$s for %2$s.</string>
+    <string name="enrollment_unclear">The enrollment result was lost. If the website now lists this device, revoke it and generate a new key.</string>
+    <string name="enrollment_not_stored">The phone could not store the device credential securely. Revoke the device on the website and try again.</string>
+    <string name="enrollment_missing">This phone is not enrolled.</string>
+    <string name="enrollment_checking">Checking connection…</string>
+    <string name="enrollment_connected">Connected as %1$s. The device credential works.</string>
+    <string name="enrollment_revoked">This device was revoked on the website. The enrollment was removed from this phone.</string>
+    <string name="enrollment_unreachable">The server could not be reached. Check the connection and try again.</string>
+    <string name="enrollment_forgetting">Removing enrollment…</string>
+    <string name="enrollment_forgotten">The device was revoked on the server and removed from this phone.</string>
+    <string name="enrollment_forgotten_locally">The enrollment was removed from this phone, but the server was not updated. Revoke the device on the website.</string>
 </resources>

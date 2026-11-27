@@ -1,0 +1,399 @@
+package app
+
+import (
+	"encoding/json"
+	"errors"
+	"html/template"
+	"net/http"
+	"strings"
+	"time"
+)
+
+var devicesTemplate = template.Must(template.ParseFS(assets, "web/devices.html"))
+
+const displayTime = "2006-01-02 15:04 UTC"
+
+type devicesPage struct {
+	Name    string
+	User    *User
+	Devices []deviceView
+	Pending *enrollmentView
+	New     *newEnrollmentView
+	Error   string
+}
+
+type deviceView struct {
+	ID, Name, Added, LastSeen string
+}
+
+type enrollmentView struct {
+	ID, Created, Expires string
+}
+
+type newEnrollmentView struct {
+	ID, Server, Key, Expires string
+	URI                      template.URL
+	QR                       template.HTML
+}
+
+type deviceJSON struct {
+	ID         string    `json:"id"`
+	Name       string    `json:"name"`
+	CreatedAt  time.Time `json:"created_at"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+	Current    bool      `json:"current,omitempty"`
+}
+
+// principal is the caller of a JSON API request: a web session, or a device
+// when device is set.
+type principal struct {
+	user   *User
+	device *Device
+}
+
+func (a *Auth) registerDevices(mux *http.ServeMux) {
+	mux.HandleFunc("GET /devices", a.handleDevicesPage)
+	mux.HandleFunc("POST /devices/enrollments", a.handleCreateEnrollmentPage)
+	mux.HandleFunc("POST /devices/enrollments/{id}/cancel", a.handleCancelEnrollmentPage)
+	mux.HandleFunc("POST /devices/{id}/revoke", a.handleRevokeDevicePage)
+	mux.HandleFunc("POST /api/v1/enrollments", a.handleCreateEnrollment)
+	mux.HandleFunc("DELETE /api/v1/enrollments/{id}", a.handleCancelEnrollment)
+	mux.HandleFunc("POST /api/v1/enrollments/exchange", a.handleExchange)
+	mux.HandleFunc("GET /api/v1/devices", a.handleListDevices)
+	mux.HandleFunc("GET /api/v1/devices/{id}", a.handleGetDevice)
+	mux.HandleFunc("DELETE /api/v1/devices/{id}", a.handleRevokeDevice)
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": message}})
+}
+
+func bearerToken(r *http.Request) (string, bool) {
+	header := r.Header.Get("Authorization")
+	if header == "" {
+		return "", false
+	}
+	scheme, token, _ := strings.Cut(header, " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		return "", true
+	}
+	return strings.TrimSpace(token), true
+}
+
+// authenticateAPI resolves a device bearer token, or else the web session.
+// It writes the error response and returns nil when the caller is unknown.
+func (a *Auth) authenticateAPI(w http.ResponseWriter, r *http.Request) *principal {
+	if token, ok := bearerToken(r); ok {
+		device, user, err := a.deviceForToken(r.Context(), token)
+		switch {
+		case errors.Is(err, errDeviceRevoked):
+			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+			writeError(w, http.StatusUnauthorized, "DEVICE_REVOKED", "This device was revoked; enroll it again with a new key")
+			return nil
+		case err != nil:
+			a.serverError(w, "load device", err)
+			return nil
+		case device == nil:
+			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+			writeError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Device credential not recognized")
+			return nil
+		}
+		return &principal{user: user, device: device}
+	}
+	user, err := a.currentUser(r)
+	if err != nil {
+		a.serverError(w, "load session", err)
+		return nil
+	}
+	if user == nil {
+		writeError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in required")
+		return nil
+	}
+	return &principal{user: user}
+}
+
+// requireWebSession rejects device credentials, so a stolen device token
+// cannot mint further devices that would survive its revocation.
+func (a *Auth) requireWebSession(w http.ResponseWriter, r *http.Request) *User {
+	p := a.authenticateAPI(w, r)
+	if p == nil {
+		return nil
+	}
+	if p.device != nil {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "Use a signed-in web session for this action")
+		return nil
+	}
+	return p.user
+}
+
+func toDeviceJSON(d Device, current *Device) deviceJSON {
+	return deviceJSON{ID: d.ID, Name: d.Name, CreatedAt: d.CreatedAt.UTC(), LastSeenAt: d.LastSeenAt.UTC(),
+		Current: current != nil && current.ID == d.ID}
+}
+
+func (a *Auth) rateLimitedEnrollment(w http.ResponseWriter, r *http.Request, userID string) bool {
+	if a.enrollLimit.allow(userID, a.now()) {
+		return false
+	}
+	a.logger.Warn("enrollment key generation rate limited", "remote", clientIP(r))
+	w.Header().Set("Retry-After", "30")
+	return true
+}
+
+func (a *Auth) handleCreateEnrollment(w http.ResponseWriter, r *http.Request) {
+	user := a.requireWebSession(w, r)
+	if user == nil {
+		return
+	}
+	if a.rateLimitedEnrollment(w, r, user.ID) {
+		writeError(w, http.StatusTooManyRequests, "RATE_LIMITED", "Too many enrollment keys; wait and try again")
+		return
+	}
+	e, key, err := a.createEnrollment(r.Context(), user.ID)
+	if err != nil {
+		a.serverError(w, "create enrollment", err)
+		return
+	}
+	a.logger.Info("enrollment key created", "user", user.Username, "enrollment", e.ID)
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"id":             e.ID,
+		"key":            key,
+		"server":         a.publicURL,
+		"enrollment_uri": a.enrollmentURI(key),
+		"expires_at":     e.ExpiresAt.UTC(),
+	})
+}
+
+func (a *Auth) handleCancelEnrollment(w http.ResponseWriter, r *http.Request) {
+	user := a.requireWebSession(w, r)
+	if user == nil {
+		return
+	}
+	switch err := a.cancelEnrollment(r.Context(), user.ID, r.PathValue("id")); {
+	case errors.Is(err, errNotFound):
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Enrollment key not found")
+	case errors.Is(err, errEnrollmentUsed):
+		writeError(w, http.StatusConflict, "ENROLLMENT_USED", "The key was already used; revoke the device instead")
+	case err != nil:
+		a.serverError(w, "cancel enrollment", err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (a *Auth) handleExchange(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r)
+	if !a.exchangeLimit.allow(ip, a.now()) {
+		a.logger.Warn("enrollment exchange rate limited", "remote", ip)
+		w.Header().Set("Retry-After", "60")
+		writeError(w, http.StatusTooManyRequests, "RATE_LIMITED", "Too many enrollment attempts; wait and try again")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+	var req struct {
+		Key  string `json:"key"`
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Send a JSON object with key and name")
+		return
+	}
+	name, ok := cleanDeviceName(req.Name)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Device name must be 1-64 characters")
+		return
+	}
+	device, token, user, err := a.exchangeEnrollment(r.Context(), req.Key, name)
+	if err != nil {
+		status, code, message := http.StatusGone, "", ""
+		switch {
+		case errors.Is(err, errEnrollmentInvalid):
+			status, code, message = http.StatusUnauthorized, "ENROLLMENT_INVALID", "The enrollment key is not valid"
+		case errors.Is(err, errEnrollmentExpired):
+			code, message = "ENROLLMENT_EXPIRED", "The enrollment key expired; generate a new one"
+		case errors.Is(err, errEnrollmentCancelled):
+			code, message = "ENROLLMENT_CANCELLED", "The enrollment key was cancelled; generate a new one"
+		case errors.Is(err, errEnrollmentUsed):
+			code, message = "ENROLLMENT_USED", "The enrollment key was already used; generate a new one"
+		default:
+			a.serverError(w, "exchange enrollment", err)
+			return
+		}
+		a.logger.Warn("enrollment key rejected", "reason", code, "remote", ip)
+		writeError(w, status, code, message)
+		return
+	}
+	a.logger.Info("device enrolled", "user", user.Username, "device", device.ID, "remote", ip)
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"device":     toDeviceJSON(device, &device),
+		"username":   user.Username,
+		"token":      token,
+		"token_type": "Bearer",
+	})
+}
+
+func (a *Auth) handleListDevices(w http.ResponseWriter, r *http.Request) {
+	p := a.authenticateAPI(w, r)
+	if p == nil {
+		return
+	}
+	devices, err := a.listDevices(r.Context(), p.user.ID)
+	if err != nil {
+		a.serverError(w, "list devices", err)
+		return
+	}
+	out := make([]deviceJSON, len(devices))
+	for i, d := range devices {
+		out[i] = toDeviceJSON(d, p.device)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"devices": out})
+}
+
+func (a *Auth) handleGetDevice(w http.ResponseWriter, r *http.Request) {
+	p := a.authenticateAPI(w, r)
+	if p == nil {
+		return
+	}
+	d, err := a.getDevice(r.Context(), p.user.ID, r.PathValue("id"))
+	if errors.Is(err, errNotFound) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Device not found")
+		return
+	}
+	if err != nil {
+		a.serverError(w, "get device", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toDeviceJSON(d, p.device))
+}
+
+// handleRevokeDevice lets a web session revoke any of its user's devices and
+// a device revoke only itself.
+func (a *Auth) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
+	p := a.authenticateAPI(w, r)
+	if p == nil {
+		return
+	}
+	id := r.PathValue("id")
+	if p.device != nil && p.device.ID != id {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "A device can revoke only itself")
+		return
+	}
+	switch err := a.revokeDevice(r.Context(), p.user.ID, id); {
+	case errors.Is(err, errNotFound):
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Device not found")
+	case err != nil:
+		a.serverError(w, "revoke device", err)
+	default:
+		a.logger.Info("device revoked", "user", p.user.Username, "device", id, "by_device", p.device != nil)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// webUser returns the signed-in user, or redirects to sign-in and returns nil.
+func (a *Auth) webUser(w http.ResponseWriter, r *http.Request) *User {
+	user, err := a.currentUser(r)
+	if err != nil {
+		a.serverError(w, "load session", err)
+		return nil
+	}
+	if user == nil {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	}
+	return user
+}
+
+func (a *Auth) renderDevices(w http.ResponseWriter, r *http.Request, status int, user *User, page devicesPage) {
+	devices, err := a.listDevices(r.Context(), user.ID)
+	if err != nil {
+		a.serverError(w, "list devices", err)
+		return
+	}
+	page.Name, page.User = DisplayName, user
+	for _, d := range devices {
+		page.Devices = append(page.Devices, deviceView{ID: d.ID, Name: d.Name,
+			Added: d.CreatedAt.UTC().Format(displayTime), LastSeen: d.LastSeenAt.UTC().Format(displayTime)})
+	}
+	if page.New == nil {
+		pending, err := a.pendingEnrollment(r.Context(), user.ID)
+		if err != nil {
+			a.serverError(w, "load enrollment", err)
+			return
+		}
+		if pending != nil {
+			page.Pending = &enrollmentView{ID: pending.ID,
+				Created: pending.CreatedAt.UTC().Format(displayTime), Expires: pending.ExpiresAt.UTC().Format(displayTime)}
+		}
+	}
+	a.render(w, status, devicesTemplate, page)
+}
+
+func (a *Auth) handleDevicesPage(w http.ResponseWriter, r *http.Request) {
+	if user := a.webUser(w, r); user != nil {
+		a.renderDevices(w, r, http.StatusOK, user, devicesPage{})
+	}
+}
+
+// handleCreateEnrollmentPage shows the new key in the POST response only, so
+// it never appears in a URL, browser history, or a cached page.
+func (a *Auth) handleCreateEnrollmentPage(w http.ResponseWriter, r *http.Request) {
+	user := a.webUser(w, r)
+	if user == nil {
+		return
+	}
+	if a.rateLimitedEnrollment(w, r, user.ID) {
+		a.renderDevices(w, r, http.StatusTooManyRequests, user,
+			devicesPage{Error: "Too many enrollment keys. Wait a minute and try again."})
+		return
+	}
+	e, key, err := a.createEnrollment(r.Context(), user.ID)
+	if err != nil {
+		a.serverError(w, "create enrollment", err)
+		return
+	}
+	uri := a.enrollmentURI(key)
+	code, err := qrSVG(uri)
+	if err != nil {
+		a.serverError(w, "render enrollment QR code", err)
+		return
+	}
+	a.logger.Info("enrollment key created", "user", user.Username, "enrollment", e.ID)
+	a.renderDevices(w, r, http.StatusOK, user, devicesPage{New: &newEnrollmentView{
+		ID: e.ID, Server: a.publicURL, Key: key, Expires: e.ExpiresAt.UTC().Format(displayTime),
+		URI: template.URL(uri), QR: code,
+	}})
+}
+
+func (a *Auth) handleCancelEnrollmentPage(w http.ResponseWriter, r *http.Request) {
+	user := a.webUser(w, r)
+	if user == nil {
+		return
+	}
+	switch err := a.cancelEnrollment(r.Context(), user.ID, r.PathValue("id")); {
+	case errors.Is(err, errNotFound):
+		a.renderDevices(w, r, http.StatusNotFound, user, devicesPage{Error: "That enrollment key no longer exists."})
+	case errors.Is(err, errEnrollmentUsed):
+		a.renderDevices(w, r, http.StatusConflict, user,
+			devicesPage{Error: "That key was already used. Revoke the device below if you did not enroll it."})
+	case err != nil:
+		a.serverError(w, "cancel enrollment", err)
+	default:
+		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+	}
+}
+
+func (a *Auth) handleRevokeDevicePage(w http.ResponseWriter, r *http.Request) {
+	user := a.webUser(w, r)
+	if user == nil {
+		return
+	}
+	id := r.PathValue("id")
+	switch err := a.revokeDevice(r.Context(), user.ID, id); {
+	case errors.Is(err, errNotFound):
+		a.renderDevices(w, r, http.StatusNotFound, user, devicesPage{Error: "That device no longer exists."})
+	case err != nil:
+		a.serverError(w, "revoke device", err)
+	default:
+		a.logger.Info("device revoked", "user", user.Username, "device", id, "by_device", false)
+		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+	}
+}

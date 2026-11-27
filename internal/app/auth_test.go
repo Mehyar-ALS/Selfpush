@@ -417,7 +417,7 @@ func TestMigrationPreservesSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Recreate a version 1 database as released before accounts existed.
-	if _, err := db.Exec(`DROP TABLE sessions; DROP TABLE users; PRAGMA user_version=1;
+	if _, err := db.Exec(`DROP TABLE enrollments; DROP TABLE devices; DROP TABLE sessions; DROP TABLE users; PRAGMA user_version=1;
 		INSERT INTO settings (key, value) VALUES ('fixture', 'retained')`); err != nil {
 		t.Fatal(err)
 	}
@@ -429,13 +429,16 @@ func TestMigrationPreservesSettings(t *testing.T) {
 	defer db.Close()
 	var version, users int
 	var value string
-	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != schemaVersion {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if err := db.QueryRow("SELECT value FROM settings WHERE key = 'fixture'").Scan(&value); err != nil || value != "retained" {
 		t.Fatalf("setting = %q, %v", value, err)
 	}
 	if err := db.QueryRow("SELECT COUNT(*) FROM users").Scan(&users); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow("SELECT COUNT(*) FROM devices JOIN enrollments ON enrollments.device_id = devices.id").Scan(&users); err != nil {
 		t.Fatal(err)
 	}
 }

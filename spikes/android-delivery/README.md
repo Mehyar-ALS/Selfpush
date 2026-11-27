@@ -38,6 +38,30 @@ The test token is public, not authentication. Never use personal data or a
 production credential in this spike. Unencrypted hints are accepted only as
 item references; the app validates the ID and fetches from its configured relay.
 
+## Test device enrollment
+
+After the website runs a version with device enrollment and the updated debug
+APK is installed:
+
+1. On the phone's browser, sign in to the website, open **Manage devices**, and
+   select **Generate enrollment key**.
+2. Tap **Open in the Selfpush app**. The app fills in the server and key and
+   shows which server the link points to. Alternatively, type the website's
+   HTTPS address and the key shown on the page. Check the device name, then tap
+   **Enroll this device**. Reload the website's devices page; the phone is listed.
+3. Tap **Check connection**; the app reports the signed-in username.
+4. Run the delivery test above. While enrolled, the app fetches the item from
+   the enrolled server with its own device credential, not the public token.
+5. Revoke the phone on the website, then tap **Check connection** again. The app
+   reports the revocation and removes the enrollment. **Forget enrollment**
+   revokes the device on the server and removes it from the phone.
+
+The device credential is encrypted with a non-exportable Android Keystore key
+and excluded from backups. If an enrollment response is lost, the key is already
+used: revoke any new device listed on the website and generate a new key. Phone
+camera apps often ignore `selfpush://` QR codes, so use the link on the phone or
+type the key.
+
 ## Alternative: run the LAN relay
 
 Use synthetic content only. The relay is in-memory, expires items after one

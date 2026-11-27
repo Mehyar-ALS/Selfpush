@@ -1,15 +1,20 @@
 package io.selfpush.deliveryspike
 
-import android.net.Uri
+import java.net.URI
+import java.net.URISyntaxException
 
 internal fun normalizedRelayUrl(value: String): String? {
-    val uri = Uri.parse(value.trim())
+    val uri = try {
+        URI(value.trim())
+    } catch (_: URISyntaxException) {
+        return null
+    }
     val scheme = uri.scheme?.lowercase() ?: return null
     val host = uri.host?.lowercase() ?: return null
 
     if (scheme != "http" && scheme != "https") return null
-    if (uri.userInfo != null || uri.query != null || uri.fragment != null) return null
-    val path = uri.path.orEmpty()
+    if (uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null) return null
+    val path = uri.rawPath.orEmpty()
     if (path.isNotEmpty() && path != "/") return null
     if (scheme == "http" && !isPrivateTestHost(host)) return null
 

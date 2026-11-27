@@ -48,7 +48,10 @@ type Auth struct {
 	dummyHash  func() string
 	ipLimit    *keyedLimiter
 	userLimit  *keyedLimiter
-	now        func() time.Time
+	// enrollLimit is keyed by user ID; exchangeLimit by client IP.
+	enrollLimit   *keyedLimiter
+	exchangeLimit *keyedLimiter
+	now           func() time.Time
 
 	mu        sync.Mutex
 	setupKind setupKind
@@ -69,16 +72,18 @@ func NewAuth(ctx context.Context, db *sql.DB, cfg Config, logger *slog.Logger) (
 func newAuth(ctx context.Context, db *sql.DB, cfg Config, logger *slog.Logger, params argonParams) (*Auth, error) {
 	secure := strings.HasPrefix(cfg.PublicURL, "https://")
 	a := &Auth{
-		db:         db,
-		logger:     logger,
-		publicURL:  cfg.PublicURL,
-		cookieName: "selfpush_session",
-		secure:     secure,
-		params:     params,
-		hashSlots:  make(chan struct{}, maxConcurrentHashes),
-		ipLimit:    newKeyedLimiter(6*time.Second, 20, 10000),
-		userLimit:  newKeyedLimiter(time.Minute, 5, 10000),
-		now:        time.Now,
+		db:            db,
+		logger:        logger,
+		publicURL:     cfg.PublicURL,
+		cookieName:    "selfpush_session",
+		secure:        secure,
+		params:        params,
+		hashSlots:     make(chan struct{}, maxConcurrentHashes),
+		ipLimit:       newKeyedLimiter(6*time.Second, 20, 10000),
+		userLimit:     newKeyedLimiter(time.Minute, 5, 10000),
+		enrollLimit:   newKeyedLimiter(30*time.Second, 5, 10000),
+		exchangeLimit: newKeyedLimiter(6*time.Second, 10, 10000),
+		now:           time.Now,
 	}
 	if secure {
 		a.cookieName = "__Host-selfpush_session"
@@ -113,18 +118,30 @@ func newAuth(ctx context.Context, db *sql.DB, cfg Config, logger *slog.Logger, p
 	return a, nil
 }
 
-func (a *Auth) beginSetup(kind setupKind, user string) string {
+// newCode returns a random 160-bit base32 code, plain and in dash-separated
+// groups of four for display.
+func newCode() (plain, grouped string) {
 	raw := make([]byte, 20)
 	rand.Read(raw)
-	code := base32.StdEncoding.EncodeToString(raw)
-	groups := make([]string, 0, len(code)/4)
-	for i := 0; i < len(code); i += 4 {
-		groups = append(groups, code[i:i+4])
+	plain = base32.StdEncoding.EncodeToString(raw)
+	groups := make([]string, 0, len(plain)/4)
+	for i := 0; i < len(plain); i += 4 {
+		groups = append(groups, plain[i:i+4])
 	}
+	return plain, strings.Join(groups, "-")
+}
+
+// normalizeCode accepts codes typed with any case, spaces, or dashes.
+func normalizeCode(code string) string {
+	return strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSpace(code)))
+}
+
+func (a *Auth) beginSetup(kind setupKind, user string) string {
+	code, grouped := newCode()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.setupKind, a.setupUser, a.setupHash = kind, user, sha256.Sum256([]byte(code))
-	return strings.Join(groups, "-")
+	return grouped
 }
 
 func (a *Auth) pendingSetup() (setupKind, string) {
@@ -135,8 +152,7 @@ func (a *Auth) pendingSetup() (setupKind, string) {
 
 // setupCodeMatchesLocked must be called with a.mu held.
 func (a *Auth) setupCodeMatchesLocked(kind setupKind, code string) bool {
-	normalized := strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSpace(code)))
-	sum := sha256.Sum256([]byte(normalized))
+	sum := sha256.Sum256([]byte(normalizeCode(code)))
 	return a.setupKind == kind && kind != setupNone && subtle.ConstantTimeCompare(sum[:], a.setupHash[:]) == 1
 }
 

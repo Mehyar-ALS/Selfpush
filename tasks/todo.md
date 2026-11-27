@@ -113,13 +113,14 @@ Scope: Medium.
 
 ## T3a: Sign in with a standalone local account
 
-- [ ] Complete
+- [x] Complete
 
-Progress: Implemented with automated tests (setup-code bootstrap and reset,
+Result: Implemented with automated tests (setup-code bootstrap and reset,
 Argon2id, per-user and per-address limits, `__Host-` session cookie with
 rotation and idle/absolute expiry, Go cross-origin protection, logout,
 disabled mode, v1→v2 migration). OIDC mode still fails startup until T3b.
-Remaining: verify setup, sign-in, and sign-out on the deployed instance.
+Verified 2026-11-27 on the deployed HTTPS instance: administrator setup,
+sign-out, rejected wrong password, and sign-in.
 
 Description: Implement local username/password web login, operator-only initial
 administrator bootstrap/password reset, and protected application sessions.
@@ -195,6 +196,16 @@ Scope: Medium; split linking from general account administration if needed.
 ## T3: Enroll and revoke a device
 
 - [ ] Complete
+
+Progress: Implemented ahead of T3b/T3c at the user's request, for local sign-in
+only. Server: single-use 10-minute keys shown as text, QR code, and app link;
+atomic exchange for a hashed per-device bearer credential; cancellation,
+replacement, cross-user and device-scope checks, revocation, rate limits, and
+tests for replay, expiry, cancellation, concurrent redemption, and secret-free
+logs. The Android delivery spike enrolls from a link or typed key and stores the
+credential encrypted with Android Keystore. Remaining: phone verification,
+Authelia login mode (after T3b), the browser extension, and closing live
+connections on revocation (no live connections exist yet).
 
 Description: Let a signed-in web user generate a single-use enrollment key,
 displayed as text/QR, which Android or the extension exchanges for an individual

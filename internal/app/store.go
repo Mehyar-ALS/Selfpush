@@ -33,6 +33,27 @@ var migrations = []string{
 		expires_at INTEGER NOT NULL
 	) STRICT;
 	CREATE INDEX sessions_user_id ON sessions(user_id);`,
+	`CREATE TABLE devices (
+		id TEXT PRIMARY KEY NOT NULL,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		token_hash BLOB NOT NULL UNIQUE,
+		created_at INTEGER NOT NULL,
+		last_seen_at INTEGER NOT NULL,
+		revoked_at INTEGER
+	) STRICT;
+	CREATE INDEX devices_user_id ON devices(user_id);
+	CREATE TABLE enrollments (
+		id TEXT PRIMARY KEY NOT NULL,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		key_hash BLOB NOT NULL UNIQUE,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		consumed_at INTEGER,
+		cancelled_at INTEGER,
+		device_id TEXT REFERENCES devices(id) ON DELETE SET NULL
+	) STRICT;
+	CREATE INDEX enrollments_user_id ON enrollments(user_id);`,
 }
 
 var schemaVersion = len(migrations)

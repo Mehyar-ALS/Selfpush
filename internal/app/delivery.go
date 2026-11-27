@@ -15,7 +15,9 @@ const (
 
 var deliveryTemplate = template.Must(template.ParseFS(assets, "web/delivery.html"))
 
-func registerDeliveryTest(mux *http.ServeMux, logger *slog.Logger) {
+// registerDeliveryTest serves a fixed synthetic item to the public test token
+// or, when login is enabled, to any active device credential.
+func registerDeliveryTest(mux *http.ServeMux, auth *Auth, logger *slog.Logger) {
 	mux.HandleFunc("GET /delivery-test", func(w http.ResponseWriter, r *http.Request) {
 		var body bytes.Buffer
 		err := deliveryTemplate.Execute(&body, struct {
@@ -38,11 +40,14 @@ func registerDeliveryTest(mux *http.ServeMux, logger *slog.Logger) {
 	})
 	mux.HandleFunc("GET /v1/items/"+deliveryTestItemID, func(w http.ResponseWriter, r *http.Request) {
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+deliveryTestToken)) != 1 {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="delivery-test"`)
-			writeJSON(w, http.StatusUnauthorized, map[string]any{
-				"error": map[string]string{"code": "UNAUTHORIZED", "message": "Delivery test token required"},
-			})
-			return
+			if auth == nil || r.Header.Get("Authorization") == "" {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="delivery-test"`)
+				writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Delivery test token required")
+				return
+			}
+			if auth.authenticateAPI(w, r) == nil {
+				return
+			}
 		}
 		writeJSON(w, http.StatusOK, map[string]string{
 			"id":    deliveryTestItemID,

@@ -1,10 +1,11 @@
 # Selfpush
 
 A self-hosted service for sharing content between your own devices.
-This implementation is a **deployment foundation with local sign-in**: a Go HTTP
-server, embedded status page, SQLite database, persistent attachment directory,
-and username/password accounts. Device enrollment, sharing, and Android delivery
-are not implemented. There is no public registration or personal-content API.
+This implementation is a **deployment foundation with local sign-in and device
+enrollment**: a Go HTTP server, embedded web pages, SQLite database, persistent
+attachment directory, username/password accounts, and revocable device
+credentials. Sharing and the production Android client are not implemented.
+There is no public registration or personal-content API.
 A disposable Android delivery test exposes one fixed synthetic item; it is not
 the product inbox.
 
@@ -112,6 +113,26 @@ are rotated on sign-in. Sign-in allows 5 attempts per username per minute and
 a burst of 20 per client address. Behind a reverse proxy every client shares the
 proxy's address, so the address limit is effectively global; the server does not
 trust forwarded headers.
+
+### Devices
+
+Signed-in users manage devices at `/devices`. **Generate enrollment key** shows
+a single-use key as text, a QR code, and an **Open in the Selfpush app** link
+(`selfpush://enroll?key=…&server=…`). A key expires after 10 minutes, can be
+cancelled, and generating a new one replaces the user's pending key. Exchanging
+it creates one device with its own bearer credential; the server stores only
+SHA-256 hashes of keys and credentials and never logs either. Revoking a device
+on the website, or the device revoking itself, makes later requests with its
+credential fail with `401 DEVICE_REVOKED`. Key generation allows 5 per user and
+then one every 30 seconds; exchange allows a burst of 10 per client address and
+then one every 6 seconds (effectively global behind a proxy, as above).
+
+Phone camera apps often refuse to open custom-scheme QR codes. On the phone
+itself, open `/devices` in the browser, generate a key, and tap **Open in the
+Selfpush app**, or type the server and key into the app. Any Android app can
+claim the `selfpush` scheme, so the app shows the server from a link and enrolls
+only after a tap; enroll only with keys from your own server. There are no live
+connections yet, so revocation has none to close.
 
 For private-network testing, bind to the host's private IP and use an existing
 TLS reverse proxy with `APP_PUBLIC_URL=https://your-test-host.example`.
@@ -228,13 +249,18 @@ Do not pull that local-only tag from GHCR.
 | `GET`, `POST /login` | Sign-in form; success sets the session cookie and redirects to `/` |
 | `POST /logout` | Ends the current session |
 | `GET`, `POST /setup` | First administrator or password reset with the logged one-time code; 404 when none is pending |
-| `GET /api/v1/me` | `200 {"is_admin":…,"username":…}` for a valid session; otherwise `401 UNAUTHENTICATED` |
+| `GET /api/v1/me` | `200 {"is_admin":…,"username":…}` for a valid session or device credential (devices also get a `device` object); otherwise `401 UNAUTHENTICATED` or `401 DEVICE_REVOKED` |
+| `GET /devices` | Device list, pending enrollment key, and its QR code; redirects to `/login` when signed out |
+| `POST /devices/enrollments`, `POST /devices/enrollments/{id}/cancel`, `POST /devices/{id}/revoke` | Web forms for generating and cancelling keys and revoking devices |
+| `POST /api/v1/enrollments`, `DELETE /api/v1/enrollments/{id}` | Generate or cancel a key with a web session |
+| `POST /api/v1/enrollments/exchange` | `{"key","name"}` → `201` with the device and its one-time-displayed bearer `token`; `401 ENROLLMENT_INVALID`, `410 ENROLLMENT_EXPIRED`/`ENROLLMENT_CANCELLED`/`ENROLLMENT_USED` |
+| `GET /api/v1/devices`, `GET`, `DELETE /api/v1/devices/{id}` | List, read, or revoke the user's devices; a device credential may revoke only its own device |
 | `GET /delivery-test` | Browser UI for sending a synthetic Android delivery hint |
 | `GET /delivery-test.js` | Client-side test sender; the endpoint is not sent to or stored by Selfpush |
-| `GET /v1/items/ZGVsaXZlcnktdGVzdC0wMQ` | Fixed synthetic test item, using the public spike token |
+| `GET /v1/items/ZGVsaXZlcnktdGVzdC0wMQ` | Fixed synthetic test item, using the public spike token or an active device credential |
 | `GET /healthz` | `200 {"status":"ok"}` when the HTTP process is alive |
 | `GET /readyz` | `200 {"status":"ok"}` when the database connection responds; otherwise `503 {"status":"unavailable"}` |
-| Unimplemented routes, including `/api/v1/*` | `404 {"error":{"code":"NOT_FOUND","message":"Endpoint not available"}}` |
+| Unimplemented routes, including other `/api/v1/*` paths | `404 {"error":{"code":"NOT_FOUND","message":"Endpoint not available"}}` |
 
 The delivery test token is public and provides no security. The test page sends
 an unencrypted item ID directly from the browser to the HTTPS UnifiedPush
@@ -251,11 +277,11 @@ rejected with 403 using Go's `http.CrossOriginProtection`.
 
 `cmd/server` owns startup, shutdown, and the health-probe command.
 `internal/app` owns validated configuration, SQLite initialization, HTTP
-handlers, accounts, and embedded web assets. `/data/app.db` and `/data/attachments`
+handlers, accounts, devices, and embedded web assets. `/data/app.db` and `/data/attachments`
 share the persistent volume; settings have a reserved table but no editing API.
 Schema migrations are an ordered list applied in one transaction; unknown future
 versions are refused.
 
 The product scope and remaining work are in [tasks/plan.md](tasks/plan.md)
-and [tasks/todo.md](tasks/todo.md). Apart from the synthetic delivery fixture
-and sign-in, the web shell exposes no content operations yet.
+and [tasks/todo.md](tasks/todo.md). Apart from the synthetic delivery fixture,
+sign-in, and device management, the web shell exposes no content operations yet.

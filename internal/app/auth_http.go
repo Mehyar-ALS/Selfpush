@@ -38,6 +38,7 @@ func (a *Auth) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /setup", a.handleSetupPage)
 	mux.HandleFunc("POST /setup", a.handleSetup)
 	mux.HandleFunc("GET /api/v1/me", a.handleMe)
+	a.registerDevices(mux)
 }
 
 func (a *Auth) currentUser(r *http.Request) (*User, error) {
@@ -274,19 +275,17 @@ func (a *Auth) handleSetup(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
+// handleMe identifies the caller: a web session, or a device bearer token.
 func (a *Auth) handleMe(w http.ResponseWriter, r *http.Request) {
-	user, err := a.currentUser(r)
-	if err != nil {
-		a.serverError(w, "load session", err)
+	p := a.authenticateAPI(w, r)
+	if p == nil {
 		return
 	}
-	if user == nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]any{
-			"error": map[string]string{"code": "UNAUTHENTICATED", "message": "Sign in required"},
-		})
-		return
+	body := map[string]any{"username": p.user.Username, "is_admin": p.user.IsAdmin}
+	if p.device != nil {
+		body["device"] = toDeviceJSON(*p.device, p.device)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"username": user.Username, "is_admin": user.IsAdmin})
+	writeJSON(w, http.StatusOK, body)
 }
 
 func (a *Auth) render(w http.ResponseWriter, status int, tmpl *template.Template, data any) {

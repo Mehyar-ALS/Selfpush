@@ -20,7 +20,7 @@ var statusTemplate = template.Must(template.ParseFS(assets, "web/index.html"))
 // Handler serves the application. auth is nil when login is disabled.
 func Handler(db *sql.DB, auth *Auth, logger *slog.Logger, version string) http.Handler {
 	mux := http.NewServeMux()
-	registerDeliveryTest(mux, logger)
+	registerDeliveryTest(mux, auth, logger)
 	if auth != nil {
 		auth.register(mux)
 	}

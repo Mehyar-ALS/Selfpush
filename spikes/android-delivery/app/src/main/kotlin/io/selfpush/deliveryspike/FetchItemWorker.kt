@@ -10,10 +10,7 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import org.json.JSONException
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
 class FetchItemWorker(
     appContext: android.content.Context,
@@ -26,29 +23,35 @@ class FetchItemWorker(
             return fail("Fetch skipped: invalid item reference")
         }
 
-        val baseUrl = normalizedRelayUrl(SpikeStore.relayUrl(applicationContext))
-            ?: return fail("Fetch failed: relay URL is invalid")
-        val token = SpikeStore.relayToken(applicationContext)
-        if (token.length < 32) return fail("Fetch failed: relay token is missing")
-
-        val connection = URL("$baseUrl/v1/items/$itemId").openConnection() as HttpURLConnection
-        connection.instanceFollowRedirects = false
-        connection.requestMethod = "GET"
-        connection.connectTimeout = 5_000
-        connection.readTimeout = 5_000
-        connection.setRequestProperty("Authorization", "Bearer $token")
-        connection.setRequestProperty("Accept", "application/json")
+        val enrollment = SpikeStore.enrollment(applicationContext)
+        val baseUrl: String
+        val token: String
+        if (enrollment != null) {
+            baseUrl = enrollment.server
+            token = SpikeStore.deviceToken(applicationContext)
+                ?: return Result.failure()
+        } else {
+            baseUrl = normalizedRelayUrl(SpikeStore.relayUrl(applicationContext))
+                ?: return fail("Fetch failed: relay URL is invalid")
+            token = SpikeStore.relayToken(applicationContext)
+            if (token.length < 32) return fail("Fetch failed: relay token is missing")
+        }
 
         return try {
-            val status = connection.responseCode
+            val response = SelfpushApi.call(baseUrl, "GET", "/v1/items/$itemId", token)
+            val status = response.status
             when {
                 status in 200..299 -> {
-                    val json = JSONObject(readBounded(connection.inputStream))
+                    val json = JSONObject(response.body)
                     val title = json.getString("title").take(160)
                     val body = json.getString("body").take(4_000)
                     SpikeStore.saveFetchedItem(applicationContext, title, body)
                     notifyFetchedItem(itemId, title, body)
                     Result.success()
+                }
+                enrollment != null && status == 401 && response.error?.code == "DEVICE_REVOKED" -> {
+                    SpikeStore.clearEnrollment(applicationContext)
+                    fail("Fetch failed: this device was revoked; enroll it again with a new key")
                 }
                 status >= 500 -> {
                     SpikeStore.status(applicationContext, "Relay returned HTTP $status; retry scheduled")
@@ -61,8 +64,6 @@ class FetchItemWorker(
             Result.retry()
         } catch (error: JSONException) {
             fail("Fetch failed: relay returned invalid item data")
-        } finally {
-            connection.disconnect()
         }
     }
 
@@ -90,25 +91,8 @@ class FetchItemWorker(
         return Result.failure()
     }
 
-    private fun readBounded(input: java.io.InputStream): String {
-        input.use { stream ->
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(4_096)
-            while (true) {
-                val count = stream.read(buffer)
-                if (count < 0) break
-                if (output.size() + count > MAX_RESPONSE_BYTES) {
-                    throw IOException("Relay item exceeded response limit")
-                }
-                output.write(buffer, 0, count)
-            }
-            return output.toString(Charsets.UTF_8.name())
-        }
-    }
-
     companion object {
         const val ITEM_ID = "item_id"
-        private const val MAX_RESPONSE_BYTES = 16 * 1024
         private val ITEM_ID_PATTERN = Regex("^[A-Za-z0-9_-]{22}$")
     }
 }
