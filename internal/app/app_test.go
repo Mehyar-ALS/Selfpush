@@ -13,6 +13,23 @@ import (
 )
 
 func TestConfig(t *testing.T) {
+	secretFile := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secretFile, []byte("file-secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oidcEnv := func(extra ...string) map[string]string {
+		env := map[string]string{
+			"APP_LOGIN_MODE":          "oidc",
+			"APP_OIDC_ISSUER":         "https://auth.example.com/",
+			"APP_OIDC_CLIENT_ID":      "selfpush",
+			"APP_OIDC_CLIENT_SECRET":  "secret",
+			"APP_OIDC_ALLOWED_GROUPS": "selfpush",
+		}
+		for i := 0; i+1 < len(extra); i += 2 {
+			env[extra[i]] = extra[i+1]
+		}
+		return env
+	}
 	for _, tc := range []struct {
 		name string
 		env  map[string]string
@@ -27,7 +44,21 @@ func TestConfig(t *testing.T) {
 		{name: "reset user", env: map[string]string{"APP_PASSWORD_RESET_USER": "Admin"}},
 		{name: "invalid reset user", env: map[string]string{"APP_PASSWORD_RESET_USER": "bad name"}, fail: true},
 		{name: "reset without local login", env: map[string]string{"APP_LOGIN_MODE": "disabled", "APP_PASSWORD_RESET_USER": "admin"}, fail: true},
-		{name: "oidc unavailable", env: map[string]string{"APP_LOGIN_MODE": "oidc"}, fail: true},
+		{name: "oidc without issuer", env: map[string]string{"APP_LOGIN_MODE": "oidc"}, fail: true},
+		{name: "oidc", env: oidcEnv()},
+		{name: "oidc settings in local mode", env: oidcEnv("APP_LOGIN_MODE", "local")},
+		{name: "oidc secret file", env: oidcEnv("APP_OIDC_CLIENT_SECRET", "", "APP_OIDC_CLIENT_SECRET_FILE", secretFile)},
+		{name: "oidc missing secret file", env: oidcEnv("APP_OIDC_CLIENT_SECRET", "", "APP_OIDC_CLIENT_SECRET_FILE", secretFile+"-missing"), fail: true},
+		{name: "oidc two secrets", env: oidcEnv("APP_OIDC_CLIENT_SECRET_FILE", secretFile), fail: true},
+		{name: "oidc no secret", env: oidcEnv("APP_OIDC_CLIENT_SECRET", " "), fail: true},
+		{name: "oidc no client", env: oidcEnv("APP_OIDC_CLIENT_ID", ""), fail: true},
+		{name: "oidc no groups", env: oidcEnv("APP_OIDC_ALLOWED_GROUPS", " , "), fail: true},
+		{name: "oidc admin groups only", env: oidcEnv("APP_OIDC_ALLOWED_GROUPS", "", "APP_OIDC_ADMIN_GROUPS", "admins")},
+		{name: "oidc plaintext issuer", env: oidcEnv("APP_OIDC_ISSUER", "http://auth.example.com"), fail: true},
+		{name: "oidc loopback issuer", env: oidcEnv("APP_OIDC_ISSUER", "http://127.0.0.1:9091")},
+		{name: "oidc issuer query", env: oidcEnv("APP_OIDC_ISSUER", "https://auth.example.com/?x=1"), fail: true},
+		{name: "oidc with disabled login", env: oidcEnv("APP_LOGIN_MODE", "disabled"), fail: true},
+		{name: "oidc with reset user", env: oidcEnv("APP_PASSWORD_RESET_USER", "admin"), fail: true},
 		{name: "public plaintext", env: map[string]string{"APP_PUBLIC_URL": "http://push.example.com"}, fail: true},
 		{name: "missing origin", env: map[string]string{"APP_PUBLIC_URL": "/relative"}, fail: true},
 		{name: "url credentials", env: map[string]string{"APP_PUBLIC_URL": "https://user:secret@example.com"}, fail: true},
@@ -47,6 +78,9 @@ func TestConfig(t *testing.T) {
 			}
 			if err == nil && !filepath.IsAbs(cfg.DataDir) {
 				t.Fatal("data path must be absolute")
+			}
+			if err == nil && cfg.OIDC != nil && (cfg.OIDC.Issuer == "https://auth.example.com/" || strings.HasSuffix(cfg.OIDC.ClientSecret, "\n")) {
+				t.Fatalf("OIDC settings not normalized: issuer %q", cfg.OIDC.Issuer)
 			}
 		})
 	}

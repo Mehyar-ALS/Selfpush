@@ -4,14 +4,17 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 const DisplayName = "Selfpush"
 
 const (
 	LoginLocal    = "local"
+	LoginOIDC     = "oidc"
 	LoginDisabled = "disabled"
 )
 
@@ -23,6 +26,19 @@ type Config struct {
 	// PasswordResetUser, when set, issues a one-time password reset code for
 	// that existing account at startup.
 	PasswordResetUser string
+	// OIDC is nil unless an OpenID Connect provider is configured. In local
+	// mode it only enables linking signed-in accounts to provider identities.
+	OIDC *OIDCConfig
+}
+
+type OIDCConfig struct {
+	Issuer       string
+	ClientID     string
+	ClientSecret string
+	// AllowedGroups and AdminGroups admit a provider identity; AdminGroups
+	// also decides administrator status at each sign-in.
+	AllowedGroups []string
+	AdminGroups   []string
 }
 
 func LoadConfig(getenv func(string) string) (Config, error) {
@@ -39,11 +55,9 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		LoginMode:  value("APP_LOGIN_MODE", LoginLocal),
 	}
 	switch cfg.LoginMode {
-	case LoginLocal, LoginDisabled:
-	case "oidc":
-		return Config{}, fmt.Errorf("APP_LOGIN_MODE: oidc is not implemented yet; use local or disabled")
+	case LoginLocal, LoginOIDC, LoginDisabled:
 	default:
-		return Config{}, fmt.Errorf("APP_LOGIN_MODE must be local or disabled")
+		return Config{}, fmt.Errorf("APP_LOGIN_MODE must be local, oidc, or disabled")
 	}
 	if reset := getenv("APP_PASSWORD_RESET_USER"); reset != "" {
 		if cfg.LoginMode != LoginLocal {
@@ -69,18 +83,82 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("APP_PUBLIC_URL port must be between 1 and 65535")
 		}
 	}
-	if u.Scheme == "http" {
-		ip := net.ParseIP(u.Hostname())
-		if u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback()) {
-			return Config{}, fmt.Errorf("APP_PUBLIC_URL requires HTTPS except on loopback")
-		}
+	if u.Scheme == "http" && !isLoopback(u.Hostname()) {
+		return Config{}, fmt.Errorf("APP_PUBLIC_URL requires HTTPS except on loopback")
 	}
 	cfg.PublicURL = u.Scheme + "://" + u.Host
 	cfg.DataDir, err = filepath.Abs(cfg.DataDir)
 	if err != nil {
 		return Config{}, fmt.Errorf("APP_DATA_DIR: %w", err)
 	}
+	if cfg.OIDC, err = loadOIDCConfig(getenv, cfg.LoginMode); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func loadOIDCConfig(getenv func(string) string, mode string) (*OIDCConfig, error) {
+	issuer := strings.TrimSpace(getenv("APP_OIDC_ISSUER"))
+	if issuer == "" {
+		if mode == LoginOIDC {
+			return nil, fmt.Errorf("APP_LOGIN_MODE=oidc requires APP_OIDC_ISSUER")
+		}
+		return nil, nil
+	}
+	if mode == LoginDisabled {
+		return nil, fmt.Errorf("APP_OIDC_ISSUER requires APP_LOGIN_MODE=local or oidc")
+	}
+	u, err := url.Parse(issuer)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery ||
+		u.Fragment != "" || u.Opaque != "" || (u.Scheme != "https" && !(u.Scheme == "http" && isLoopback(u.Hostname()))) {
+		return nil, fmt.Errorf("APP_OIDC_ISSUER must be an absolute HTTPS URL without credentials, query, or fragment")
+	}
+	// Issuers are compared exactly; an origin-only issuer has no trailing slash.
+	if u.Path == "/" {
+		issuer = strings.TrimSuffix(issuer, "/")
+	}
+	o := &OIDCConfig{
+		Issuer:        issuer,
+		ClientID:      strings.TrimSpace(getenv("APP_OIDC_CLIENT_ID")),
+		AllowedGroups: splitList(getenv("APP_OIDC_ALLOWED_GROUPS")),
+		AdminGroups:   splitList(getenv("APP_OIDC_ADMIN_GROUPS")),
+	}
+	if o.ClientID == "" {
+		return nil, fmt.Errorf("APP_OIDC_CLIENT_ID is required with APP_OIDC_ISSUER")
+	}
+	secret, secretFile := getenv("APP_OIDC_CLIENT_SECRET"), getenv("APP_OIDC_CLIENT_SECRET_FILE")
+	switch {
+	case secret != "" && secretFile != "":
+		return nil, fmt.Errorf("set only one of APP_OIDC_CLIENT_SECRET and APP_OIDC_CLIENT_SECRET_FILE")
+	case secretFile != "":
+		b, err := os.ReadFile(secretFile)
+		if err != nil {
+			return nil, fmt.Errorf("APP_OIDC_CLIENT_SECRET_FILE: %w", err)
+		}
+		secret = string(b)
+	}
+	if o.ClientSecret = strings.TrimSpace(secret); o.ClientSecret == "" {
+		return nil, fmt.Errorf("APP_OIDC_CLIENT_SECRET or APP_OIDC_CLIENT_SECRET_FILE is required with APP_OIDC_ISSUER")
+	}
+	if len(o.AllowedGroups) == 0 && len(o.AdminGroups) == 0 {
+		return nil, fmt.Errorf("APP_OIDC_ALLOWED_GROUPS or APP_OIDC_ADMIN_GROUPS must name at least one group")
+	}
+	return o, nil
+}
+
+func splitList(s string) []string {
+	var out []string
+	for item := range strings.SplitSeq(s, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+func isLoopback(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
 func ValidateListenAddr(addr string) error {

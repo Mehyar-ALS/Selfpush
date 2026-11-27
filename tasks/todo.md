@@ -118,7 +118,7 @@ Scope: Medium.
 Result: Implemented with automated tests (setup-code bootstrap and reset,
 Argon2id, per-user and per-address limits, `__Host-` session cookie with
 rotation and idle/absolute expiry, Go cross-origin protection, logout,
-disabled mode, v1→v2 migration). OIDC mode still fails startup until T3b.
+disabled mode, v1→v2 migration). OIDC mode followed in T3b.
 Verified 2026-11-27 on the deployed HTTPS instance: administrator setup,
 sign-out, rejected wrong password, and sign-in.
 
@@ -145,6 +145,17 @@ Scope: Medium; split bootstrap from session handling if needed.
 
 - [ ] Complete
 
+Progress: Implemented with automated tests against an in-process fake
+provider: `APP_LOGIN_MODE=oidc` with Authorization Code + PKCE (S256), state,
+nonce, RFC 9207 `iss`, pinned asymmetric ID-token algorithms, `at_hash`,
+UserInfo subject match, group admission and admin-group sync, single-use
+transactions, account creation keyed by `(issuer, sub)`, no password fallback
+or setup codes in OIDC mode, provider-outage 503s, key rotation, ignored proxy
+identity headers, and local logout. Also includes the self-service part of T3c
+linking: in local mode a signed-in user links their own account, then the
+operator switches modes and the account and devices carry over. Remaining:
+verify against the deployed Authelia (v4.39) with MFA, including the
+local-to-OIDC switch with the enrolled phone.
 Description: Add optional Authelia OIDC web login using the existing application
 sessions, with explicit admission rules and automatic application-account
 creation for allowed, previously unlinked identities.
@@ -170,6 +181,11 @@ Scope: Medium; split provider setup from session handling if necessary.
 ## T3c: Administer accounts and link external identities
 
 - [ ] Complete
+
+Progress: Self-service linking shipped with T3b (a signed-in local user links
+their own account; duplicate and cross-account links are refused with 409, and
+linking needs the starting session and an allowed group). Administrator linking,
+account management, and audit remain.
 
 Description: Add the minimal authorized admin web interface for local account
 management, identity linking, and account/session/device revocation. Include a
@@ -203,9 +219,12 @@ atomic exchange for a hashed per-device bearer credential; cancellation,
 replacement, cross-user and device-scope checks, revocation, rate limits, and
 tests for replay, expiry, cancellation, concurrent redemption, and secret-free
 logs. The Android delivery spike enrolls from a link or typed key and stores the
-credential encrypted with Android Keystore. Remaining: phone verification,
-Authelia login mode (after T3b), the browser extension, and closing live
-connections on revocation (no live connections exist yet).
+credential encrypted with Android Keystore. Verified 2026-11-27 on a physical
+phone against the deployed HTTPS instance: link enrollment, connection check,
+delivery fetch with the device credential, and website revocation. Enrollment
+works after Authelia sign-in in automated tests. Remaining: verifying it with
+the deployed Authelia, the browser extension, and closing live connections on
+revocation (no live connections exist yet).
 
 Description: Let a signed-in web user generate a single-use enrollment key,
 displayed as text/QR, which Android or the extension exchanges for an individual

@@ -39,18 +39,21 @@ func Handler(db *sql.DB, auth *Auth, logger *slog.Logger, version string) http.H
 	})
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		data := struct {
-			Name, Version, Setup string
-			LoginEnabled         bool
-			User                 *User
+			Name, Version, Setup, Link string
+			LoginEnabled, OIDC         bool
+			User                       *User
 		}{Name: DisplayName, Version: version, LoginEnabled: auth != nil}
 		if auth != nil {
 			user, err := auth.currentUser(r)
+			if err == nil {
+				data.Link, err = auth.linkState(r.Context(), user)
+			}
 			if err != nil {
 				logger.Error("load session", "error", err)
 				http.Error(w, "Unable to load session", http.StatusInternalServerError)
 				return
 			}
-			data.User, data.Setup = user, auth.setupName()
+			data.User, data.Setup, data.OIDC = user, auth.setupName(), auth.mode == LoginOIDC
 		}
 		var body bytes.Buffer
 		if err := statusTemplate.Execute(&body, data); err != nil {

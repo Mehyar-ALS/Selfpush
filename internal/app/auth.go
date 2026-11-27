@@ -36,7 +36,8 @@ const (
 	setupReset
 )
 
-// Auth implements local accounts, sessions, and operator setup codes.
+// Auth implements accounts, sessions, operator setup codes, and optional
+// OpenID Connect sign-in.
 type Auth struct {
 	db         *sql.DB
 	logger     *slog.Logger
@@ -52,7 +53,9 @@ type Auth struct {
 	enrollLimit   *keyedLimiter
 	exchangeLimit *keyedLimiter
 	now           func() time.Time
-
+	mode          string
+	// oidc is nil unless a provider is configured.
+	oidc      *oidcClient
 	mu        sync.Mutex
 	setupKind setupKind
 	setupUser string
@@ -63,8 +66,8 @@ type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-// NewAuth prepares local login. With no accounts, or with a configured
-// password reset, it logs a one-time setup code for the operator.
+// NewAuth prepares sign-in. In local mode with no accounts, or with a
+// configured password reset, it logs a one-time setup code for the operator.
 func NewAuth(ctx context.Context, db *sql.DB, cfg Config, logger *slog.Logger) (*Auth, error) {
 	return newAuth(ctx, db, cfg, logger, defaultArgonParams)
 }
@@ -84,13 +87,23 @@ func newAuth(ctx context.Context, db *sql.DB, cfg Config, logger *slog.Logger, p
 		enrollLimit:   newKeyedLimiter(30*time.Second, 5, 10000),
 		exchangeLimit: newKeyedLimiter(6*time.Second, 10, 10000),
 		now:           time.Now,
+		mode:          cfg.LoginMode,
 	}
 	if secure {
 		a.cookieName = "__Host-selfpush_session"
 	}
+	if cfg.OIDC != nil {
+		a.oidc = newOIDCClient(*cfg.OIDC, cfg.PublicURL, secure)
+	}
 	a.dummyHash = sync.OnceValue(func() string { return hashPassword(params, rand.Text()) })
 	if err := a.deleteExpiredSessions(ctx, db); err != nil {
 		return nil, fmt.Errorf("delete expired sessions: %w", err)
+	}
+	if a.mode == LoginOIDC {
+		if len(cfg.OIDC.AdminGroups) == 0 {
+			logger.Warn("APP_OIDC_ADMIN_GROUPS is empty; accounts created by OIDC sign-in are never administrators")
+		}
+		return a, nil
 	}
 	setupURL := cfg.PublicURL + "/setup"
 	if cfg.PasswordResetUser != "" {
@@ -186,8 +199,9 @@ func (a *Auth) authenticate(ctx context.Context, username, password string) (*Us
 	err := a.db.QueryRowContext(ctx, "SELECT id, username, is_admin, password_hash FROM users WHERE username = ?", username).
 		Scan(&user.ID, &user.Username, &user.IsAdmin, &encoded)
 	found := err == nil
-	if errors.Is(err, sql.ErrNoRows) {
-		encoded = a.dummyHash()
+	// Accounts created by OIDC sign-in have no password.
+	if errors.Is(err, sql.ErrNoRows) || (found && encoded == "") {
+		found, encoded = false, a.dummyHash()
 	} else if err != nil {
 		return nil, err
 	}

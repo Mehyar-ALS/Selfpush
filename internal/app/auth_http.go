@@ -24,6 +24,7 @@ var (
 type loginPage struct {
 	Name, Username, Error string
 	Setup                 string
+	OIDC                  bool
 }
 
 type setupPage struct {
@@ -33,10 +34,22 @@ type setupPage struct {
 
 func (a *Auth) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /login", a.handleLoginPage)
-	mux.HandleFunc("POST /login", a.handleLogin)
 	mux.HandleFunc("POST /logout", a.handleLogout)
-	mux.HandleFunc("GET /setup", a.handleSetupPage)
-	mux.HandleFunc("POST /setup", a.handleSetup)
+	// Password sign-in and setup exist only in local mode; OIDC mode never
+	// falls back to them, even while the provider is unreachable.
+	if a.mode == LoginLocal {
+		mux.HandleFunc("POST /login", a.handleLogin)
+		mux.HandleFunc("GET /setup", a.handleSetupPage)
+		mux.HandleFunc("POST /setup", a.handleSetup)
+	}
+	if a.oidc != nil {
+		mux.HandleFunc("GET "+oidcCallbackPath, a.handleOIDCCallback)
+		if a.mode == LoginOIDC {
+			mux.HandleFunc("GET /auth/oidc/login", a.handleOIDCLogin)
+		} else {
+			mux.HandleFunc("GET /auth/oidc/link", a.handleOIDCLink)
+		}
+	}
 	mux.HandleFunc("GET /api/v1/me", a.handleMe)
 	a.registerDevices(mux)
 }
@@ -69,7 +82,7 @@ func (a *Auth) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	a.render(w, http.StatusOK, loginTemplate, loginPage{Name: DisplayName, Setup: a.setupName()})
+	a.render(w, http.StatusOK, loginTemplate, loginPage{Name: DisplayName, Setup: a.setupName(), OIDC: a.mode == LoginOIDC})
 }
 
 func (a *Auth) handleLogin(w http.ResponseWriter, r *http.Request) {

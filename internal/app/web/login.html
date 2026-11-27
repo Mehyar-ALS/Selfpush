@@ -18,6 +18,10 @@
       {{- with .Error}}
       <p class="error" role="alert">{{.}}</p>
       {{- end}}
+      {{- if .OIDC}}
+      <p>This server signs in through Authelia.</p>
+      <p><a class="button" href="/auth/oidc/login">Sign in with Authelia</a></p>
+      {{- else}}
       <form method="post" action="/login">
         <label for="username">Username</label>
         <input id="username" name="username" value="{{.Username}}" autocomplete="username"
@@ -33,6 +37,7 @@
       {{- else if eq .Setup "reset"}}
       <p class="help">A password reset is pending. <a href="/setup">Reset the password</a>
         with the one-time code from the server log.</p>
+      {{- end}}
       {{- end}}
     </section>
     <p><a href="/">Back to status</a></p>

@@ -22,7 +22,16 @@
       {{- else if .User}}
       <p>Signed in as <strong>{{.User.Username}}</strong>{{if .User.IsAdmin}} (administrator){{end}}.</p>
       <p><a href="/devices">Manage devices</a></p>
+      {{- if eq .Link "linked"}}
+      <p>Linked to Authelia. After switching the server to <code>APP_LOGIN_MODE=oidc</code>,
+        sign in with Authelia to keep this account and its devices.</p>
+      {{- else if eq .Link "available"}}
+      <p><a href="/auth/oidc/link">Link Authelia account</a> to keep this account and its
+        devices after switching the server to Authelia sign-in.</p>
+      {{- end}}
       <form method="post" action="/logout"><button type="submit">Sign out</button></form>
+      {{- else if .OIDC}}
+      <p><a href="/login">Sign in</a> with Authelia.</p>
       {{- else if eq .Setup "bootstrap"}}
       <p>No administrator exists yet. <a href="/setup">Create the administrator</a>
         with the one-time setup code from the server log.</p>

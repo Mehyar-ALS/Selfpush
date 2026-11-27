@@ -72,8 +72,13 @@ Edit `.env` before starting:
 | `APP_BIND_ADDRESS` | `127.0.0.1` | Host interface for the published port |
 | `APP_PORT` | `8080` | Host port |
 | `DATA_VOLUME` | `app-data` | Explicit persistent volume name; keep fixed after first deployment |
-| `APP_LOGIN_MODE` | `local` | `local` for username/password sign-in, or `disabled` |
-| `APP_PASSWORD_RESET_USER` | empty | Username to reset at next start; remove after use |
+| `APP_LOGIN_MODE` | `local` | `local` for username/password sign-in, `oidc` for Authelia only, or `disabled` |
+| `APP_PASSWORD_RESET_USER` | empty | Username to reset at next start (local mode); remove after use |
+| `APP_OIDC_ISSUER` | empty | Authelia issuer URL, for example `https://auth.example.com`; required for `oidc` |
+| `APP_OIDC_CLIENT_ID` | empty | Client ID registered in Authelia |
+| `APP_OIDC_CLIENT_SECRET` | empty | Plain client secret; or set `APP_OIDC_CLIENT_SECRET_FILE` to a mounted file instead |
+| `APP_OIDC_ALLOWED_GROUPS` | empty | Comma-separated groups allowed to sign in |
+| `APP_OIDC_ADMIN_GROUPS` | empty | Comma-separated groups that make an account an administrator; they also allow sign-in |
 
 Use a unique `DATA_VOLUME` for each installation. Changing `APP_NAME` or
 `APP_IMAGE` does not replace the data volume. Changing `DATA_VOLUME` points
@@ -81,9 +86,9 @@ the application at different storage. Run only one application instance per
 volume and use local disk, not a network filesystem, for SQLite.
 
 The container listens on `:8080` and uses `/data`. Direct Go runs can override
-`APP_LISTEN_ADDR` and `APP_DATA_DIR`. `APP_LOGIN_MODE=oidc` and unknown modes
-fail startup; there is no authentication fallback. With `disabled`, the sign-in
-routes return 404. The canonical URL is validated at startup and is the only
+`APP_LISTEN_ADDR` and `APP_DATA_DIR`. Unknown modes and incomplete OIDC
+settings fail startup; there is no authentication fallback. With `disabled`,
+the sign-in routes return 404. The canonical URL is validated at startup and is the only
 cross-origin source trusted for form posts. Use an `https://` URL for any
 non-loopback deployment so the session cookie is `Secure` and `__Host-` prefixed.
 
@@ -114,6 +119,63 @@ a burst of 20 per client address. Behind a reverse proxy every client shares the
 proxy's address, so the address limit is effectively global; the server does not
 trust forwarded headers.
 
+### Authelia sign-in
+
+Selfpush is a confidential OpenID Connect client using the authorization code
+flow with PKCE (S256). It was written against Authelia v4.39. Register the
+client in Authelia's `configuration.yml`:
+
+```yaml
+identity_providers:
+  oidc:
+    clients:
+      - client_id: 'selfpush'
+        client_name: 'Selfpush'
+        # authelia crypto hash generate pbkdf2 --variant sha512 --random --random.length 72 --random.charset rfc3986
+        client_secret: '$pbkdf2-sha512$310000$...'
+        public: false
+        authorization_policy: 'two_factor'
+        require_pkce: true
+        pkce_challenge_method: 'S256'
+        redirect_uris:
+          - 'https://selfpush.example.com/auth/oidc/callback'
+        scopes: ['openid', 'profile', 'groups']
+        response_types: ['code']
+        grant_types: ['authorization_code']
+        id_token_signed_response_alg: 'RS256'
+        access_token_signed_response_alg: 'none'
+        userinfo_signed_response_alg: 'none'
+        token_endpoint_auth_method: 'client_secret_basic'
+```
+
+Put the random secret printed by that command (not the digest) in
+`APP_OIDC_CLIENT_SECRET`. The redirect URI is `<APP_PUBLIC_URL>/auth/oidc/callback`.
+
+Accounts are keyed by the issuer and the token's `sub`, never by email or
+username. The first sign-in of an allowed identity creates an account named
+after `preferred_username` (with a `-2` style suffix if taken); it has no
+password. Group membership is read from UserInfo on every sign-in: identities
+outside `APP_OIDC_ALLOWED_GROUPS` and `APP_OIDC_ADMIN_GROUPS` are refused, and
+when admin groups are set the administrator flag follows them on each sign-in.
+Only ID tokens signed with asymmetric keys are accepted. Proxy identity headers
+such as `Remote-User` are ignored.
+
+To keep an existing password account and its devices, link it first:
+
+1. Set the `APP_OIDC_*` variables but keep `APP_LOGIN_MODE=local`, then run
+   `docker compose up -d`.
+2. Sign in with the password and choose **Link Authelia account** on the home
+   page. The Authelia account must be in an allowed group.
+3. Set `APP_LOGIN_MODE=oidc` and run `docker compose up -d`. Sign in with
+   Authelia; the linked account and its devices are unchanged.
+
+In `oidc` mode the password form, `/setup`, and reset codes do not exist. If
+Authelia is unreachable, sign-in fails with 503 until it returns; existing
+sessions and device credentials keep working. Signing out ends the Selfpush
+session only, not the Authelia session. Removing someone from a group blocks
+their next sign-in but does not end existing sessions or revoke their devices;
+revoke devices on `/devices` and wait for sessions to expire.
+
 ### Devices
 
 Signed-in users manage devices at `/devices`. **Generate enrollment key** shows
@@ -139,8 +201,8 @@ TLS reverse proxy with `APP_PUBLIC_URL=https://your-test-host.example`.
 Alternatively, a proxy container on the same Compose network can reach
 `app:8080`. Configure certificates and HTTPS at that proxy; do not directly
 publish unencrypted HTTP to the internet. Authelia and a UnifiedPush
-distributor are separate, optional services planned for later slices; neither
-is needed now.
+distributor are separate, optional services; neither is needed for password
+sign-in.
 
 ## Image updates and rollback
 
@@ -246,9 +308,12 @@ Do not pull that local-only tag from GHCR.
 | Request | Response |
 |---|---|
 | `GET /` | Status page with build revision and account state; no settings or secrets |
-| `GET`, `POST /login` | Sign-in form; success sets the session cookie and redirects to `/` |
+| `GET`, `POST /login` | Sign-in page; in local mode the form sets the session cookie and redirects to `/`. In `oidc` mode only `GET` exists and links to Authelia |
 | `POST /logout` | Ends the current session |
-| `GET`, `POST /setup` | First administrator or password reset with the logged one-time code; 404 when none is pending |
+| `GET`, `POST /setup` | Local mode only: first administrator or password reset with the logged one-time code; 404 when none is pending |
+| `GET /auth/oidc/login` | `oidc` mode: redirects to Authelia |
+| `GET /auth/oidc/link` | Local mode with OIDC settings: links the signed-in account to an Authelia identity |
+| `GET /auth/oidc/callback` | Authelia redirect target; finishes sign-in or linking |
 | `GET /api/v1/me` | `200 {"is_admin":…,"username":…}` for a valid session or device credential (devices also get a `device` object); otherwise `401 UNAUTHENTICATED` or `401 DEVICE_REVOKED` |
 | `GET /devices` | Device list, pending enrollment key, and its QR code; redirects to `/login` when signed out |
 | `POST /devices/enrollments`, `POST /devices/enrollments/{id}/cancel`, `POST /devices/{id}/revoke` | Web forms for generating and cancelling keys and revoking devices |

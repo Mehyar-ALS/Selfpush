@@ -29,6 +29,11 @@ type dbCloser interface{ Close() error }
 
 func newAuthFixture(t *testing.T, dir, resetUser string) (*authFixture, error) {
 	t.Helper()
+	return newConfigFixture(t, dir, Config{PublicURL: "https://push.example.com", LoginMode: LoginLocal, PasswordResetUser: resetUser})
+}
+
+func newConfigFixture(t *testing.T, dir string, cfg Config) (*authFixture, error) {
+	t.Helper()
 	db, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +41,6 @@ func newAuthFixture(t *testing.T, dir, resetUser string) (*authFixture, error) {
 	t.Cleanup(func() { db.Close() })
 	f := &authFixture{t: t, db: db, logs: &bytes.Buffer{}, clock: time.Unix(1_800_000_000, 0)}
 	logger := slog.New(slog.NewJSONHandler(f.logs, nil))
-	cfg := Config{PublicURL: "https://push.example.com", LoginMode: LoginLocal, PasswordResetUser: resetUser}
 	f.auth, err = newAuth(context.Background(), db, cfg, logger, testArgonParams)
 	if err != nil {
 		return nil, err
@@ -417,7 +421,7 @@ func TestMigrationPreservesSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Recreate a version 1 database as released before accounts existed.
-	if _, err := db.Exec(`DROP TABLE enrollments; DROP TABLE devices; DROP TABLE sessions; DROP TABLE users; PRAGMA user_version=1;
+	if _, err := db.Exec(`DROP TABLE identities; DROP TABLE enrollments; DROP TABLE devices; DROP TABLE sessions; DROP TABLE users; PRAGMA user_version=1;
 		INSERT INTO settings (key, value) VALUES ('fixture', 'retained')`); err != nil {
 		t.Fatal(err)
 	}

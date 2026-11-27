@@ -50,10 +50,11 @@ func run(logger *slog.Logger) error {
 		}
 	}()
 	var auth *app.Auth
-	if cfg.LoginMode == app.LoginLocal {
+	if cfg.LoginMode != app.LoginDisabled {
 		if auth, err = app.NewAuth(startup, db, cfg, logger); err != nil {
 			return err
 		}
+		go auth.CheckOIDCProvider(ctx)
 	}
 	cancel()
 	srv := &http.Server{

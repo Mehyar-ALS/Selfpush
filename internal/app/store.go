@@ -54,6 +54,15 @@ var migrations = []string{
 		device_id TEXT REFERENCES devices(id) ON DELETE SET NULL
 	) STRICT;
 	CREATE INDEX enrollments_user_id ON enrollments(user_id);`,
+	`CREATE TABLE identities (
+		issuer TEXT NOT NULL,
+		subject TEXT NOT NULL,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		created_at INTEGER NOT NULL,
+		last_login_at INTEGER,
+		PRIMARY KEY (issuer, subject),
+		UNIQUE (user_id, issuer)
+	) STRICT;`,
 }
 
 var schemaVersion = len(migrations)
