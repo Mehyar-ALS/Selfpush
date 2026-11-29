@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +20,8 @@ import (
 
 const (
 	pushTypeNote         = "note"
+	pushTypeLink         = "link"
+	maxLinkURLLen        = 2048
 	maxNoteTitleLen      = 200
 	maxNoteBodyLen       = 10000
 	maxRecipients        = 64
@@ -53,13 +56,15 @@ var (
 	errCursorExpired    = errors.New("event cursor expired")
 )
 
-// Push is a note owned by one user. Recipients are that user's devices.
+// Push is a note or link owned by one user. Recipients are that user's
+// devices. URL is set only for links.
 type Push struct {
 	Seq   int64
 	ID    string
 	Type  string
 	Title string
 	Body  string
+	URL   string
 	// SenderKind is "web" or "device"; SenderDeviceID is empty for web
 	// senders and for devices removed since.
 	SenderKind     string
@@ -69,9 +74,9 @@ type Push struct {
 	Recipients     []Recipient
 }
 
-// Recipient is the delivery state of one push to one device. SentAt and
-// FetchedAt are zero until the push service accepts the hint or the device
-// fetches the push.
+// Recipient is the delivery state of one push to one device. SentAt,
+// FetchedAt, and OpenedAt are zero until the push service accepts the hint,
+// the device fetches the push, or the device reports that its user opened it.
 type Recipient struct {
 	DeviceID   string
 	DeviceName string
@@ -80,6 +85,7 @@ type Recipient struct {
 	LastError  string
 	SentAt     time.Time
 	FetchedAt  time.Time
+	OpenedAt   time.Time
 }
 
 type pushEvent struct {
@@ -88,9 +94,11 @@ type pushEvent struct {
 	Push Push
 }
 
-type noteInput struct {
+type pushInput struct {
+	Type       string
 	Title      string
 	Body       string
+	URL        string
 	AllDevices bool
 	DeviceIDs  []string
 }
@@ -106,10 +114,23 @@ func newPushID() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// normalizeNote cleans the input and returns a problem for the sender, or "".
-func normalizeNote(in noteInput) (noteInput, string) {
-	if !utf8.ValidString(in.Title) || !utf8.ValidString(in.Body) {
-		return in, "Title and note must be valid UTF-8 text."
+// normalizePush cleans the input and returns a problem for the sender, or "".
+// A note needs a body; a link needs a URL and may add a title and body.
+func normalizePush(in pushInput) (pushInput, string) {
+	if in.Type != pushTypeNote && in.Type != pushTypeLink {
+		return in, `The type must be "note" or "link".`
+	}
+	if !utf8.ValidString(in.Title) || !utf8.ValidString(in.Body) || !utf8.ValidString(in.URL) {
+		return in, "Title, note, and link must be valid UTF-8 text."
+	}
+	if in.Type == pushTypeLink {
+		u, problem := normalizeLinkURL(in.URL)
+		if problem != "" {
+			return in, problem
+		}
+		in.URL = u
+	} else if in.URL != "" {
+		return in, "A note cannot have a link; send it as a link instead."
 	}
 	in.Title = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
@@ -128,7 +149,10 @@ func normalizeNote(in noteInput) (noteInput, string) {
 		return r
 	}, in.Body)
 	if strings.TrimSpace(in.Body) == "" {
-		return in, "Write a note to send."
+		if in.Type == pushTypeNote {
+			return in, "Write a note to send."
+		}
+		in.Body = ""
 	}
 	if utf8.RuneCountInString(in.Body) > maxNoteBodyLen {
 		return in, "The note can be at most 10000 characters."
@@ -145,6 +169,36 @@ func normalizeNote(in noteInput) (noteInput, string) {
 	return in, ""
 }
 
+// normalizeLinkURL accepts an absolute http or https URL with a host and no
+// credentials, and returns it as Go serializes it, so the stored URL is the
+// one that was checked. The server never fetches it.
+func normalizeLinkURL(raw string) (string, string) {
+	raw = strings.TrimSpace(raw)
+	const notAbsolute = "Enter a full link starting with https:// or http://."
+	switch {
+	case raw == "":
+		return "", "Enter a link to send."
+	case len(raw) > maxLinkURLLen:
+		return "", "The link can be at most 2048 characters."
+	case strings.ContainsFunc(raw, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
+	}):
+		return "", "The link cannot contain spaces or control characters."
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Opaque != "" || u.Hostname() == "" {
+		return "", notAbsolute
+	}
+	if u.User != nil {
+		return "", "The link cannot contain a username or password."
+	}
+	out := u.String()
+	if len(out) > maxLinkURLLen {
+		return "", "The link can be at most 2048 characters."
+	}
+	return out, ""
+}
+
 func validIdempotencyKey(key string) bool {
 	if key == "" || len(key) > maxIdempotencyKeyLen {
 		return false
@@ -157,12 +211,16 @@ func validIdempotencyKey(key string) bool {
 	return true
 }
 
-func noteHash(in noteInput) []byte {
+// pushHash fingerprints a send for idempotency. URL is omitted when empty so
+// a note hashes exactly as before links existed, and keys stored by an older
+// release still match their retries.
+func pushHash(in pushInput) []byte {
 	b, _ := json.Marshal(struct {
 		Type, Title, Body string
 		All               bool
 		Devices           []string
-	}{pushTypeNote, in.Title, in.Body, in.AllDevices, in.DeviceIDs})
+		URL               string `json:",omitempty"`
+	}{in.Type, in.Title, in.Body, in.AllDevices, in.DeviceIDs, in.URL})
 	sum := sha256.Sum256(b)
 	return sum[:]
 }
@@ -208,8 +266,8 @@ func scanStrings(rows *sql.Rows) ([]string, error) {
 // createPush stores the note, its recipients, the push.created event, and the
 // queued hints in one transaction. A key already used with the same input
 // returns the original push with replayed set.
-func (a *Auth) createPush(ctx context.Context, p *principal, key string, in noteInput) (push Push, replayed bool, err error) {
-	hash := noteHash(in)
+func (a *Auth) createPush(ctx context.Context, p *principal, key string, in pushInput) (push Push, replayed bool, err error) {
+	hash := pushHash(in)
 	now := a.now()
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -278,8 +336,12 @@ func (a *Auth) createPush(ctx context.Context, p *principal, key string, in note
 	if p.device != nil {
 		kind, sender = "device", p.device.ID
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO pushes (id, user_id, sender_kind, sender_device_id, type, title, body, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, p.user.ID, kind, sender, pushTypeNote, in.Title, in.Body, now.Unix()); err != nil {
+	link := any(nil)
+	if in.Type == pushTypeLink {
+		link = in.URL
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO pushes (id, user_id, sender_kind, sender_device_id, type, title, body, url, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, p.user.ID, kind, sender, in.Type, in.Title, in.Body, link, now.Unix()); err != nil {
 		return Push{}, false, err
 	}
 	queued := false
@@ -327,8 +389,8 @@ func visibleTo(p *principal) (string, []any) {
 
 // queryPushes returns pushes matching cond, newest first, with recipients.
 func queryPushes(ctx context.Context, q querier, cond string, limit int, args ...any) ([]Push, error) {
-	rows, err := q.QueryContext(ctx, `SELECT p.seq, p.id, p.type, p.title, p.body, p.sender_kind, coalesce(p.sender_device_id, ''),
-		coalesce(d.name, ''), p.created_at
+	rows, err := q.QueryContext(ctx, `SELECT p.seq, p.id, p.type, p.title, p.body, coalesce(p.url, ''), p.sender_kind,
+		coalesce(p.sender_device_id, ''), coalesce(d.name, ''), p.created_at
 		FROM pushes p LEFT JOIN devices d ON d.id = p.sender_device_id
 		WHERE `+cond+` ORDER BY p.seq DESC LIMIT ?`, append(args, limit)...)
 	if err != nil {
@@ -339,7 +401,7 @@ func queryPushes(ctx context.Context, q querier, cond string, limit int, args ..
 	for rows.Next() {
 		var p Push
 		var created int64
-		if err := rows.Scan(&p.Seq, &p.ID, &p.Type, &p.Title, &p.Body, &p.SenderKind, &p.SenderDeviceID, &p.SenderName, &created); err != nil {
+		if err := rows.Scan(&p.Seq, &p.ID, &p.Type, &p.Title, &p.Body, &p.URL, &p.SenderKind, &p.SenderDeviceID, &p.SenderName, &created); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -357,7 +419,7 @@ func queryPushes(ctx context.Context, q querier, cond string, limit int, args ..
 		ids = append(ids, p.ID)
 	}
 	rows, err = q.QueryContext(ctx, `SELECT r.push_id, r.device_id, d.name, r.state, r.attempts, coalesce(r.last_error, ''),
-		coalesce(r.sent_at, 0), coalesce(r.fetched_at, 0)
+		coalesce(r.sent_at, 0), coalesce(r.fetched_at, 0), coalesce(r.opened_at, 0)
 		FROM push_recipients r JOIN devices d ON d.id = r.device_id
 		WHERE r.push_id IN (?`+strings.Repeat(", ?", len(ids)-1)+`) ORDER BY d.name, d.id`, ids...)
 	if err != nil {
@@ -367,8 +429,8 @@ func queryPushes(ctx context.Context, q querier, cond string, limit int, args ..
 	for rows.Next() {
 		var pushID string
 		var r Recipient
-		var sent, fetched int64
-		if err := rows.Scan(&pushID, &r.DeviceID, &r.DeviceName, &r.State, &r.Attempts, &r.LastError, &sent, &fetched); err != nil {
+		var sent, fetched, opened int64
+		if err := rows.Scan(&pushID, &r.DeviceID, &r.DeviceName, &r.State, &r.Attempts, &r.LastError, &sent, &fetched, &opened); err != nil {
 			return nil, err
 		}
 		if sent != 0 {
@@ -376,6 +438,9 @@ func queryPushes(ctx context.Context, q querier, cond string, limit int, args ..
 		}
 		if fetched != 0 {
 			r.FetchedAt = time.Unix(fetched, 0).UTC()
+		}
+		if opened != 0 {
+			r.OpenedAt = time.Unix(opened, 0).UTC()
 		}
 		i := index[pushID]
 		pushes[i].Recipients = append(pushes[i].Recipients, r)
@@ -393,6 +458,47 @@ func (a *Auth) getPushTx(ctx context.Context, q querier, p *principal, id string
 		return Push{}, errNotFound
 	}
 	return pushes[0], nil
+}
+
+// markOpened records that the push was opened on the recipient device p. The
+// first call sets opened_at, and fetched_at if the device never fetched the
+// push; repeat calls change nothing. Devices that only sent the push, other
+// devices, and other accounts get errNotFound.
+func (a *Auth) markOpened(ctx context.Context, p *principal, id string) (Push, error) {
+	now := a.now()
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Push{}, err
+	}
+	defer tx.Rollback()
+	var opened sql.NullInt64
+	err = tx.QueryRowContext(ctx, `SELECT r.opened_at FROM push_recipients r JOIN pushes p ON p.id = r.push_id
+		WHERE r.push_id = ? AND r.device_id = ? AND p.user_id = ?`, id, p.device.ID, p.user.ID).Scan(&opened)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Push{}, errNotFound
+	}
+	if err != nil {
+		return Push{}, err
+	}
+	if opened.Valid {
+		return a.getPushTx(ctx, tx, p, id)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE push_recipients SET opened_at = ?, fetched_at = coalesce(fetched_at, ?)
+		WHERE push_id = ? AND device_id = ?`, now.Unix(), now.Unix(), id, p.device.ID); err != nil {
+		return Push{}, err
+	}
+	if err := recordEvent(ctx, tx, p.user.ID, eventPushUpdated, id, now); err != nil {
+		return Push{}, err
+	}
+	push, err := a.getPushTx(ctx, tx, p, id)
+	if err != nil {
+		return Push{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Push{}, err
+	}
+	a.live.notify(p.user.ID)
+	return push, nil
 }
 
 // getPush returns a push visible to p. The first fetch by a recipient device

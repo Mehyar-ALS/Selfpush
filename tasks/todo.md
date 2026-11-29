@@ -1,8 +1,8 @@
 # Proposed implementation backlog
 
-The T0 deployment foundation is implemented; its container-runtime verification
-is pending the first GitHub Actions run (Docker is unavailable on the development
-host). Remaining product tasks are unstarted. See `plan.md` for assumptions and
+The T0 deployment foundation is complete, including the container smoke test
+in GitHub Actions (Docker is unavailable on the development host). Task status
+is recorded on each task below. See `plan.md` for assumptions and
 platform evidence and `../README.md` for the current runnable surface.
 Android-side slices are broken down further in `android-plan.md` section 14
 (A1-A11); each A-task names the T-task it serves.
@@ -15,17 +15,18 @@ For each task, run the focused tests described below and build affected clients.
 
 ## T0: Start the application with Docker Compose
 
-- [ ] Complete
+- [x] Complete
 
-Implemented: Go HTTP startup/shutdown, embedded status page, validated settings,
+Result: Go HTTP startup/shutdown, embedded status page, validated settings,
 SQLite schema initialization, persistent attachment storage, container
 healthcheck, non-root image, Compose, and GHCR publishing after CI checks.
 Image publication follows pushes to `main`; the operator applies container
-updates manually. Authentication is explicitly disabled, and content/account
-routes are unavailable. Secret-file settings are deferred until authentication
-needs them. Local Go checks cover restart persistence and invalid configuration;
-the workflow adds fresh-container and recreation checks. Leave this task open
-until that container smoke test passes on a Docker host.
+updates manually. Local Go checks cover restart persistence and invalid
+configuration. The `Container smoke test` job (`scripts/container-smoke.sh`)
+validates Compose, starts a fresh container, and checks that recreating it
+keeps the data; it has passed on every `Server` workflow run on `main`,
+most recently run 45998362109 for 728cb31. Authentication, content routes, and
+secret-file settings shipped in later tasks.
 
 Description: Establish the agreed Go HTTP application, embedded server-rendered
 HTML/CSS/JavaScript, SQLite, and local attachment volume. No Angular or separate
@@ -304,7 +305,129 @@ reboot, the T1 state matrix, and Android 17 LAN permission handling.
 Dependencies: T1, T4.
 Likely files: proposed Android share activity, inbox screen, API/local repository,
 transport adapter, integration tests.
-Scope: Medium; scaffold/build configuration may require a separate setup task.
+Scope: Large; split into T5a-T5e below. T5 is complete when all five are done
+and the verification above passes on a physical phone.
+
+### T5 breakdown
+
+The production app is a new Gradle project in `android/`. The delivery spike
+stays disposable: code moves over by copying and reviewing it, never by
+depending on the spike. This host has no Android SDK; APKs are built by
+the operator or the Android CI job added in T5b.
+
+What the server already provides: device credentials can list the account's
+devices (`GET /api/v1/devices`), send (`POST /api/v1/pushes` with an
+`Idempotency-Key`), and read their own sent and received pushes
+through events. `GET /api/v1/pushes` returns the event cursor used to recover
+from `410 CURSOR_EXPIRED`. `all_devices` excludes the sending device, so a
+phone with no other devices can still send to the web inbox. Missing: a link
+push type and an "opened" state.
+
+Proposed decisions (revisit before starting the affected slice):
+- Only the `foss` flavor (UnifiedPush) for now. The `play` flavor and FCM wait
+  until FCM is explicitly accepted (T1).
+- Gradle modules are added when a slice needs them, not as the full
+  `android-plan.md` section 4 list up front. Start with `:app`,
+  `:core:model`, `:core:network`, `:core:database`, and `:core:data`, plus
+  convention plugins.
+- `compileSdk`/`targetSdk` 37 when the pinned Android Gradle Plugin supports it.
+  Otherwise use 36 and record why, as the spike did.
+- A link's URL is stored and shown, never fetched by the server (no previews;
+  see the SSRF note in `plan.md`).
+
+#### T5a: Link pushes and opened state (server)
+
+- [x] Complete
+
+Result: Implemented with automated tests as specified below. Schema version 6
+rebuilds `pushes` with foreign keys off, then runs `PRAGMA foreign_key_check`
+before committing; a database with dangling rows stays at version 5 and the
+server refuses to start. The note idempotency fingerprint is unchanged, so
+retries of notes sent before the upgrade still match. Link URLs are stored as
+Go re-serializes them (non-ASCII path characters become percent-escaped). A
+local two-tab browser check showed a sent link appearing live, escaped, with
+`rel="noopener noreferrer nofollow"`. The spike app does not yet show the URL
+or call the opened endpoint; the production app does that in T5d.
+
+Acceptance:
+- `POST /api/v1/pushes` accepts `type: "link"` with a required `url` (absolute
+  `http`/`https` with a host, at most 2048 characters, no credentials in it)
+  and an optional title and body. Notes are unchanged. Idempotency
+  fingerprints include the type and URL.
+- `POST /api/v1/pushes/{id}/opened` lets a recipient device record
+  `opened_at` once. Repeat calls succeed without a second event, a
+  non-recipient gets 404, and the first call also sets `fetched_at` if it is
+  still unset. Recipient JSON gains `opened_at`, and the change emits
+  `push.updated`.
+- The web inbox can send a link and shows it as a link (only `http`/`https`
+  `href`, `rel="noopener noreferrer nofollow"`, escaped text). It shows
+  Opened next to Received by device.
+
+Verification: Go tests for URL validation (schemes, userinfo, length, control
+characters), idempotency reuse across note/link, opened idempotency and
+authorization, event emission, and a schema migration from the current version.
+
+Files: `store.go` (migration), `inbox.go`, `inbox_http.go`, `web/inbox.html`
+and `web/inbox.js`, `inbox_test.go`.
+
+#### T5b: Android project skeleton (A1)
+
+- [ ] Complete
+
+Acceptance: As A1 in `android-plan.md` (Compose, Material 3, edge-to-edge,
+empty Navigation 3 graph, Hilt, version catalog, single `app_name`, and
+`applicationId` from one Gradle property), using the modules and flavor above.
+A GitHub Actions workflow runs `./gradlew build` for changes under `android/`.
+
+Verification: CI green; app launches edge-to-edge on API 29 and 37 emulators.
+
+#### T5c: Enroll, register push, and handle revocation (A3)
+
+- [ ] Complete
+
+Acceptance: The spike's link/typed-key enrollment, Keystore-wrapped
+credential, and endpoint registration move into the production app as an
+onboarding screen. A `401` from any call clears local secrets and returns to
+onboarding. UnifiedPush distributor selection follows `android-plan.md`
+section 6. Notification permission is requested after enrollment.
+
+Verification: Unit tests for key/link parsing and a `401` test against a mock
+server; enroll on a phone against the deployed instance, revoke it on the
+website, and see the app return to onboarding.
+
+#### T5d: Inbox and sync engine (A4)
+
+- [ ] Complete
+
+Acceptance: Room holds pushes, recipients, and the event cursor. `SyncEngine`
+applies `GET /api/v1/events?cursor=` pages and the cursor in one transaction
+(applying a page twice changes nothing). `410` rebuilds from
+`GET /api/v1/pushes`. A push hint enqueues expedited sync work. The live
+stream runs only while the app is visible. New received items post a
+notification. Opening one records it with the T5a opened call, and a link
+offers Open (browser) and Copy. The inbox works offline from Room.
+
+Verification: SyncEngine tests (duplicate events, cursor expiry, out-of-order
+pages, offline hint); manual web-to-phone note and link, then airplane mode
+showing cached items.
+
+#### T5e: Share target and outbox (A5)
+
+- [ ] Complete
+
+Acceptance: A `text/plain` share target. A single URL in the shared text
+becomes a link (with `EXTRA_SUBJECT` as its title); anything else becomes a
+note. A device picker lists the account's other active devices plus All
+devices (which reaches the web inbox even with no other devices). The outbox
+row and its idempotency key are written before the share screen closes.
+`OutboxWorker` drains it with a network constraint: `400`/`422` are
+permanent failures, while timeouts, `429`, and `5xx` retry with the same key.
+The inbox shows pending, sent, and failed sends and each recipient's
+stored, received, and opened state.
+
+Verification: Outbox state-machine and worker tests (retry reuses the key,
+timeout stays `SENDING`, permanent errors stop); manual share from Chrome with
+the network toggled during the send, confirming one item arrives on the web.
 
 ## Checkpoint: Text sharing
 

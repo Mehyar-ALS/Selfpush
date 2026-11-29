@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -24,6 +25,7 @@ func (a *Auth) registerInbox(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/pushes", a.handleCreatePush)
 	mux.HandleFunc("GET /api/v1/pushes", a.handleListPushes)
 	mux.HandleFunc("GET /api/v1/pushes/{id}", a.handleGetPush)
+	mux.HandleFunc("POST /api/v1/pushes/{id}/opened", a.handleMarkOpened)
 	mux.HandleFunc("GET /api/v1/events", a.handleEvents)
 	mux.HandleFunc("GET /api/v1/live", a.handleLive)
 	mux.HandleFunc("GET /inbox", a.handleInboxPage)
@@ -39,6 +41,7 @@ type pushJSON struct {
 	Type       string          `json:"type"`
 	Title      string          `json:"title"`
 	Body       string          `json:"body"`
+	URL        string          `json:"url,omitempty"`
 	CreatedAt  time.Time       `json:"created_at"`
 	Sender     senderJSON      `json:"sender"`
 	Recipients []recipientJSON `json:"recipients"`
@@ -58,6 +61,7 @@ type recipientJSON struct {
 	Attempts   int        `json:"attempts"`
 	SentAt     *time.Time `json:"sent_at"`
 	FetchedAt  *time.Time `json:"fetched_at"`
+	OpenedAt   *time.Time `json:"opened_at"`
 	LastError  *string    `json:"last_error"`
 }
 
@@ -75,12 +79,13 @@ func optionalTime(t time.Time) *time.Time {
 }
 
 func toPushJSON(p Push) pushJSON {
-	out := pushJSON{ID: p.ID, Type: p.Type, Title: p.Title, Body: p.Body, CreatedAt: p.CreatedAt,
+	out := pushJSON{ID: p.ID, Type: p.Type, Title: p.Title, Body: p.Body, URL: p.URL, CreatedAt: p.CreatedAt,
 		Sender:     senderJSON{Kind: p.SenderKind, DeviceID: p.SenderDeviceID, DeviceName: p.SenderName},
 		Recipients: make([]recipientJSON, len(p.Recipients))}
 	for i, r := range p.Recipients {
 		out.Recipients[i] = recipientJSON{DeviceID: r.DeviceID, DeviceName: r.DeviceName, State: r.State,
-			Attempts: r.Attempts, SentAt: optionalTime(r.SentAt), FetchedAt: optionalTime(r.FetchedAt)}
+			Attempts: r.Attempts, SentAt: optionalTime(r.SentAt),
+			FetchedAt: optionalTime(r.FetchedAt), OpenedAt: optionalTime(r.OpenedAt)}
 		if r.LastError != "" {
 			out.Recipients[i].LastError = &r.LastError
 		}
@@ -112,18 +117,16 @@ func (a *Auth) handleCreatePush(w http.ResponseWriter, r *http.Request) {
 		Type       string   `json:"type"`
 		Title      string   `json:"title"`
 		Body       string   `json:"body"`
+		URL        string   `json:"url"`
 		DeviceIDs  []string `json:"device_ids"`
 		AllDevices bool     `json:"all_devices"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Send a JSON object with type, title, body, and recipients")
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Send a JSON object with type, title, body or url, and recipients")
 		return
 	}
-	if req.Type != pushTypeNote {
-		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", `The type must be "note"`)
-		return
-	}
-	in, problem := normalizeNote(noteInput{Title: req.Title, Body: req.Body, AllDevices: req.AllDevices, DeviceIDs: req.DeviceIDs})
+	in, problem := normalizePush(pushInput{Type: req.Type, Title: req.Title, Body: req.Body, URL: req.URL,
+		AllDevices: req.AllDevices, DeviceIDs: req.DeviceIDs})
 	if problem != "" {
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", problem)
 		return
@@ -151,7 +154,7 @@ func (a *Auth) handleCreatePush(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, toPushJSON(push))
 		return
 	}
-	a.logger.Info("note sent", "user", p.user.Username, "push", push.ID, "recipients", len(push.Recipients))
+	a.logger.Info("push sent", "user", p.user.Username, "push", push.ID, "type", push.Type, "recipients", len(push.Recipients))
 	writeJSON(w, http.StatusCreated, toPushJSON(push))
 }
 
@@ -197,6 +200,29 @@ func (a *Auth) handleGetPush(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		a.serverError(w, "get push", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toPushJSON(push))
+}
+
+// handleMarkOpened lets a recipient device report that its user opened the
+// push. Repeating it is harmless, so clients can retry after a lost response.
+func (a *Auth) handleMarkOpened(w http.ResponseWriter, r *http.Request) {
+	p := a.authenticateAPI(w, r)
+	if p == nil {
+		return
+	}
+	if p.device == nil {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "Only a recipient device can mark a push opened")
+		return
+	}
+	push, err := a.markOpened(r.Context(), p, r.PathValue("id"))
+	if errors.Is(err, errNotFound) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Push not found")
+		return
+	}
+	if err != nil {
+		a.serverError(w, "mark push opened", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, toPushJSON(push))
@@ -359,12 +385,12 @@ type inboxPage struct {
 	More    bool
 	Error   string
 	// Form values are kept when the note is rejected.
-	Title, Body, Target, Key string
+	Title, Body, URL, Target, Key string
 }
 
 type pushView struct {
-	ID, Title, Body, Sent, From string
-	Recipients                  []recipientView
+	ID, Title, Body, URL, Sent, From string
+	Recipients                       []recipientView
 }
 
 type recipientView struct {
@@ -374,6 +400,8 @@ type recipientView struct {
 // recipientStatus matches statusText in inbox.js.
 func recipientStatus(r Recipient) (status, detail string) {
 	switch {
+	case !r.OpenedAt.IsZero():
+		return "Opened on device", ""
 	case !r.FetchedAt.IsZero():
 		return "Received by device", ""
 	case r.State == deliverySent:
@@ -392,7 +420,7 @@ func recipientStatus(r Recipient) (status, detail string) {
 }
 
 func toPushView(p Push) pushView {
-	v := pushView{ID: p.ID, Title: p.Title, Body: p.Body, Sent: p.CreatedAt.UTC().Format(displayTime)}
+	v := pushView{ID: p.ID, Title: p.Title, Body: p.Body, URL: p.URL, Sent: p.CreatedAt.UTC().Format(displayTime)}
 	switch {
 	case p.SenderKind == "web":
 		v.From = "the web"
@@ -403,6 +431,9 @@ func toPushView(p Push) pushView {
 	}
 	if v.Title == "" {
 		v.Title = "Note"
+		if p.Type == pushTypeLink {
+			v.Title = "Link"
+		}
 	}
 	for _, r := range p.Recipients {
 		status, detail := recipientStatus(r)
@@ -458,18 +489,22 @@ func (a *Auth) handleSendNotePage(w http.ResponseWriter, r *http.Request) {
 		a.renderInbox(w, r, http.StatusRequestEntityTooLarge, user, inboxPage{Error: "The note is too long to send."})
 		return
 	}
-	page := inboxPage{Title: r.PostForm.Get("title"), Body: r.PostForm.Get("body"),
+	page := inboxPage{Title: r.PostForm.Get("title"), Body: r.PostForm.Get("body"), URL: r.PostForm.Get("url"),
 		Target: r.PostForm.Get("target"), Key: r.PostForm.Get("key")}
 	if !validIdempotencyKey(page.Key) {
 		page.Key, page.Error = "", "The form expired. Check the note and send it again."
 		a.renderInbox(w, r, http.StatusBadRequest, user, page)
 		return
 	}
-	in := noteInput{Title: page.Title, Body: page.Body, AllDevices: page.Target == "all"}
+	// Filling in the link field sends a link; the note then becomes optional.
+	in := pushInput{Type: pushTypeNote, Title: page.Title, Body: page.Body, AllDevices: page.Target == "all"}
+	if strings.TrimSpace(page.URL) != "" {
+		in.Type, in.URL = pushTypeLink, page.URL
+	}
 	if !in.AllDevices {
 		in.DeviceIDs = []string{page.Target}
 	}
-	in, problem := normalizeNote(in)
+	in, problem := normalizePush(in)
 	if problem != "" {
 		page.Error = problem
 		a.renderInbox(w, r, http.StatusUnprocessableEntity, user, page)

@@ -18,6 +18,7 @@
 
   // statusText matches recipientStatus in inbox_http.go.
   const statusText = (r) => {
+    if (r.opened_at) return ['Opened on device', ''];
     if (r.fetched_at) return ['Received by device', ''];
     switch (r.state) {
       case 'sent': return ['Sent to push service', ''];
@@ -38,8 +39,19 @@
   const render = (push) => {
     const item = element('li');
     item.id = 'push-' + push.id;
-    item.append(element('strong', 'push-title', push.title || 'Note'));
-    item.append(element('p', 'push-body', push.body));
+    item.append(element('strong', 'push-title', push.title || (push.type === 'link' ? 'Link' : 'Note')));
+    // The server only stores http and https links; check again before linking.
+    if (push.url && /^https?:\/\//i.test(push.url)) {
+      const link = element('a', 'push-link', push.url);
+      link.href = push.url;
+      link.rel = 'noopener noreferrer nofollow';
+      const line = element('p');
+      line.append(link);
+      item.append(line);
+    }
+    if (push.body) {
+      item.append(element('p', 'push-body', push.body));
+    }
     let from = 'the web';
     if (push.sender.kind === 'device') {
       from = push.sender.device_name || 'a removed device';

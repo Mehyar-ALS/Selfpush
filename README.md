@@ -4,12 +4,12 @@ A self-hosted service for sharing content between your own devices.
 This implementation is a **deployment foundation with sign-in, device
 enrollment, and a note inbox**: a Go HTTP server, embedded web pages, SQLite
 database, persistent attachment directory, username/password or Authelia
-accounts, revocable device credentials, and plain-text notes sent from the
-website to enrolled phones over UnifiedPush. Links, files, and the production
+accounts, revocable device credentials, and plain-text notes and links sent
+from the website to enrolled phones over UnifiedPush. Files and the production
 Android client are not implemented. There is no public registration.
 A disposable Android test app in `spikes/android-delivery` receives the notes.
 
-Notes are stored unencrypted in the server database, so do not send passwords
+Notes and links are stored unencrypted in the server database, so do not send passwords
 or other sensitive data. Serve any public instance only over HTTPS through a
 reverse proxy.
 
@@ -199,10 +199,13 @@ also closes its live connections and cancels its unsent notes.
 
 ### Inbox
 
-Signed-in users send notes at `/inbox`: an optional title (up to 200
-characters) and a body (up to 10,000), to one device or all active devices.
-The page lists recent notes with each device's delivery state and updates
-live in other open tabs.
+Signed-in users send notes and links at `/inbox`: an optional title (up to
+200 characters) and a body (up to 10,000), to one device or all active
+devices. Filling in the link field sends a link instead, and the body becomes
+optional. A link must be an absolute `http` or `https` URL with a host, at
+most 2,048 characters, without spaces or a username or password. The server
+stores and shows it but never fetches it. The page lists recent notes and
+links with each device's delivery state and updates live in other open tabs.
 
 Delivery works in two steps, so the push service never sees the note:
 
@@ -211,7 +214,9 @@ Delivery works in two steps, so the push service never sees the note:
    **Push registered.**
 2. When a note is sent, the server's outbox posts `{"push_id":"…"}` to that
    endpoint (`TTL` 24 hours, `Urgency: high`). The app then fetches the note
-   with its device credential, which marks it **Received by device**.
+   with its device credential, which marks it **Received by device**. When
+   the user opens it, the app calls `POST /api/v1/pushes/{id}/opened`, which
+   shows **Opened on device**.
 
 Network errors, `429`, and `5xx` responses are retried with backoff for up to
 24 hours; other `4xx` responses fail at once. A `404` or `410` from the push
@@ -355,9 +360,10 @@ Do not pull that local-only tag from GHCR.
 | `PUT`, `DELETE /api/v1/devices/{id}/push-endpoint` | Device credential only, for its own device: `{"endpoint":"https://…"}` → `204`; `400 INVALID_PUSH_ENDPOINT`, `403 FORBIDDEN` |
 | `GET`, `POST /inbox` | Inbox page and its send form; redirects to `/login` when signed out |
 | `GET /inbox.js` | Live-update script for the inbox page |
-| `POST /api/v1/pushes` | `{"type":"note","title","body","device_ids":[…]}` or `"all_devices":true`, with an `Idempotency-Key` header → `201`, or `200` with `Idempotent-Replayed: true` for a retry; `400 INVALID_REQUEST`/`INVALID_RECIPIENT`/`IDEMPOTENCY_KEY_REQUIRED`, `422 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED` |
+| `POST /api/v1/pushes` | `{"type":"note","title","body","device_ids":[…]}` or `"all_devices":true` (every other active device; with none, the push reaches only the web inbox), or `{"type":"link","url","title","body",…}` with an optional body, with an `Idempotency-Key` header → `201`, or `200` with `Idempotent-Replayed: true` for a retry; `400 INVALID_REQUEST`/`INVALID_RECIPIENT`/`IDEMPOTENCY_KEY_REQUIRED`, `422 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED` |
 | `GET /api/v1/pushes?limit=&before=` | Newest notes first (up to 100 per page) with a `cursor` for `/api/v1/events`. A device sees only notes it sent or received |
-| `GET /api/v1/pushes/{id}` | One note with its recipients; the recipient device's first read marks it received |
+| `GET /api/v1/pushes/{id}` | One note or link with its recipients (`url` only on links; `sent_at`, `fetched_at`, and `opened_at` per recipient); the recipient device's first read marks it received |
+| `POST /api/v1/pushes/{id}/opened` | Recipient device credential only: records that the push was opened (and received, if not yet fetched) → `200` with the push. Repeats keep the first time. `403 FORBIDDEN` for web sessions, `404 NOT_FOUND` for devices that are not recipients |
 | `GET /api/v1/events?cursor=` | Changes after the cursor, up to 100 per page; `410 CURSOR_EXPIRED` when too old |
 | `GET /api/v1/live` | Server-sent events: `event: changed` means read `/api/v1/events`. At most 16 streams per user (`429 TOO_MANY_STREAMS`); ends on sign-out, session expiry, or device revocation |
 | `GET /delivery-test` | Browser UI for sending a synthetic Android delivery hint |

@@ -2,7 +2,10 @@ package app
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +13,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -75,24 +80,217 @@ func recipientState(p pushJSON, deviceID string) recipientJSON {
 }
 
 func TestNormalizeNote(t *testing.T) {
-	in, problem := normalizeNote(noteInput{Title: " a\tb\u200b\n c ", Body: "x\r\ny\rz\x00", DeviceIDs: []string{"b", "a", "b"}})
+	in, problem := normalizePush(pushInput{Type: pushTypeNote, Title: " a\tb\u200b\n c ", Body: "x\r\ny\rz\x00", DeviceIDs: []string{"b", "a", "b"}})
 	if problem != "" || in.Title != "a b c" || in.Body != "x\ny\nz" || strings.Join(in.DeviceIDs, ",") != "a,b" {
 		t.Fatalf("normalized = %+v %q", in, problem)
 	}
-	for _, bad := range []noteInput{
-		{Body: " \n ", AllDevices: true},
-		{Body: strings.Repeat("é", maxNoteBodyLen+1), AllDevices: true},
-		{Title: strings.Repeat("t", maxNoteTitleLen+1), Body: "x", AllDevices: true},
-		{Body: "x"},
-		{Body: "x", AllDevices: true, DeviceIDs: []string{"a"}},
-		{Body: "\xff", AllDevices: true},
+	for _, bad := range []pushInput{
+		{Type: pushTypeNote, Body: " \n ", AllDevices: true},
+		{Type: pushTypeNote, Body: strings.Repeat("é", maxNoteBodyLen+1), AllDevices: true},
+		{Type: pushTypeNote, Title: strings.Repeat("t", maxNoteTitleLen+1), Body: "x", AllDevices: true},
+		{Type: pushTypeNote, Body: "x"},
+		{Type: pushTypeNote, Body: "x", AllDevices: true, DeviceIDs: []string{"a"}},
+		{Type: pushTypeNote, Body: "\xff", AllDevices: true},
+		{Type: pushTypeNote, Body: "x", URL: "https://example.com/", AllDevices: true},
+		{Type: "", Body: "x", AllDevices: true},
+		{Type: "file", Body: "x", AllDevices: true},
 	} {
-		if _, problem := normalizeNote(bad); problem == "" {
+		if _, problem := normalizePush(bad); problem == "" {
 			t.Fatalf("accepted %+v", bad)
 		}
 	}
-	if _, problem := normalizeNote(noteInput{Body: strings.Repeat("é", maxNoteBodyLen), AllDevices: true}); problem != "" {
+	if _, problem := normalizePush(pushInput{Type: pushTypeNote, Body: strings.Repeat("é", maxNoteBodyLen), AllDevices: true}); problem != "" {
 		t.Fatalf("limit counts characters, not bytes: %s", problem)
+	}
+}
+
+func TestNormalizeLink(t *testing.T) {
+	in, problem := normalizePush(pushInput{Type: pushTypeLink, URL: "  HTTPS://Example.com/a b?q=1#top  ", Body: " \n ", AllDevices: true})
+	if problem == "" {
+		t.Fatalf("a space inside the link must be rejected: %+v", in)
+	}
+	in, problem = normalizePush(pushInput{Type: pushTypeLink, URL: " HTTPS://Example.com/path?q=1#top\n", Body: " \n ", AllDevices: true})
+	if problem != "" || in.URL != "https://Example.com/path?q=1#top" || in.Body != "" {
+		t.Fatalf("normalized = %+v %q", in, problem)
+	}
+	for raw, want := range map[string]string{
+		"http://192.0.2.1:8080/x":       "http://192.0.2.1:8080/x",
+		"https://[2001:db8::1]/":        "https://[2001:db8::1]/",
+		"https://example.com/caf%C3%A9": "https://example.com/caf%C3%A9",
+		"https://example.com/café":      "https://example.com/caf%C3%A9",
+		"https://example.com":           "https://example.com",
+	} {
+		if got, problem := normalizeLinkURL(raw); problem != "" || got != want {
+			t.Fatalf("%q = %q %q, want %q", raw, got, problem, want)
+		}
+	}
+	for _, bad := range []string{
+		"", " ", "example.com", "/relative", "//example.com/x", "javascript:alert(1)", "data:text/html,x",
+		"ftp://example.com/", "file:///etc/passwd", "https:example.com", "https://", "https://:443/",
+		"https://user:pass@example.com/", "https://user@example.com/", "https://exa mple.com/",
+		"https://example.com/\x00", "https://example.com/\u200b", "https://example.com/\u202e",
+		"https://example.com/" + strings.Repeat("a", maxLinkURLLen),
+		// Escaping must not push a URL past the limit after the length check.
+		"https://example.com/" + strings.Repeat("é", maxLinkURLLen/2-12),
+		"\xff",
+	} {
+		if got, problem := normalizeLinkURL(bad); problem == "" {
+			t.Fatalf("accepted %q as %q", bad, got)
+		}
+	}
+	if _, problem := normalizePush(pushInput{Type: pushTypeLink, AllDevices: true}); problem == "" {
+		t.Fatal("a link needs a URL")
+	}
+}
+
+// TestPushHashKeepsNoteFingerprint guards retries across an upgrade: a key
+// stored before links existed must still match the same note.
+func TestPushHashKeepsNoteFingerprint(t *testing.T) {
+	in := pushInput{Type: pushTypeNote, Title: "T", Body: "B", DeviceIDs: []string{"a", "b"}}
+	b, _ := json.Marshal(struct {
+		Type, Title, Body string
+		All               bool
+		Devices           []string
+	}{"note", in.Title, in.Body, in.AllDevices, in.DeviceIDs})
+	if old := sha256.Sum256(b); !bytes.Equal(pushHash(in), old[:]) {
+		t.Fatal("the note fingerprint changed")
+	}
+	link := pushInput{Type: pushTypeLink, Title: "T", Body: "B", URL: "https://example.com/", DeviceIDs: in.DeviceIDs}
+	other := link
+	other.URL = "https://example.org/"
+	if bytes.Equal(pushHash(in), pushHash(link)) || bytes.Equal(pushHash(link), pushHash(other)) {
+		t.Fatal("the fingerprint must cover the type and URL")
+	}
+}
+
+func link(u string, devices ...string) map[string]any {
+	l := note("", devices...)
+	l["type"], l["url"] = "link", u
+	delete(l, "body")
+	return l
+}
+
+func TestSendLink(t *testing.T) {
+	f := mustFixture(t, t.TempDir(), "")
+	alice := f.signIn("alice")
+	phone, tablet := f.enroll(alice, "Phone"), f.enroll(alice, "Tablet")
+
+	w := f.send("", phone.Token, "k1", link(" https://example.com/article?id=7 ", tablet.Device.ID))
+	if w.Code != http.StatusCreated {
+		t.Fatalf("send = %d %s", w.Code, w.Body)
+	}
+	push := decode[pushJSON](t, w)
+	if push.Type != "link" || push.URL != "https://example.com/article?id=7" || push.Body != "" || push.Title != "Title" {
+		t.Fatalf("push = %s", w.Body)
+	}
+	if !strings.Contains(w.Body.String(), `"url":"https://example.com/article?id=7"`) {
+		t.Fatalf("json = %s", w.Body)
+	}
+	if got := decode[pushJSON](t, f.api("GET", "/api/v1/pushes/"+push.ID, nil, "", tablet.Token)); got.URL != push.URL {
+		t.Fatalf("recipient fetch = %+v", got)
+	}
+	if w := f.send("", phone.Token, "k1", link("https://example.com/article?id=7", tablet.Device.ID)); w.Code != http.StatusOK ||
+		decode[pushJSON](t, w).ID != push.ID {
+		t.Fatalf("replay = %d %s", w.Code, w.Body)
+	}
+	for name, body := range map[string]map[string]any{
+		"other url": link("https://example.com/article?id=8", tablet.Device.ID),
+		"as note":   note("https://example.com/article?id=7", tablet.Device.ID),
+	} {
+		if w := f.send("", phone.Token, "k1", body); w.Code != http.StatusUnprocessableEntity || errorCode(t, w) != "IDEMPOTENCY_KEY_REUSED" {
+			t.Fatalf("%s = %d %s", name, w.Code, w.Body)
+		}
+	}
+	// Notes are unchanged: no url field in their JSON.
+	if w := f.send(alice, "", "k2", note("plain")); w.Code != http.StatusCreated || strings.Contains(w.Body.String(), `"url"`) {
+		t.Fatalf("note = %d %s", w.Code, w.Body)
+	}
+	for name, body := range map[string]map[string]any{
+		"no url":     link(""),
+		"javascript": link("javascript:alert(1)"),
+		"credential": link("https://user:pw@example.com/"),
+		"note url":   {"type": "note", "body": "x", "url": "https://example.com/", "all_devices": true},
+		"file":       {"type": "file", "body": "x", "all_devices": true},
+	} {
+		if w := f.send(alice, "", "k3", body); w.Code != http.StatusBadRequest || errorCode(t, w) != "INVALID_REQUEST" {
+			t.Fatalf("%s = %d %s", name, w.Code, w.Body)
+		}
+	}
+	if strings.Contains(f.logs.String(), "article") {
+		t.Fatalf("logs must not contain link URLs: %s", f.logs)
+	}
+}
+
+func TestMarkOpened(t *testing.T) {
+	f := mustFixture(t, t.TempDir(), "")
+	alice, bob := f.signIn("alice"), f.signIn("bob")
+	phone, tablet, laptop := f.enroll(alice, "Phone"), f.enroll(alice, "Tablet"), f.enroll(alice, "Laptop")
+	bobs := f.enroll(bob, "Bob phone")
+	push := f.mustSend("", phone.Token, "k1", link("https://example.com/", tablet.Device.ID))
+	path := "/api/v1/pushes/" + push.ID + "/opened"
+	cursor := decode[pushList](t, f.api("GET", "/api/v1/pushes", nil, alice, "")).Cursor
+
+	for name, tc := range map[string]struct {
+		w    *httptest.ResponseRecorder
+		code int
+	}{
+		"anonymous":     {f.api("POST", path, nil, "", ""), http.StatusUnauthorized},
+		"web session":   {f.api("POST", path, nil, alice, ""), http.StatusForbidden},
+		"sender":        {f.api("POST", path, nil, "", phone.Token), http.StatusNotFound},
+		"other device":  {f.api("POST", path, nil, "", laptop.Token), http.StatusNotFound},
+		"other account": {f.api("POST", path, nil, "", bobs.Token), http.StatusNotFound},
+		"unknown":       {f.api("POST", "/api/v1/pushes/missing/opened", nil, "", tablet.Token), http.StatusNotFound},
+	} {
+		if tc.w.Code != tc.code {
+			t.Fatalf("%s = %d %s", name, tc.w.Code, tc.w.Body)
+		}
+	}
+	if page := decode[eventPage](t, f.events(alice, "", cursor)); len(page.Events) != 0 {
+		t.Fatalf("rejected calls must not add events: %+v", page.Events)
+	}
+
+	// Opening without a prior fetch also counts as received.
+	f.clock = f.clock.Add(time.Minute)
+	w := f.api("POST", path, nil, "", tablet.Token)
+	if w.Code != http.StatusOK {
+		t.Fatalf("opened = %d %s", w.Code, w.Body)
+	}
+	r := recipientState(decode[pushJSON](t, w), tablet.Device.ID)
+	if r.OpenedAt == nil || !r.OpenedAt.Equal(f.clock) || r.FetchedAt == nil || !r.FetchedAt.Equal(f.clock) {
+		t.Fatalf("recipient = %+v", r)
+	}
+	page := decode[eventPage](t, f.events(alice, "", cursor))
+	if len(page.Events) != 1 || page.Events[0].Type != eventPushUpdated || page.Events[0].Push.Recipients[0].OpenedAt == nil {
+		t.Fatalf("events = %+v", page)
+	}
+	// Repeats and later fetches keep the first times and add no event.
+	first := *r.OpenedAt
+	f.clock = f.clock.Add(time.Minute)
+	if w := f.api("POST", path, nil, "", tablet.Token); w.Code != http.StatusOK ||
+		!recipientState(decode[pushJSON](t, w), tablet.Device.ID).OpenedAt.Equal(first) {
+		t.Fatalf("repeat = %d %s", w.Code, w.Body)
+	}
+	f.api("GET", "/api/v1/pushes/"+push.ID, nil, "", tablet.Token)
+	if again := decode[eventPage](t, f.events(alice, "", page.Cursor)); len(again.Events) != 0 {
+		t.Fatalf("repeat events = %+v", again.Events)
+	}
+
+	// A fetched push keeps its fetch time when opened later.
+	other := f.mustSend(alice, "", "k2", note("x", tablet.Device.ID))
+	f.api("GET", "/api/v1/pushes/"+other.ID, nil, "", tablet.Token)
+	fetched := f.clock
+	f.clock = f.clock.Add(time.Minute)
+	r = recipientState(decode[pushJSON](t, f.api("POST", "/api/v1/pushes/"+other.ID+"/opened", nil, "", tablet.Token)), tablet.Device.ID)
+	if !r.FetchedAt.Equal(fetched) || !r.OpenedAt.Equal(f.clock) {
+		t.Fatalf("fetched then opened = %+v", r)
+	}
+
+	// A revoked recipient can no longer report.
+	if w := f.api("DELETE", "/api/v1/devices/"+tablet.Device.ID, nil, alice, ""); w.Code != http.StatusNoContent {
+		t.Fatalf("revoke = %d", w.Code)
+	}
+	if w := f.api("POST", path, nil, "", tablet.Token); w.Code != http.StatusUnauthorized {
+		t.Fatalf("revoked = %d", w.Code)
 	}
 }
 
@@ -725,4 +923,168 @@ func between(s, start, end string) string {
 	}
 	v, _, _ := strings.Cut(after, end)
 	return v
+}
+
+// TestLinkMigrationPreservesPushes upgrades a version 5 database with notes.
+// The step rebuilds pushes; rows that reference it must survive, and foreign
+// keys must be enforced again afterwards.
+func TestLinkMigrationPreservesPushes(t *testing.T) {
+	dir := t.TempDir()
+	version5Store(t, dir, `INSERT INTO users VALUES ('u1', 'alice', 'x', 1, 1, 1);
+		INSERT INTO devices (id, user_id, name, token_hash, created_at, last_seen_at) VALUES ('d1', 'u1', 'Phone', x'01', 1, 1);
+		INSERT INTO pushes VALUES (3, 'p3', 'u1', 'web', NULL, 'note', 'Kept', 'body', 1);
+		INSERT INTO pushes VALUES (7, 'p7', 'u1', 'device', 'd1', 'note', 'Gone', 'body', 2);
+		DELETE FROM pushes WHERE id = 'p7';
+		INSERT INTO push_recipients (push_id, device_id, state, fetched_at) VALUES ('p3', 'd1', 'sent', 5);
+		INSERT INTO events (user_id, type, push_id, created_at) VALUES ('u1', 'push.created', 'p3', 1);
+		INSERT INTO idempotency_keys VALUES ('u1', 'push.create', 'k', x'02', 'p3', 1);`)
+
+	db, err := OpenStore(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var version, fk, seq int
+	var title, state string
+	var fetched int64
+	var opened, link sql.NullString
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != schemaVersion {
+		t.Fatalf("version = %d, %v", version, err)
+	}
+	if err := db.QueryRow("PRAGMA foreign_keys").Scan(&fk); err != nil || fk != 1 {
+		t.Fatalf("foreign keys = %d, %v", fk, err)
+	}
+	if err := db.QueryRow(`SELECT p.title, p.url, r.state, r.fetched_at, r.opened_at FROM pushes p
+		JOIN push_recipients r ON r.push_id = p.id WHERE p.id = 'p3'`).Scan(&title, &link, &state, &fetched, &opened); err != nil ||
+		title != "Kept" || link.Valid || state != "sent" || fetched != 5 || opened.Valid {
+		t.Fatalf("push = %q %v %q %d %v, %v", title, link, state, fetched, opened, err)
+	}
+	for table, want := range map[string]int{"events": 1, "idempotency_keys": 1, "push_recipients": 1} {
+		var n int
+		if err := db.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&n); err != nil || n != want {
+			t.Fatalf("%s = %d, %v", table, n, err)
+		}
+	}
+	// The sequence continues past deleted pushes, so seq values are never reused.
+	if err := db.QueryRow("SELECT seq FROM sqlite_sequence WHERE name = 'pushes'").Scan(&seq); err != nil || seq != 7 {
+		t.Fatalf("sequence = %d, %v", seq, err)
+	}
+	if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_sequence WHERE name = 'pushes_new'").Scan(&seq); err != nil || seq != 0 {
+		t.Fatalf("leftover sequence rows = %d, %v", seq, err)
+	}
+	if _, err := db.Exec(`INSERT INTO pushes (id, user_id, sender_kind, type, title, body, url, created_at)
+		VALUES ('p8', 'u1', 'web', 'link', '', '', 'https://example.com/', 3)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow("SELECT seq FROM pushes WHERE id = 'p8'").Scan(&seq); err != nil || seq != 8 {
+		t.Fatalf("new seq = %d, %v", seq, err)
+	}
+	for name, stmt := range map[string]string{
+		"link without url": `INSERT INTO pushes (id, user_id, sender_kind, type, title, body, created_at) VALUES ('x1', 'u1', 'web', 'link', '', '', 1)`,
+		"note with url":    `INSERT INTO pushes (id, user_id, sender_kind, type, title, body, url, created_at) VALUES ('x2', 'u1', 'web', 'note', '', 'b', 'https://e/', 1)`,
+		"unknown type":     `INSERT INTO pushes (id, user_id, sender_kind, type, title, body, created_at) VALUES ('x3', 'u1', 'web', 'file', '', 'b', 1)`,
+		"orphan recipient": `INSERT INTO push_recipients (push_id, device_id, state) VALUES ('missing', 'd1', 'sent')`,
+	} {
+		if _, err := db.Exec(stmt); err == nil {
+			t.Fatalf("%s was accepted", name)
+		}
+	}
+	// Deleting a push still cascades to the rows that reference it.
+	if _, err := db.Exec("DELETE FROM pushes WHERE id = 'p3'"); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := db.QueryRow("SELECT (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM push_recipients) + (SELECT COUNT(*) FROM idempotency_keys)").Scan(&left); err != nil || left != 0 {
+		t.Fatalf("cascade left %d rows, %v", left, err)
+	}
+}
+
+// TestMigrationRejectsBrokenForeignKeys keeps a database with dangling rows
+// at its old version instead of upgrading it with foreign keys off.
+func TestMigrationRejectsBrokenForeignKeys(t *testing.T) {
+	dir := t.TempDir()
+	version5Store(t, dir, `PRAGMA foreign_keys=OFF;
+		INSERT INTO push_recipients (push_id, device_id, state) VALUES ('missing', 'missing', 'sent');`)
+	db, err := OpenStore(context.Background(), dir)
+	if err == nil || !strings.Contains(err.Error(), "broken foreign keys") {
+		if db != nil {
+			db.Close()
+		}
+		t.Fatalf("open = %v", err)
+	}
+	raw, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	var version int
+	if err := raw.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 5 {
+		t.Fatalf("version = %d, %v", version, err)
+	}
+}
+
+// version5Store writes a database as the release before links left it, then
+// runs setup on it.
+func version5Store(t *testing.T, dir, setup string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, "attachments"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "app.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	raw.SetMaxOpenConns(1)
+	for _, step := range migrations[:5] {
+		if _, err := raw.Exec(step); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := raw.Exec("PRAGMA user_version=5;\n" + setup); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInboxPageLinks(t *testing.T) {
+	f := mustFixture(t, t.TempDir(), "")
+	alice := f.signIn("alice")
+	phone := f.enroll(alice, "Phone")
+	key := between(f.do("GET", "/inbox", nil, alice).Body.String(), `name="key" value="`, `"`)
+	form := url.Values{"key": {key}, "url": {"https://example.com/a?b=1&c=<x>"}, "body": {" "}, "target": {phone.Device.ID}}
+	if w := f.do("POST", "/inbox", form, alice); w.Code != http.StatusSeeOther {
+		t.Fatalf("send link = %d %s", w.Code, w.Body)
+	}
+	list := decode[pushList](t, f.api("GET", "/api/v1/pushes", nil, alice, ""))
+	if len(list.Pushes) != 1 || list.Pushes[0].Type != "link" || list.Pushes[0].Body != "" {
+		t.Fatalf("pushes = %+v", list.Pushes)
+	}
+	f.api("POST", "/api/v1/pushes/"+list.Pushes[0].ID+"/opened", nil, "", phone.Token)
+	page := f.do("GET", "/inbox", nil, alice).Body.String()
+	item := between(page, `<li id="push-`+list.Pushes[0].ID+`">`, "</ul>")
+	if !strings.Contains(item, `<strong class="push-title">Link</strong>`) ||
+		!strings.Contains(item, `href="https://example.com/a?b=1&amp;c=%3cx%3e" rel="noopener noreferrer nofollow"`) ||
+		strings.Contains(item, "push-body") || !strings.Contains(item, "Phone</span>: Opened on device") {
+		t.Fatalf("item = %s", item)
+	}
+	for name, tc := range map[string]struct {
+		url  string
+		text string
+	}{
+		"script":   {"javascript:alert(1)", "full link"},
+		"relative": {"example.com", "full link"},
+		"spaces":   {"https://exa mple.com", "spaces"},
+	} {
+		form := url.Values{"key": {"k-" + name}, "url": {tc.url}, "body": {"x"}, "target": {"all"}}
+		w := f.do("POST", "/inbox", form, alice)
+		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), tc.text) {
+			t.Fatalf("%s = %d %s", name, w.Code, w.Body)
+		}
+		if !strings.Contains(w.Body.String(), `name="url" type="url"`) || strings.Contains(w.Body.String(), `href="javascript`) {
+			t.Fatalf("%s must keep the form and never link the input", name)
+		}
+	}
+	if f.count("pushes") != 1 {
+		t.Fatal("rejected links must not be stored")
+	}
 }

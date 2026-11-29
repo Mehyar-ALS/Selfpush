@@ -20,12 +20,14 @@
     <p class="error" role="alert">{{.}}</p>
     {{- end}}
     <section aria-labelledby="send">
-      <h2 id="send">Send a note</h2>
+      <h2 id="send">Send a note or link</h2>
       <form method="post" action="/inbox">
         <input type="hidden" name="key" value="{{.Key}}">
         <label for="title">Title (optional)</label>
         <input id="title" name="title" maxlength="200" autocomplete="off" value="{{.Title}}">
-        <label for="body">Note</label>
+        <label for="url">Link (optional)</label>
+        <input id="url" name="url" type="url" maxlength="2048" autocomplete="off" placeholder="https://" value="{{.URL}}">
+        <label for="body">Note (optional when sending a link)</label>
         <textarea id="body" name="body" rows="5" maxlength="65536">{{.Body}}</textarea>
         <label for="target">Send to</label>
         <select id="target" name="target">
@@ -34,7 +36,7 @@
           <option value="{{.ID}}"{{if eq $.Target .ID}} selected{{end}}>{{.Name}}{{if not .PushRegistered}} (no push registration){{end}}</option>
           {{- end}}
         </select>
-        <button type="submit">Send note</button>
+        <button type="submit">Send</button>
       </form>
       <p class="help">Notes are stored on this server and the server operator can read them.
         They are not end-to-end encrypted, so do not send passwords or other sensitive data.</p>
@@ -46,7 +48,12 @@
         {{- range .Pushes}}
         <li id="push-{{.ID}}">
           <strong class="push-title">{{.Title}}</strong>
-          <p class="push-body">{{.Body}}</p>
+          {{- with .URL}}
+          <p><a class="push-link" href="{{.}}" rel="noopener noreferrer nofollow">{{.}}</a></p>
+          {{- end}}
+          {{- with .Body}}
+          <p class="push-body">{{.}}</p>
+          {{- end}}
           <p class="help push-meta">Sent {{.Sent}} from {{.From}}</p>
           {{- if .Recipients}}
           <ul class="recipients">

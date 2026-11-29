@@ -108,6 +108,29 @@ var migrations = []string{
 		PRIMARY KEY (user_id, operation, key)
 	) STRICT;
 	CREATE INDEX idempotency_keys_created_at ON idempotency_keys(created_at);`,
+	// SQLite cannot change a CHECK constraint, so pushes is rebuilt. This
+	// runs with foreign keys off: dropping the old table would otherwise
+	// cascade to recipients, events, and idempotency keys.
+	`CREATE TABLE pushes_new (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT,
+		id TEXT NOT NULL UNIQUE,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		sender_kind TEXT NOT NULL CHECK (sender_kind IN ('web', 'device')),
+		sender_device_id TEXT REFERENCES devices(id) ON DELETE SET NULL,
+		type TEXT NOT NULL CHECK (type IN ('note', 'link')),
+		title TEXT NOT NULL,
+		body TEXT NOT NULL,
+		url TEXT CHECK ((type = 'link') = (url IS NOT NULL)),
+		created_at INTEGER NOT NULL
+	) STRICT;
+	INSERT INTO pushes_new (seq, id, user_id, sender_kind, sender_device_id, type, title, body, created_at)
+		SELECT seq, id, user_id, sender_kind, sender_device_id, type, title, body, created_at FROM pushes;
+	DELETE FROM sqlite_sequence WHERE name = 'pushes_new';
+	INSERT INTO sqlite_sequence (name, seq) SELECT 'pushes_new', seq FROM sqlite_sequence WHERE name = 'pushes';
+	DROP TABLE pushes;
+	ALTER TABLE pushes_new RENAME TO pushes;
+	CREATE INDEX pushes_user_seq ON pushes(user_id, seq);
+	ALTER TABLE push_recipients ADD COLUMN opened_at INTEGER;`,
 }
 
 var schemaVersion = len(migrations)
@@ -160,7 +183,31 @@ func initializeStore(ctx context.Context, db *sql.DB) error {
 	if mode != "wal" {
 		return fmt.Errorf("database must support WAL mode")
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	// Migrations run on one connection with foreign keys off, so a step can
+	// rebuild a referenced table. SQLite ignores this pragma inside a
+	// transaction, so it is set before BEGIN, and foreign keys are checked
+	// before COMMIT.
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys=OFF"); err != nil {
+		return err
+	}
+	if err := migrate(ctx, conn); err != nil {
+		// The connection returns to the pool; never leave it without foreign keys.
+		if _, restoreErr := conn.ExecContext(ctx, "PRAGMA foreign_keys=ON"); restoreErr != nil {
+			return fmt.Errorf("%w (restore foreign keys: %v)", err, restoreErr)
+		}
+		return err
+	}
+	_, err = conn.ExecContext(ctx, "PRAGMA foreign_keys=ON")
+	return err
+}
+
+func migrate(ctx context.Context, conn *sql.Conn) error {
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -181,6 +228,18 @@ func initializeStore(ctx context.Context, db *sql.DB) error {
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version=%d", schemaVersion)); err != nil {
 			return err
 		}
+	}
+	rows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
+	if err != nil {
+		return err
+	}
+	broken := rows.Next()
+	rows.Close()
+	if broken {
+		return fmt.Errorf("migration left rows with broken foreign keys")
+	}
+	if err := rows.Err(); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

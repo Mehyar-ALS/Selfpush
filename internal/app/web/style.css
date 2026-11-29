@@ -136,6 +136,7 @@ textarea { resize: vertical; }
 .pushes > li:first-child { padding-top: 0; }
 .push-title { display: block; overflow-wrap: anywhere; }
 .push-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.25rem 0 0; }
+.push-link { overflow-wrap: anywhere; }
 .pushes .push-meta { margin: 0.25rem 0 0; }
 .recipients { margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: 0.875rem; }
 .recipients li { margin: 0; }
