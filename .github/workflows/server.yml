@@ -141,13 +141,13 @@ jobs:
       - name: Name and describe the APK
         run: |
           mkdir -p dist
-          apk="dist/selfpush-delivery-spike-${GITHUB_SHA::7}.apk"
+          apk="dist/selfpush-debug-${GITHUB_SHA::7}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$apk"
           cert=$("$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --print-certs "$apk" | grep -m1 'certificate SHA-256 digest')
           {
             echo "### Android APK"
             echo
-            echo "\`$(basename "$apk")\`: debug build of the delivery spike for Android 10 or newer (universal; no native code)."
+            echo "\`$(basename "$apk")\`: Selfpush Debug, a debug build for Android 10 or newer (universal; no native code). It installs next to the release app."
             echo
             echo "- APK SHA-256: \`$(sha256sum "$apk" | cut -d' ' -f1)\`"
             echo "- Signer ${cert#Signer #1: }"
@@ -156,7 +156,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: selfpush-delivery-spike-${{ github.sha }}
+          name: selfpush-debug-${{ github.sha }}
           path: spikes/android-delivery/dist/*.apk
           if-no-files-found: error
           retention-days: 30

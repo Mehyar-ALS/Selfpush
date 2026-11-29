@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Selfpush Delivery Spike</string>
+    <string name="app_name">Selfpush</string>
     <string name="push_endpoint_missing">Push endpoint: not registered</string>
     <string name="push_endpoint_secret">Push endpoint (secret): %1$s</string>
     <string name="last_event">Last event: %1$s</string>

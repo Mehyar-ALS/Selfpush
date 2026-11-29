@@ -29,7 +29,7 @@ env:
   # updates an app only with the same key, so a release signed by any other
   # key is refused.
   RELEASE_CERT_SHA256: 0cc7431067ec650674894a8073716e9486168dcdfea27f34b8cc48933354e00a
-  APK_NAME: selfpush-delivery-spike.apk
+  APK_NAME: selfpush.apk
   BUILD_TOOLS: 36.1.0
 
 jobs:
@@ -80,12 +80,14 @@ jobs:
           "$sdkmanager" --install "platforms;android-36" "build-tools;$BUILD_TOOLS" > /dev/null
       - name: Test and build the unsigned release APK
         run: bash ./gradlew --no-daemon testDebugUnitTest assembleRelease
-      - name: Check the version inside the APK
+      - name: Check the package and version inside the APK
         run: |
           set -euo pipefail
           version="$(tr -d '[:space:]' < ../../VERSION)"
+          app_id="$(sed -n 's/^selfpush\.applicationId=//p' gradle.properties)"
           badging="$("$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt2" dump badging app/build/outputs/apk/release/app-release-unsigned.apk | head -n 1)"
           echo "$badging"
+          grep -q "package: name='$app_id' " <<< "$badging"
           grep -q "versionName='$version'" <<< "$badging"
 
   android:
@@ -126,7 +128,7 @@ jobs:
           # could have been written by an unreviewed branch.
           bash ./gradlew --no-daemon testDebugUnitTest assembleRelease
           rm -f "$SELFPUSH_RELEASE_KEYSTORE"
-      - name: Check the signature and version
+      - name: Check the signature, package, and version
         run: |
           set -euo pipefail
           apk=app/build/outputs/apk/release/app-release.apk
@@ -137,8 +139,10 @@ jobs:
             exit 1
           fi
           version="${RELEASE_TAG#v}"
+          app_id="$(sed -n 's/^selfpush\.applicationId=//p' gradle.properties)"
           badging="$("$tools/aapt2" dump badging "$apk" | head -n 1)"
           echo "$badging"
+          grep -q "package: name='$app_id' " <<< "$badging"
           grep -q "versionName='$version'" <<< "$badging"
           mkdir -p dist
           cp "$apk" "dist/$APK_NAME"
@@ -246,6 +250,6 @@ jobs:
           # The release stays a draft until every file has uploaded.
           gh release create "$RELEASE_TAG" "dist/$APK_NAME" dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Selfpush $RELEASE_TAG ($short_sha)" \
-            --notes "Server image ghcr.io/${GITHUB_REPOSITORY,,}:$RELEASE_TAG ($IMAGE_DIGEST) and the Android delivery test app." \
+            --notes "Server image ghcr.io/${GITHUB_REPOSITORY,,}:$RELEASE_TAG ($IMAGE_DIGEST) and the Selfpush Android app." \
             --draft
           gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

@@ -14,6 +14,8 @@ require(minor < 1000 && patch < 1000) { "MINOR and PATCH must be below 1000" }
 val appVersionCode = major * 1_000_000 + minor * 1_000 + patch
 require(appVersionCode > 0) { "VERSION must be above 0.0.0" }
 
+val appId = providers.gradleProperty("selfpush.applicationId").get()
+
 // Release builds are signed only when the release workflow provides the key.
 val releaseKeystore = providers.environmentVariable("SELFPUSH_RELEASE_KEYSTORE")
 val releasePassword = providers.environmentVariable("SELFPUSH_RELEASE_KEYSTORE_PASSWORD")
@@ -24,7 +26,7 @@ android {
     buildToolsVersion = "36.1.0"
 
     defaultConfig {
-        applicationId = "io.selfpush.deliveryspike"
+        applicationId = appId
         minSdk = 29
         targetSdk = 36
         versionCode = appVersionCode
@@ -43,6 +45,11 @@ android {
     }
 
     buildTypes {
+        // A separate ID lets a debug build sit next to the release on one
+        // phone; they use different signing keys.
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+        }
         getByName("release") {
             signingConfig = signingConfigs.findByName("release")
         }

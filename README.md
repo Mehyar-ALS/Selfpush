@@ -40,8 +40,9 @@ signed Android app and tags the server image as
 `docs/releasing.md` describes how releases are made.
 
 Every run of the same workflow, on any branch, also builds the Android
-delivery spike as a debug APK and attaches it to the run as the
-`selfpush-delivery-spike-<commit>` artifact (kept 30 days). See
+app as a debug APK ("Selfpush Debug", package `mby.selfpush.debug`) and
+attaches it to the run as the `selfpush-debug-<commit>` artifact (kept 30
+days). It installs next to the release app. See
 `spikes/android-delivery/README.md` for installing it and for the signing key
 that lets CI builds update an installed copy.
 
