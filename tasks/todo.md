@@ -185,7 +185,7 @@ Scope: Medium; split provider setup from session handling if necessary.
 
 - [x] Complete
 
-Result: Implemented with automated tests. `/admin` lists accounts, shows the
+Result: Deployed 2026-11-29 (0d65e15). Implemented with automated tests. `/admin` lists accounts, shows the
 Compose settings read-only with the client secret omitted, and shows the audit
 log. Non-administrators get 404. Per account: disable/enable (ends sessions,
 cancels keys and invites, devices get `403 ACCOUNT_DISABLED` until enabled),

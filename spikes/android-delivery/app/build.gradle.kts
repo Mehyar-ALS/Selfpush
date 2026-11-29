@@ -2,6 +2,22 @@ plugins {
     id("com.android.application")
 }
 
+// The repository's VERSION file is the only source of the version. Release
+// tags must equal "v" + VERSION; the release workflow checks this.
+val appVersion = rootProject.file("../../VERSION").readText().trim()
+val versionParts = Regex("""(\d+)\.(\d+)\.(\d+)""").matchEntire(appVersion)
+    ?.groupValues?.drop(1)?.map(String::toInt)
+    ?: error("VERSION must be MAJOR.MINOR.PATCH, not '$appVersion'")
+val (major, minor, patch) = versionParts
+require(minor < 1000 && patch < 1000) { "MINOR and PATCH must be below 1000" }
+// Android installs only increasing version codes, so derive one from VERSION.
+val appVersionCode = major * 1_000_000 + minor * 1_000 + patch
+require(appVersionCode > 0) { "VERSION must be above 0.0.0" }
+
+// Release builds are signed only when the release workflow provides the key.
+val releaseKeystore = providers.environmentVariable("SELFPUSH_RELEASE_KEYSTORE")
+val releasePassword = providers.environmentVariable("SELFPUSH_RELEASE_KEYSTORE_PASSWORD")
+
 android {
     namespace = "io.selfpush.deliveryspike"
     compileSdk = 36
@@ -11,8 +27,25 @@ android {
         applicationId = "io.selfpush.deliveryspike"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersion
+    }
+
+    signingConfigs {
+        if (releaseKeystore.isPresent) {
+            create("release") {
+                storeFile = file(releaseKeystore.get())
+                storePassword = releasePassword.get()
+                keyAlias = "selfpush"
+                keyPassword = releasePassword.get()
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.findByName("release")
+        }
     }
 
     compileOptions {
