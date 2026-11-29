@@ -62,6 +62,8 @@ type Auth struct {
 	allowPrivate bool
 	now          func() time.Time
 	mode         string
+	// settings are the startup settings shown read-only to administrators.
+	settings []settingView
 	// oidc is nil unless a provider is configured.
 	oidc      *oidcClient
 	mu        sync.Mutex
@@ -101,6 +103,7 @@ func newAuth(ctx context.Context, db *sql.DB, cfg Config, logger *slog.Logger, p
 		allowPrivate:  cfg.PushAllowPrivateNetworks,
 		now:           time.Now,
 		mode:          cfg.LoginMode,
+		settings:      configSettings(cfg),
 	}
 	if secure {
 		a.cookieName = "__Host-selfpush_session"
@@ -205,11 +208,12 @@ func (a *Auth) acquireHashSlot(ctx context.Context) error {
 	}
 }
 
-// authenticate verifies credentials, spending equal work for unknown users.
+// authenticate verifies credentials, spending equal work for unknown and
+// disabled users.
 func (a *Auth) authenticate(ctx context.Context, username, password string) (*User, error) {
 	var user User
 	var encoded string
-	err := a.db.QueryRowContext(ctx, "SELECT id, username, is_admin, password_hash FROM users WHERE username = ?", username).
+	err := a.db.QueryRowContext(ctx, "SELECT id, username, is_admin, password_hash FROM users WHERE username = ? AND disabled_at IS NULL", username).
 		Scan(&user.ID, &user.Username, &user.IsAdmin, &encoded)
 	found := err == nil
 	// Accounts created by OIDC sign-in have no password.
@@ -256,7 +260,7 @@ func (a *Auth) userForToken(ctx context.Context, token string) (*User, error) {
 	var lastSeen int64
 	err := a.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.is_admin, s.last_seen_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = ? AND s.expires_at > ? AND s.last_seen_at > ?`,
+		WHERE s.token_hash = ? AND s.expires_at > ? AND s.last_seen_at > ? AND u.disabled_at IS NULL`,
 		sum[:], now.Unix(), now.Add(-sessionIdleTimeout).Unix()).
 		Scan(&user.ID, &user.Username, &user.IsAdmin, &lastSeen)
 	if errors.Is(err, sql.ErrNoRows) {

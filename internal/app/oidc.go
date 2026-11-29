@@ -42,10 +42,11 @@ type oidcErrorPage struct {
 }
 
 // oidcTxn is one authorization request, bound to the browser by a cookie.
-// linkUser is set when a signed-in local account is linking an identity.
+// linkUser is set when a signed-in local account is linking an identity;
+// linkInvite when someone is redeeming an administrator's link invite.
 type oidcTxn struct {
 	state, nonce, verifier string
-	linkUser               string
+	linkUser, linkInvite   string
 	expires                time.Time
 }
 
@@ -183,7 +184,7 @@ func (a *Auth) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	a.beginOIDC(w, r, "")
+	a.beginOIDC(w, r, oidcTxn{})
 }
 
 // handleOIDCLink starts linking the signed-in local account to an identity.
@@ -203,13 +204,17 @@ func (a *Auth) handleOIDCLink(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
-	a.beginOIDC(w, r, user.ID)
+	a.beginOIDC(w, r, oidcTxn{linkUser: user.ID})
 }
 
-func (a *Auth) beginOIDC(w http.ResponseWriter, r *http.Request, linkUser string) {
+// beginOIDC redirects to the provider with a new transaction based on link.
+func (a *Auth) beginOIDC(w http.ResponseWriter, r *http.Request, link oidcTxn) {
 	retry := "/auth/oidc/login"
-	if linkUser != "" {
+	switch {
+	case link.linkUser != "":
 		retry = "/auth/oidc/link"
+	case link.linkInvite != "":
+		retry = "/link"
 	}
 	now := a.now()
 	if !a.oidc.startLimit.allow(clientIP(r), now) {
@@ -224,11 +229,12 @@ func (a *Auth) beginOIDC(w http.ResponseWriter, r *http.Request, linkUser string
 		return
 	}
 	txn := oidcTxn{
-		state:    rand.Text(),
-		nonce:    rand.Text(),
-		verifier: oauth2.GenerateVerifier(),
-		linkUser: linkUser,
-		expires:  now.Add(oidcTxnTimeout),
+		state:      rand.Text(),
+		nonce:      rand.Text(),
+		verifier:   oauth2.GenerateVerifier(),
+		linkUser:   link.linkUser,
+		linkInvite: link.linkInvite,
+		expires:    now.Add(oidcTxnTimeout),
 	}
 	key := rand.Text()
 	if !a.oidc.put(key, txn, now) {
@@ -297,6 +303,10 @@ func (a *Auth) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	if txn.linkUser != "" {
 		a.linkOIDCIdentity(w, r, txn.linkUser, id)
+		return
+	}
+	if txn.linkInvite != "" {
+		a.finishLinkInvite(w, r, txn.linkInvite, id)
 		return
 	}
 	a.signInOIDCIdentity(w, r, id, admin)
@@ -379,21 +389,50 @@ func (a *Auth) signInOIDCIdentity(w http.ResponseWriter, r *http.Request, id *oi
 				userID, username, admin, now, now); err != nil {
 				return "", err
 			}
-			_, err = tx.ExecContext(ctx, "INSERT INTO identities (issuer, subject, user_id, created_at, last_login_at) VALUES (?, ?, ?, ?, ?)",
-				issuer, id.subject, userID, now, now)
-			return userID, err
+			if _, err := tx.ExecContext(ctx, "INSERT INTO identities (issuer, subject, user_id, created_at, last_login_at) VALUES (?, ?, ?, ?, ?)",
+				issuer, id.subject, userID, now, now); err != nil {
+				return "", err
+			}
+			detail := "first Authelia sign-in"
+			if admin {
+				detail += "; administrator by group"
+			}
+			return userID, a.audit(ctx, tx, actor{id: userID, name: username, remote: clientIP(r)}, "account.create", userID, username, detail)
 		}
 		if err != nil {
 			return "", err
 		}
+		var disabled bool
+		if err := tx.QueryRowContext(ctx, "SELECT disabled_at IS NOT NULL FROM users WHERE id = ?", userID).Scan(&disabled); err != nil {
+			return "", err
+		}
+		if disabled {
+			return "", errAccountDisabled
+		}
+		if err := tx.QueryRowContext(ctx, "SELECT username FROM users WHERE id = ?", userID).Scan(&username); err != nil {
+			return "", err
+		}
 		if manageAdmin {
-			_, err = tx.ExecContext(ctx, "UPDATE users SET is_admin = ?, updated_at = ? WHERE id = ? AND is_admin != ?", admin, now, userID, admin)
+			res, err := tx.ExecContext(ctx, "UPDATE users SET is_admin = ?, updated_at = ? WHERE id = ? AND is_admin != ?", admin, now, userID, admin)
 			if err != nil {
 				return "", err
 			}
+			if n, err := res.RowsAffected(); err != nil || n == 0 {
+				return userID, err
+			}
+			action := "account.admin.revoke"
+			if admin {
+				action = "account.admin.grant"
+			}
+			return userID, a.audit(ctx, tx, actor{id: userID, name: username, remote: clientIP(r)}, action, userID, username, "Authelia group membership")
 		}
-		return userID, tx.QueryRowContext(ctx, "SELECT username FROM users WHERE id = ?", userID).Scan(&username)
+		return userID, nil
 	})
+	if errors.Is(err, errAccountDisabled) {
+		a.logger.Warn("OIDC login rejected", "reason", "account disabled", "remote", clientIP(r))
+		a.oidcFail(w, http.StatusForbidden, "/", "This Selfpush account is disabled. Ask an administrator.")
+		return
+	}
 	if err != nil {
 		a.serverError(w, "OIDC sign-in", err)
 		return
@@ -447,6 +486,11 @@ func (a *Auth) linkOIDCIdentity(w http.ResponseWriter, r *http.Request, linkUser
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO identities (issuer, subject, user_id, created_at) VALUES (?, ?, ?, ?)",
 		issuer, id.subject, user.ID, a.now().Unix()); err != nil {
+		a.serverError(w, "link identity", err)
+		return
+	}
+	if err := a.audit(ctx, tx, actor{id: user.ID, name: user.Username, remote: clientIP(r)},
+		"identity.link", user.ID, user.Username, "self-service"); err != nil {
 		a.serverError(w, "link identity", err)
 		return
 	}

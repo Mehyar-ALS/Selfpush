@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{{.Account.Username}} - Administration - {{.Name}}</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow"><a href="/admin">Administration</a></p>
+      <h1>{{.Account.Username}}</h1>
+      <p class="intro">{{if .Account.Self}}Your account. {{end}}{{if .Account.IsAdmin}}Administrator. {{end}}Created {{.Account.Created}}.
+        {{.Account.Pushes}} pushes, {{.Account.Sessions}} active sessions.</p>
+    </header>
+    {{- with .Error}}
+    <p class="error" role="alert">{{.}}</p>
+    {{- end}}
+    {{- with .New}}
+    <section aria-labelledby="new-invite">
+      {{- if eq .Kind "link"}}
+      <h2 id="new-invite">Link invitation</h2>
+      <p>Give the owner of <strong>{{.Username}}</strong> this link or code. They open it, check the account name,
+        and sign in to Authelia. That attaches their Authelia account to this one without creating a new account.
+        It works once and expires at <strong>{{.Expires}}</strong>.</p>
+      {{- else}}
+      <h2 id="new-invite">Setup code</h2>
+      <p>Give <strong>{{.Username}}</strong> this setup link or code to choose a password.
+        It works once and expires at <strong>{{.Expires}}</strong>.</p>
+      {{- end}}
+      <dl>
+        <dt>Link</dt>
+        <dd><code>{{.URL}}</code></dd>
+        <dt>Code</dt>
+        <dd><code class="key">{{.Code}}</code></dd>
+      </dl>
+      <p class="help">{{if eq .Kind "link"}}Whoever signs in to Authelia with this code gets this account and its data.{{else}}Anyone with this code can set the account's password.{{end}}
+        Send it privately. This page does not show it again.</p>
+    </section>
+    {{- end}}
+    <section aria-labelledby="access">
+      <h2 id="access">Access</h2>
+      {{- if .Account.Disabled}}
+      <p><strong>Disabled since {{.Account.Disabled}}.</strong> Sign-in is blocked and its devices get
+        <code>ACCOUNT_DISABLED</code>. Enabling restores the devices; ended sessions stay ended.</p>
+      {{- if not .Account.Self}}
+      <form method="post" action="/admin/accounts/{{.Account.ID}}/enable">
+        <button type="submit">Enable account</button>
+      </form>
+      {{- end}}
+      {{- else if not .Account.Self}}
+      <form method="post" action="/admin/accounts/{{.Account.ID}}/disable">
+        <button type="submit" class="danger">Disable account</button>
+      </form>
+      <p class="help">Ends all sessions, cancels pending keys and invitations, and blocks the account's devices until it is enabled again.</p>
+      <form method="post" action="/admin/accounts/{{.Account.ID}}/sessions/revoke">
+        <button type="submit" class="secondary">Sign out everywhere</button>
+      </form>
+      {{- end}}
+      {{- if .CanPasswordInvite}}
+      <form method="post" action="/admin/accounts/{{.Account.ID}}/password-invite">
+        <button type="submit" class="secondary">New setup code</button>
+      </form>
+      <p class="help">The account has no password yet. A new code replaces any unused one.</p>
+      {{- end}}
+    </section>
+    <section aria-labelledby="identity">
+      <h2 id="identity">Authelia identity</h2>
+      {{- range .Identities}}
+      <dl>
+        <dt>Issuer</dt>
+        <dd><code>{{.Issuer}}</code></dd>
+        <dt>Subject</dt>
+        <dd><code>{{.Subject}}</code></dd>
+        <dt>Linked</dt>
+        <dd>{{.Linked}}; last sign-in {{.LastLogin}}</dd>
+      </dl>
+      {{- else}}
+      <p>Not linked.</p>
+      {{- end}}
+      {{- if .CanLinkInvite}}
+      <form method="post" action="/admin/accounts/{{.Account.ID}}/link-invite">
+        <button type="submit" class="secondary">Create link invitation</button>
+      </form>
+      <p class="help">Link before the owner first signs in with Authelia; otherwise that sign-in creates a separate, empty account.
+        The invitation is valid for one hour.</p>
+      {{- end}}
+      {{- if .CanUnlink}}
+      <form method="post" action="/admin/accounts/{{.Account.ID}}/unlink">
+        <button type="submit" class="danger">Unlink identity</button>
+      </form>
+      <p class="help">{{if .OIDCMode}}The account can no longer sign in, and its sessions end. Its devices keep working.{{else}}The account keeps password sign-in.{{end}}</p>
+      {{- end}}
+    </section>
+    {{- if .Invites}}
+    <section aria-labelledby="invites">
+      <h2 id="invites">Pending invitations</h2>
+      <ul class="devices">
+        {{- range .Invites}}
+        <li>
+          <p class="help">{{if eq .Kind "link"}}Link invitation{{else}}Setup code{{end}} created {{.Created}}, expires {{.Expires}}.</p>
+          <form method="post" action="/admin/accounts/{{$.Account.ID}}/invites/{{.ID}}/cancel">
+            <button type="submit" class="secondary">Cancel</button>
+          </form>
+        </li>
+        {{- end}}
+      </ul>
+    </section>
+    {{- end}}
+    <section aria-labelledby="devices">
+      <h2 id="devices">Devices</h2>
+      {{- if .Devices}}
+      <ul class="devices">
+        {{- range .Devices}}
+        <li>
+          <div>
+            <strong>{{.Name}}</strong>
+            <p class="help">Added {{.Added}}. Last seen {{.LastSeen}}.</p>
+          </div>
+          <form method="post" action="/admin/accounts/{{$.Account.ID}}/devices/{{.ID}}/revoke">
+            <button type="submit" class="danger" aria-label="Revoke {{.Name}}">Revoke</button>
+          </form>
+        </li>
+        {{- end}}
+      </ul>
+      <form method="post" action="/admin/accounts/{{.Account.ID}}/devices/revoke">
+        <button type="submit" class="danger">Revoke all devices</button>
+      </form>
+      {{- else}}
+      <p>No active devices.</p>
+      {{- end}}
+    </section>
+    {{- if .CanDelete}}
+    <section aria-labelledby="delete">
+      <h2 id="delete">Delete account</h2>
+      <p>This account never had pushes or devices, so it can be deleted, for example after an accidental first
+        Authelia sign-in created it. Accounts with data are never deleted or merged.</p>
+      <form method="post" action="/admin/accounts/{{.Account.ID}}/delete">
+        <button type="submit" class="danger">Delete {{.Account.Username}}</button>
+      </form>
+    </section>
+    {{- end}}
+    <section aria-labelledby="history">
+      <h2 id="history">History</h2>
+      {{- if .Audit}}
+      <ul class="recipients">
+        {{- range .Audit}}
+        <li>{{.At}}: <span>{{.Actor}}</span> {{.Action}}{{with .Detail}} ({{.}}){{end}}{{with .Remote}} from {{.}}{{end}}</li>
+        {{- end}}
+      </ul>
+      {{- else}}
+      <p>No recorded changes.</p>
+      {{- end}}
+    </section>
+    <p><a href="/admin">Back to accounts</a></p>
+  </main>
+</body>
+</html>

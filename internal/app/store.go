@@ -131,6 +131,36 @@ var migrations = []string{
 	ALTER TABLE pushes_new RENAME TO pushes;
 	CREATE INDEX pushes_user_seq ON pushes(user_id, seq);
 	ALTER TABLE push_recipients ADD COLUMN opened_at INTEGER;`,
+	// Invites carry a single-use code: "password" sets the first password of
+	// an account an administrator created, "link" attaches a provider
+	// identity to an existing account. Audit rows keep names, not foreign
+	// keys, so the history survives deleted accounts.
+	`ALTER TABLE users ADD COLUMN disabled_at INTEGER;
+	CREATE TABLE invites (
+		id TEXT PRIMARY KEY NOT NULL,
+		kind TEXT NOT NULL CHECK (kind IN ('password', 'link')),
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		code_hash BLOB NOT NULL UNIQUE,
+		created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		used_at INTEGER,
+		cancelled_at INTEGER
+	) STRICT;
+	CREATE INDEX invites_user_id ON invites(user_id);
+	CREATE TABLE audit_log (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT,
+		at INTEGER NOT NULL,
+		actor_id TEXT NOT NULL,
+		actor_name TEXT NOT NULL,
+		action TEXT NOT NULL,
+		target_id TEXT NOT NULL,
+		target_name TEXT NOT NULL,
+		detail TEXT NOT NULL,
+		remote TEXT NOT NULL
+	) STRICT;
+	CREATE INDEX audit_log_at ON audit_log(at);
+	CREATE INDEX audit_log_target ON audit_log(target_id, seq);`,
 }
 
 var schemaVersion = len(migrations)

@@ -21,7 +21,7 @@
       <p>Sign-in is disabled on this server (<code>APP_LOGIN_MODE=disabled</code>).</p>
       {{- else if .User}}
       <p>Signed in as <strong>{{.User.Username}}</strong>{{if .User.IsAdmin}} (administrator){{end}}.</p>
-      <p><a href="/inbox">Open inbox</a> · <a href="/devices">Manage devices</a></p>
+      <p><a href="/inbox">Open inbox</a> · <a href="/devices">Manage devices</a>{{if .User.IsAdmin}} · <a href="/admin">Administration</a>{{end}}</p>
       {{- if eq .Link "linked"}}
       <p>Linked to Authelia. After switching the server to <code>APP_LOGIN_MODE=oidc</code>,
         sign in with Authelia to keep this account and its devices.</p>

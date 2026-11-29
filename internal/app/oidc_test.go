@@ -227,6 +227,12 @@ func (f *authFixture) startOIDC(path, session string, headers ...string) authReq
 	if w.Code != http.StatusSeeOther {
 		f.t.Fatalf("GET %s = %d %s", path, w.Code, w.Body)
 	}
+	return f.authRequestFrom(w)
+}
+
+// authRequestFrom checks a redirect to the provider and returns it.
+func (f *authFixture) authRequestFrom(w *httptest.ResponseRecorder) authRequest {
+	f.t.Helper()
 	loc, err := url.Parse(w.Header().Get("Location"))
 	if err != nil {
 		f.t.Fatal(err)

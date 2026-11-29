@@ -33,6 +33,7 @@ const (
 var (
 	errNotFound            = errors.New("not found")
 	errDeviceRevoked       = errors.New("device credential revoked")
+	errAccountDisabled     = errors.New("account disabled")
 	errEnrollmentInvalid   = errors.New("enrollment key not recognized")
 	errEnrollmentExpired   = errors.New("enrollment key expired")
 	errEnrollmentCancelled = errors.New("enrollment key cancelled")
@@ -161,6 +162,7 @@ func (a *Auth) exchangeEnrollment(ctx context.Context, key, name string) (Device
 	var user User
 	err = tx.QueryRowContext(ctx, `UPDATE enrollments SET consumed_at = ?
 		WHERE key_hash = ? AND consumed_at IS NULL AND cancelled_at IS NULL AND expires_at > ?
+		AND user_id IN (SELECT id FROM users WHERE disabled_at IS NULL)
 		RETURNING id, user_id`, now.Unix(), keyHash, now.Unix()).Scan(&enrollmentID, &user.ID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Device{}, "", nil, enrollmentFailure(ctx, tx, keyHash)
@@ -204,8 +206,9 @@ func enrollmentFailure(ctx context.Context, tx *sql.Tx, keyHash []byte) error {
 	return errEnrollmentExpired
 }
 
-// deviceForToken returns nil for unknown tokens and errDeviceRevoked for
-// revoked ones.
+// deviceForToken returns nil for unknown tokens, errDeviceRevoked for revoked
+// ones, and errAccountDisabled while the owner's account is disabled. A
+// disabled account's devices are not revoked and work again once enabled.
 func (a *Auth) deviceForToken(ctx context.Context, token string) (*Device, *User, error) {
 	if token == "" || len(token) > maxSecretLen {
 		return nil, nil, nil
@@ -214,11 +217,11 @@ func (a *Auth) deviceForToken(ctx context.Context, token string) (*Device, *User
 	var d Device
 	var u User
 	var created, lastSeen int64
-	var revoked sql.NullInt64
+	var revoked, disabled sql.NullInt64
 	err := a.db.QueryRowContext(ctx, `SELECT d.id, d.name, d.created_at, d.last_seen_at, d.push_endpoint IS NOT NULL,
-		d.revoked_at, u.id, u.username, u.is_admin
+		d.revoked_at, u.id, u.username, u.is_admin, u.disabled_at
 		FROM devices d JOIN users u ON u.id = d.user_id WHERE d.token_hash = ?`, tokenHash).
-		Scan(&d.ID, &d.Name, &created, &lastSeen, &d.PushRegistered, &revoked, &u.ID, &u.Username, &u.IsAdmin)
+		Scan(&d.ID, &d.Name, &created, &lastSeen, &d.PushRegistered, &revoked, &u.ID, &u.Username, &u.IsAdmin, &disabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, nil
 	}
@@ -227,6 +230,9 @@ func (a *Auth) deviceForToken(ctx context.Context, token string) (*Device, *User
 	}
 	if revoked.Valid {
 		return nil, nil, errDeviceRevoked
+	}
+	if disabled.Valid {
+		return nil, nil, errAccountDisabled
 	}
 	now := a.now()
 	d.CreatedAt, d.LastSeenAt = time.Unix(created, 0), time.Unix(lastSeen, 0)
@@ -280,33 +286,63 @@ func (a *Auth) getDevice(ctx context.Context, userID, id string) (Device, error)
 // rows keep their token hash so clients get an explicit DEVICE_REVOKED error.
 // Queued push hints to the device are cancelled and its live streams closed.
 func (a *Auth) revokeDevice(ctx context.Context, userID, id string) error {
-	now := a.now()
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	var one int
-	err = tx.QueryRowContext(ctx, `UPDATE devices SET revoked_at = coalesce(revoked_at, ?), push_endpoint = NULL
-		WHERE id = ? AND user_id = ? RETURNING 1`, now.Unix(), id, userID).Scan(&one)
-	if errors.Is(err, sql.ErrNoRows) {
+	ids, cancelled, err := a.revokeDevicesTx(ctx, tx, userID, id)
+	if err != nil {
+		return err
+	}
+	if len(ids) == 0 {
 		return errNotFound
-	}
-	if err != nil {
-		return err
-	}
-	cancelled, err := cancelDeliveries(ctx, tx, userID, id, now)
-	if err != nil {
-		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	a.live.closeDevice(id)
+	a.afterRevoke(userID, ids, cancelled)
+	return nil
+}
+
+// revokeDevicesTx revokes the user's device id, or all of the user's active
+// devices when id is empty, and cancels their queued hints. It returns the
+// revoked IDs; the caller commits and then calls afterRevoke.
+func (a *Auth) revokeDevicesTx(ctx context.Context, tx *sql.Tx, userID, id string) ([]string, bool, error) {
+	now := a.now()
+	query, args := `UPDATE devices SET revoked_at = coalesce(revoked_at, ?), push_endpoint = NULL
+		WHERE id = ? AND user_id = ? RETURNING id`, []any{now.Unix(), id, userID}
+	if id == "" {
+		query, args = `UPDATE devices SET revoked_at = ?, push_endpoint = NULL
+			WHERE user_id = ? AND revoked_at IS NULL RETURNING id`, []any{now.Unix(), userID}
+	}
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, false, err
+	}
+	ids, err := scanStrings(rows)
+	if err != nil {
+		return nil, false, err
+	}
+	cancelled := false
+	for _, deviceID := range ids {
+		c, err := cancelDeliveries(ctx, tx, userID, deviceID, now)
+		if err != nil {
+			return nil, false, err
+		}
+		cancelled = cancelled || c
+	}
+	return ids, cancelled, nil
+}
+
+// afterRevoke closes the revoked devices' live streams once committed.
+func (a *Auth) afterRevoke(userID string, ids []string, cancelled bool) {
+	for _, id := range ids {
+		a.live.closeDevice(id)
+	}
 	if cancelled {
 		a.live.notify(userID)
 	}
-	return nil
 }
 
 func (a *Auth) enrollmentURI(key string) string {

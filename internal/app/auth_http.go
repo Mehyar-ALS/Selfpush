@@ -52,6 +52,7 @@ func (a *Auth) register(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /api/v1/me", a.handleMe)
 	a.registerDevices(mux)
+	a.registerAdmin(mux)
 }
 
 func (a *Auth) currentUser(r *http.Request) (*User, error) {
@@ -260,15 +261,20 @@ func (a *Auth) handleSetup(w http.ResponseWriter, r *http.Request) {
 			userID := rand.Text()
 			_, err := tx.ExecContext(r.Context(), "INSERT INTO users (id, username, password_hash, is_admin, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)",
 				userID, page.Username, encoded, now, now)
-			return userID, err
+			if err != nil {
+				return "", err
+			}
+			return userID, a.audit(r.Context(), tx, operator(ip), "account.create", userID, page.Username, "operator setup code; administrator")
 		}
 		var userID string
 		if err := tx.QueryRowContext(r.Context(), "UPDATE users SET password_hash = ?, updated_at = ? WHERE username = ? RETURNING id",
 			encoded, now, page.Username).Scan(&userID); err != nil {
 			return "", err
 		}
-		_, err := tx.ExecContext(r.Context(), "DELETE FROM sessions WHERE user_id = ?", userID)
-		return userID, err
+		if _, err := tx.ExecContext(r.Context(), "DELETE FROM sessions WHERE user_id = ?", userID); err != nil {
+			return "", err
+		}
+		return userID, a.audit(r.Context(), tx, operator(ip), "account.password.reset", userID, page.Username, "operator setup code; sessions ended")
 	})
 	if errors.Is(err, errSetupConflict) {
 		a.setupKind, a.setupUser, a.setupHash = setupNone, "", [32]byte{}

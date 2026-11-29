@@ -95,6 +95,11 @@ func (a *Auth) authenticateAPI(w http.ResponseWriter, r *http.Request) *principa
 			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
 			writeError(w, http.StatusUnauthorized, "DEVICE_REVOKED", "This device was revoked; enroll it again with a new key")
 			return nil
+		case errors.Is(err, errAccountDisabled):
+			// 403, not 401: the credential stays valid and works again
+			// once an administrator enables the account.
+			writeError(w, http.StatusForbidden, "ACCOUNT_DISABLED", "This account is disabled; ask an administrator")
+			return nil
 		case err != nil:
 			a.serverError(w, "load device", err)
 			return nil

@@ -91,6 +91,11 @@ func (h *liveHub) closeSession(hash string) {
 	h.closeWhere(func(s *liveSub) bool { return s.sessionHash != "" && s.sessionHash == hash })
 }
 
+// closeUser ends the user's streams: only web sessions, or devices too.
+func (h *liveHub) closeUser(userID string, devices bool) {
+	h.closeWhere(func(s *liveSub) bool { return s.userID == userID && (devices || s.deviceID == "") })
+}
+
 // Close ends all streams and refuses new ones, so server shutdown does not
 // wait for open connections.
 func (h *liveHub) Close() {

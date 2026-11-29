@@ -183,12 +183,27 @@ Scope: Medium; split provider setup from session handling if necessary.
 
 ## T3c: Administer accounts and link external identities
 
-- [ ] Complete
+- [x] Complete
 
-Progress: Self-service linking shipped with T3b (a signed-in local user links
-their own account; duplicate and cross-account links are refused with 409, and
-linking needs the starting session and an allowed group). Administrator linking,
-account management, and audit remain.
+Result: Implemented with automated tests. `/admin` lists accounts, shows the
+Compose settings read-only with the client secret omitted, and shows the audit
+log. Non-administrators get 404. Per account: disable/enable (ends sessions,
+cancels keys and invites, devices get `403 ACCOUNT_DISABLED` until enabled),
+sign out everywhere, revoke one or all devices, single-use one-hour link
+invitations, unlink, and deletion of accounts that never held pushes or
+devices. Link invitations prove the identity with a full OIDC transaction bound
+to the invite; they create no account or session, never change the
+administrator flag, refuse identities owned by another account, and can be
+cancelled mid-flow. In local mode administrators create non-administrator
+accounts whose owners choose a password with a 24-hour setup code. Web
+password resets of used accounts are deliberately absent (operator reset
+only), so administrators cannot take over accounts. Codes travel in the URL
+fragment and are stored hashed. The audit log (400-day retention) records
+administrative changes plus identity events, administrator-flag changes from
+Authelia groups, and operator setup/reset codes. Self-service linking from T3b
+is unchanged and now audited. Not included: editing retention or upload limits
+in the web interface (T11) and granting the administrator flag in local mode.
+A local browser check created an account and redeemed its setup link.
 
 Description: Add the minimal authorized admin web interface for local account
 management, identity linking, and account/session/device revocation. Include a
@@ -339,7 +354,8 @@ Proposed decisions (revisit before starting the affected slice):
 
 - [x] Complete
 
-Result: Implemented with automated tests as specified below. Schema version 6
+Result: Deployed 2026-11-29 (01a6b94). Implemented with automated tests as
+specified below. Schema version 6
 rebuilds `pushes` with foreign keys off, then runs `PRAGMA foreign_key_check`
 before committing; a database with dangling rows stays at version 5 and the
 server refuses to start. The note idempotency fingerprint is unchanged, so

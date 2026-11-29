@@ -175,7 +175,48 @@ Authelia is unreachable, sign-in fails with 503 until it returns; existing
 sessions and device credentials keep working. Signing out ends the Selfpush
 session only, not the Authelia session. Removing someone from a group blocks
 their next sign-in but does not end existing sessions or revoke their devices;
-revoke devices on `/devices` and wait for sessions to expire.
+disable the account or sign it out everywhere on its `/admin` page.
+
+### Administration
+
+Administrators see **Administration** on the home page. `/admin` lists the
+accounts, shows the Compose settings read-only (the client secret is never
+shown), and shows the 100 most recent audit entries. Each account's page
+offers:
+
+- **Disable account**: ends its sessions, cancels its pending enrollment keys
+  and invitations, and blocks sign-in. Its devices get
+  `403 ACCOUNT_DISABLED` but are not revoked; **Enable account** restores them.
+- **Sign out everywhere**, **Revoke** for one device, and **Revoke all devices**.
+- **Create link invitation** (when an OIDC provider is configured) for an
+  account without an Authelia identity. The single-use code expires after one
+  hour. Its owner opens `<APP_PUBLIC_URL>/link#<code>`, confirms the account
+  name, and signs in to Authelia. This attaches the identity to the existing
+  account without creating an account or a session, and works in both login
+  modes. Link before the owner's first Authelia sign-in; otherwise that
+  sign-in creates a separate empty account. An identity already linked to
+  another account is refused, and accounts are never merged.
+- **Unlink identity**. In `oidc` mode this also ends the account's sessions;
+  administrators cannot unlink themselves there.
+- **Delete** for an account that never had pushes or devices, such as one
+  created by a premature Authelia sign-in. Delete it, then send a link
+  invitation for the intended account.
+
+In `local` mode administrators also create accounts. A new account is never an
+administrator and has no password: the administrator sends its single-use
+setup link (`<APP_PUBLIC_URL>/account/setup#<code>`, valid for 24 hours), and
+its owner chooses a password there. A new code can be issued only while the
+account is unused. Forgotten passwords use the operator reset above, so an
+administrator cannot take over someone else's account. Invitation and setup
+codes travel in the URL fragment, which browsers do not send to the server,
+and only their hashes are stored. Administrators cannot disable, sign out
+everywhere, or delete their own account.
+
+The audit log records account creation, setup, disabling and enabling, session
+and device revocation, invitations, identity linking and unlinking, changes to
+the administrator flag from Authelia groups, and operator setup and reset
+codes. Each entry stores the actor, target, time, and client address, and is
+kept for 400 days.
 
 ### Devices
 
@@ -186,7 +227,8 @@ cancelled, and generating a new one replaces the user's pending key. Exchanging
 it creates one device with its own bearer credential; the server stores only
 SHA-256 hashes of keys and credentials and never logs either. Revoking a device
 on the website, or the device revoking itself, makes later requests with its
-credential fail with `401 DEVICE_REVOKED`. Key generation allows 5 per user and
+credential fail with `401 DEVICE_REVOKED`. While an administrator has disabled
+the account, they fail with `403 ACCOUNT_DISABLED` instead. Key generation allows 5 per user and
 then one every 30 seconds; exchange allows a burst of 10 per client address and
 then one every 6 seconds (effectively global behind a proxy, as above).
 
@@ -358,6 +400,11 @@ Do not pull that local-only tag from GHCR.
 | `POST /api/v1/enrollments/exchange` | `{"key","name"}` → `201` with the device and its one-time-displayed bearer `token`; `401 ENROLLMENT_INVALID`, `410 ENROLLMENT_EXPIRED`/`ENROLLMENT_CANCELLED`/`ENROLLMENT_USED` |
 | `GET /api/v1/devices`, `GET`, `DELETE /api/v1/devices/{id}` | List, read, or revoke the user's devices; a device credential may revoke only its own device |
 | `PUT`, `DELETE /api/v1/devices/{id}/push-endpoint` | Device credential only, for its own device: `{"endpoint":"https://…"}` → `204`; `400 INVALID_PUSH_ENDPOINT`, `403 FORBIDDEN` |
+| `GET /admin`, `GET /admin/accounts/{id}` | Administration pages; `404` for non-administrators |
+| `POST /admin/accounts/{id}/…` | Administrator forms: `disable`, `enable`, `sessions/revoke`, `devices/revoke`, `devices/{device}/revoke`, `link-invite`, `invites/{invite}/cancel`, `unlink`, `delete`; in local mode also `POST /admin/accounts` and `password-invite` |
+| `GET`, `POST /link` | Redeem a link invitation (when an OIDC provider is configured) |
+| `GET`, `POST /account/setup` | Choose the first password with a setup code (local mode) |
+| `GET /code.js` | Moves an invitation code from the URL fragment into the form |
 | `GET`, `POST /inbox` | Inbox page and its send form; redirects to `/login` when signed out |
 | `GET /inbox.js` | Live-update script for the inbox page |
 | `POST /api/v1/pushes` | `{"type":"note","title","body","device_ids":[…]}` or `"all_devices":true` (every other active device; with none, the push reaches only the web inbox), or `{"type":"link","url","title","body",…}` with an optional body, with an `Idempotency-Key` header → `201`, or `200` with `Idempotent-Replayed: true` for a retry; `400 INVALID_REQUEST`/`INVALID_RECIPIENT`/`IDEMPOTENCY_KEY_REQUIRED`, `422 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED` |
