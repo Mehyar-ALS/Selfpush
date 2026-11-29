@@ -108,6 +108,19 @@ Find the computer's private LAN IPv4 address and verify the relay:
 curl http://127.0.0.1:8787/healthz
 ```
 
+## Install a release
+
+Each release on the repository's **Releases** page has
+`selfpush-delivery-spike.apk`, signed with the project's release key, and
+`SHA256SUMS`. Open the release on the phone (signed in to GitHub), download the
+APK, and open it; allow installs from the browser when asked. Releases update
+each other in place. The first release cannot replace a copy built on a
+computer or by CI, because those use a different key: uninstall that copy
+first and enroll again.
+
+Release builds allow only HTTPS connections, so use them with the deployed
+server. For the plain-HTTP LAN relay below, use a debug build.
+
 ## Download a CI build
 
 Every run of the `Server` workflow builds this app next to the container

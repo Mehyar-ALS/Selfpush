@@ -34,6 +34,11 @@ connect it to this repository and grant the repository Actions write access.
 Images publish only after checks and the container smoke test succeed.
 PRs and non-`main` branches are checked but never published.
 
+Versioned releases are on the repository's **Releases** page: each has the
+signed Android app and tags the server image as
+`ghcr.io/mehyar-als/selfpush:v<version>`, which `APP_IMAGE` can pin.
+`docs/releasing.md` describes how releases are made.
+
 Every run of the same workflow, on any branch, also builds the Android
 delivery spike as a debug APK and attaches it to the run as the
 `selfpush-delivery-spike-<commit>` artifact (kept 30 days). See
