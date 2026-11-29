@@ -42,9 +42,10 @@ gh release edit v<version> --notes-file docs/releases/v<version>/NOTES.md
   for the commit's server image, then one publish job, the only job with write
   permission.
 - Targets:
-  - `selfpush-delivery-spike.apk`: the Android delivery test app, a release
-    build signed with the release key. The build fails unless the APK carries
-    the release certificate and the expected version.
+  - `selfpush.apk`: the Android app (package `mby.selfpush`, set by
+    `selfpush.applicationId` in `spikes/android-delivery/gradle.properties`), a
+    release build signed with the release key. The build fails unless the APK
+    carries the release certificate, that package, and the expected version.
   - The server image: the image the `Server` workflow already published as
     `ghcr.io/mehyar-als/selfpush:sha-<commit>` gets the tag `v<version>`.
     Nothing is rebuilt.

@@ -108,45 +108,54 @@ Find the computer's private LAN IPv4 address and verify the relay:
 curl http://127.0.0.1:8787/healthz
 ```
 
+## App names and packages
+
+The app is called **Selfpush** (package `mby.selfpush`, set once as
+`selfpush.applicationId` in `gradle.properties`). Debug builds, whether built
+locally or by CI, are a separate app called **Selfpush Debug**
+(`mby.selfpush.debug`), so both can be installed on one phone. Each has its own
+enrollment. When both are installed, Android asks which one should open a
+`selfpush://enroll` link. Releases up to v0.1.0 used the package
+`io.selfpush.deliveryspike` and the name "Selfpush Delivery Spike"; that app is
+not updated any more, so uninstall it.
+
 ## Install a release
 
-Each release on the repository's **Releases** page has
-`selfpush-delivery-spike.apk`, signed with the project's release key, and
-`SHA256SUMS`. Open the release on the phone (signed in to GitHub), download the
-APK, and open it; allow installs from the browser when asked. Releases update
-each other in place. The first release cannot replace a copy built on a
-computer or by CI, because those use a different key: uninstall that copy
-first and enroll again.
+Each release on the repository's **Releases** page has `selfpush.apk`, signed
+with the project's release key, and `SHA256SUMS`. Open the release on the
+phone (signed in to GitHub), download the APK, and open it; allow installs
+from the browser when asked. Later releases update it in place.
 
 Release builds allow only HTTPS connections, so use them with the deployed
 server. For the plain-HTTP LAN relay below, use a debug build.
 
 ## Download a CI build
 
-Every run of the `Server` workflow builds this app next to the container
-image. Open the run in GitHub Actions, download the
-`selfpush-delivery-spike-<commit>` artifact, and unzip it. Install the APK
-with `adb install -r selfpush-delivery-spike-<short-commit>.apk`, or copy it
-to the phone and open it there (allow installs from that app when asked). The
-build is universal: it has no native code and installs on Android 10 or newer,
+Every run of the `Server` workflow builds Selfpush Debug next to the
+container image. Open the run in GitHub Actions, download the
+`selfpush-debug-<commit>` artifact, and unzip it. Install the APK with
+`adb install -r selfpush-debug-<short-commit>.apk`, or copy it to the phone
+and open it there (allow installs from that app when asked). The build is
+universal: it has no native code and installs on Android 10 or newer,
 including a Pixel 9. The run summary lists the APK's SHA-256 and its signing
 certificate.
 
 Android installs an update only if it is signed with the same key as the
 installed app. Debug builds use `~/.android/debug.keystore` (on Windows,
-`%USERPROFILE%\.android\debug.keystore`). For CI builds to update a copy you
-built yourself, store that keystore as the `ANDROID_DEBUG_KEYSTORE_BASE64`
-repository secret. From PowerShell on the computer that built the installed app:
+`%USERPROFILE%\.android\debug.keystore`). For CI builds to update a debug
+copy you built yourself, store that keystore as the
+`ANDROID_DEBUG_KEYSTORE_BASE64` repository secret. From PowerShell on the
+computer that built the installed app:
 
 ```powershell
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore")) |
   gh secret set ANDROID_DEBUG_KEYSTORE_BASE64 -R Mehyar-ALS/Selfpush
 ```
 
-Without the secret, each CI build is signed with a new key: uninstall the app
-before installing it, which removes the enrollment. Debug keys use the public
-default passwords, so the keystore file itself is the secret; keep it off
-shared machines.
+Without the secret, each CI build is signed with a new key: uninstall Selfpush
+Debug before installing it, which removes its enrollment. The release app is
+not affected. Debug keys use the public default passwords, so the keystore
+file itself is the secret; keep it off shared machines.
 
 ## Build and install
 
@@ -201,7 +210,7 @@ battery optimization unless the case explicitly tests that setting.
 | Swiped away | Swipe app from recents; do not force-stop | Result and latency |
 | Reboot | Reboot, wait for network/distributor, do not open spike first | Whether registration and fetch recover |
 | Network change | Wi-Fi to mobile data and back, where available | Delivery/fetch result and reconnect behavior |
-| Force-stop | `adb shell am force-stop io.selfpush.deliveryspike` | Expected: no guaranteed delivery until user relaunches |
+| Force-stop | `adb shell am force-stop mby.selfpush.debug` (or `mby.selfpush` for a release) | Expected: no guaranteed delivery until user relaunches |
 | Android 17 LAN permission | Target API 37; grant, deny, then revoke local-network access | Permission prompt, relay reachability, and recovery after grant |
 
 Record device model, Android release/build, date, distributor/server version,
