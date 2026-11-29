@@ -34,6 +34,12 @@ connect it to this repository and grant the repository Actions write access.
 Images publish only after checks and the container smoke test succeed.
 PRs and non-`main` branches are checked but never published.
 
+Every run of the same workflow, on any branch, also builds the Android
+delivery spike as a debug APK and attaches it to the run as the
+`selfpush-delivery-spike-<commit>` artifact (kept 30 days). See
+`spikes/android-delivery/README.md` for installing it and for the signing key
+that lets CI builds update an installed copy.
+
 Copy `compose.yaml` and `.env.example` to a directory on the Docker host;
 the host does not need Git or Go. For a Linux shell:
 

@@ -108,6 +108,33 @@ Find the computer's private LAN IPv4 address and verify the relay:
 curl http://127.0.0.1:8787/healthz
 ```
 
+## Download a CI build
+
+Every run of the `Server` workflow builds this app next to the container
+image. Open the run in GitHub Actions, download the
+`selfpush-delivery-spike-<commit>` artifact, and unzip it. Install the APK
+with `adb install -r selfpush-delivery-spike-<short-commit>.apk`, or copy it
+to the phone and open it there (allow installs from that app when asked). The
+build is universal: it has no native code and installs on Android 10 or newer,
+including a Pixel 9. The run summary lists the APK's SHA-256 and its signing
+certificate.
+
+Android installs an update only if it is signed with the same key as the
+installed app. Debug builds use `~/.android/debug.keystore` (on Windows,
+`%USERPROFILE%\.android\debug.keystore`). For CI builds to update a copy you
+built yourself, store that keystore as the `ANDROID_DEBUG_KEYSTORE_BASE64`
+repository secret. From PowerShell on the computer that built the installed app:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore")) |
+  gh secret set ANDROID_DEBUG_KEYSTORE_BASE64 -R Mehyar-ALS/Selfpush
+```
+
+Without the secret, each CI build is signed with a new key: uninstall the app
+before installing it, which removes the enrollment. Debug keys use the public
+default passwords, so the keystore file itself is the secret; keep it off
+shared machines.
+
 ## Build and install
 
 Install JDK 17+, Android SDK Platform 36, and Android SDK Build Tools 36.1.0.
