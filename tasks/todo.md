@@ -580,7 +580,8 @@ its name and size and downloads into Downloads through MediaStore, checked
 against its size and SHA-256; an expired file says so. The engine and API
 tests cover the upload steps, retries, a wrong checksum, an expired
 reservation, a refused file, and damaged, short and oversized downloads.
-Still to do: the manual phone-to-web transfer and hash check.
+On 2026-11-30 the owner sent files between a physical phone and the
+production server (v0.4.0) and they arrived. No hash comparison was recorded.
 Known limits:
 - Sharing several files at once (`ACTION_SEND_MULTIPLE`) is not supported.
 - The phone does not know the server's size limit, so it copies a large
@@ -607,6 +608,52 @@ Dependencies: T5.
 Likely files: proposed attachment migration, attachment API/storage module,
 Android file-share integration, web attachment view, attachment tests.
 Scope: Medium.
+
+## T6b: Show devices as direct share targets
+
+- [ ] Complete
+
+Requested by the owner on 2026-11-30, modelled on Pushbullet. Today
+Android's share sheet shows one "Selfpush" entry, and the device is chosen
+on the next screen. Pushbullet instead puts "All Devices" and each of the
+user's devices (for example "Chrome" and "Firefox") in the share sheet's top
+row, badged with the app icon, so one tap sends to that device. Selfpush
+should do the same, and keep the plain "Selfpush" entry, which opens the
+current share screen.
+
+Description: Publish Android sharing shortcuts (Direct Share) for "All
+devices" and each other active device of the account.
+
+Acceptance:
+- The share sheet's direct-share row offers "All devices" and each other
+  device by name, with the Selfpush badge, for everything the share activity
+  accepts (text, links, and one file).
+- Choosing one sends to that target through the outbox without asking for
+  the device again. The share screen still shows what is sent and any error.
+- The shortcuts follow the device list: added, renamed, and revoked devices
+  update after a sync, and signing out or revoking this phone removes them
+  all. A shortcut for a device that no longer exists fails with a clear
+  message and never sends to another device.
+
+Notes: minSdk 29 supports the share-target API directly, so no
+`androidx.sharetarget` backport is needed. Declare a `<share-target>` with
+a Selfpush category in `res/xml/shortcuts.xml` (linked from the launcher
+activity's `android.app.shortcuts` meta-data), and publish long-lived
+dynamic shortcuts with `ShortcutManagerCompat.pushDynamicShortcut`. The
+share intent carries `Intent.EXTRA_SHORTCUT_ID`, which the share activity
+maps to the target. Android decides how many targets it shows and in what
+order, so give "All devices" the top rank and report shortcut use so the
+ones the user picks rank higher.
+
+Verification: On a physical phone, share a photo, a link from Chrome, and
+selected text. The device targets appear, and each sends to the right
+device. Revoke a device on the website and confirm its shortcut is gone
+after the next sync.
+
+Dependencies: T5e, T6.
+Likely files: `res/xml/shortcuts.xml`, `AndroidManifest.xml`, a shortcut
+publisher in `share/`, `ShareActivity.kt`, `ShareViewModel.kt`, tests.
+Scope: Small to medium.
 
 ## T7: Establish verified encrypted device pairing
 
