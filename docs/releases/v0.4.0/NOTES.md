@@ -33,7 +33,7 @@ These commits went straight to `main`, without pull requests.
 
 ### 🔧 Other
 
-* chore: release 0.4.0 in PR_LINK
+* chore: release 0.4.0 in https://github.com/Mehyar-ALS/Selfpush/pull/7
 
 **Full Changelog**: https://github.com/Mehyar-ALS/Selfpush/compare/v0.3.0...v0.4.0
 
