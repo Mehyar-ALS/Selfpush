@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
   <title>Inbox - {{.Name}}</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/style.css">
@@ -24,9 +25,10 @@
       <form method="post" action="/inbox">
         <input type="hidden" name="key" value="{{.Key}}">
         <label for="title">Title (optional)</label>
-        <input id="title" name="title" maxlength="200" autocomplete="off" value="{{.Title}}">
+        <input id="title" name="title" maxlength="200" autocomplete="off" enterkeyhint="next" value="{{.Title}}">
         <label for="url">Link (optional)</label>
-        <input id="url" name="url" type="url" maxlength="2048" autocomplete="off" placeholder="https://" value="{{.URL}}">
+        <input id="url" name="url" type="url" maxlength="2048" autocomplete="off" autocorrect="off"
+          autocapitalize="none" spellcheck="false" enterkeyhint="next" placeholder="https://" value="{{.URL}}">
         <label for="body">Note (optional when sending a link)</label>
         <textarea id="body" name="body" rows="5" maxlength="65536">{{.Body}}</textarea>
         <label for="target">Send to</label>

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
   <title>Set up your account - {{.Name}}</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/style.css">
@@ -22,15 +23,15 @@
       {{- end}}
       <form method="post" action="/account/setup">
         <label for="code">Setup code</label>
-        <input id="code" name="code" autocomplete="one-time-code" autocapitalize="characters"
-          spellcheck="false" maxlength="64" required>
+        <input id="code" name="code" autocomplete="one-time-code" autocorrect="off" autocapitalize="characters"
+          spellcheck="false" enterkeyhint="next" maxlength="64" required>
         <label for="password">New password</label>
-        <input id="password" name="password" type="password" autocomplete="new-password"
-          minlength="15" maxlength="256" required aria-describedby="password-help">
         <p class="help" id="password-help">At least 15 characters. A passphrase of several random words works well.</p>
+        <input id="password" name="password" type="password" autocomplete="new-password"
+          enterkeyhint="next" minlength="15" maxlength="256" required aria-describedby="password-help">
         <label for="confirm">Confirm new password</label>
         <input id="confirm" name="confirm" type="password" autocomplete="new-password"
-          minlength="15" maxlength="256" required>
+          enterkeyhint="go" minlength="15" maxlength="256" required>
         <button type="submit">Set password and sign in</button>
       </form>
     </section>

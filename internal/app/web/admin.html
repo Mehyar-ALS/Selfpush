@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
   <title>Administration - {{.Name}}</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/style.css">
@@ -53,10 +54,10 @@
       <h2 id="create">Create an account</h2>
       <form method="post" action="/admin/accounts">
         <label for="username">Username</label>
-        <input id="username" name="username" value="{{.Username}}" autocomplete="off" autocapitalize="none"
-          spellcheck="false" maxlength="64" required aria-describedby="username-help">
         <p class="help" id="username-help">Lowercase letters, digits, dots, hyphens, and underscores.
           New accounts are never administrators.</p>
+        <input id="username" name="username" value="{{.Username}}" autocomplete="off" autocorrect="off" autocapitalize="none"
+          spellcheck="false" enterkeyhint="go" maxlength="64" required aria-describedby="username-help">
         <button type="submit">Create account</button>
       </form>
     </section>

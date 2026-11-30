@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
   <title>Android delivery test - {{.Name}}</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/style.css">
@@ -31,10 +32,10 @@
       <h2 id="send-heading">Send a test push</h2>
       <form id="delivery-form" data-item-id="{{.ItemID}}" method="post" action="/delivery-test">
         <label for="endpoint">Push endpoint</label>
-        <input id="endpoint" name="endpoint" type="url" required maxlength="2048"
-          placeholder="https://..." autocomplete="off" autocapitalize="off" spellcheck="false"
-          aria-describedby="endpoint-help">
         <p id="endpoint-help" class="help">Keep this URL private. Your browser sends the test hint directly to the HTTPS distributor; Selfpush does not store the endpoint.</p>
+        <input id="endpoint" name="endpoint" type="url" required maxlength="2048"
+          placeholder="https://..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"
+          enterkeyhint="send" aria-describedby="endpoint-help">
         <button type="submit">Send test push</button>
         <p id="delivery-status" class="status" role="status" aria-live="polite"></p>
       </form>

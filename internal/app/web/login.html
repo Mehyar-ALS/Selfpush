@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
   <title>Sign in - {{.Name}}</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/style.css">
@@ -25,10 +26,10 @@
       <form method="post" action="/login">
         <label for="username">Username</label>
         <input id="username" name="username" value="{{.Username}}" autocomplete="username"
-          autocapitalize="none" spellcheck="false" maxlength="64" required>
+          autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" maxlength="64" required>
         <label for="password">Password</label>
         <input id="password" name="password" type="password" autocomplete="current-password"
-          maxlength="256" required>
+          enterkeyhint="go" maxlength="256" required>
         <button type="submit">Sign in</button>
       </form>
       {{- if eq .Setup "bootstrap"}}

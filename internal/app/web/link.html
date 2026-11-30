@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
   <title>Link your Authelia account - {{.Name}}</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/style.css">
@@ -38,7 +39,8 @@
       <p>Enter the invitation code from your administrator.</p>
       <form method="post" action="/link">
         <label for="code">Invitation code</label>
-        <input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" required>
+        <input id="code" name="code" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"
+          enterkeyhint="go" maxlength="64" required>
         <button type="submit">Check code</button>
       </form>
       {{- end}}
