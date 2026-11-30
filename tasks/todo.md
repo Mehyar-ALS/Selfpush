@@ -327,8 +327,8 @@ and the verification above passes on a physical phone.
 
 The production app is a new Gradle project in `android/`. The delivery spike
 stays disposable: code moves over by copying and reviewing it, never by
-depending on the spike. This host has no Android SDK; APKs are built by
-the operator or the Android CI job added in T5b.
+depending on the spike. APKs are built by the operator or by the `Android
+app` CI workflow added in T5b.
 
 What the server already provides: device credentials can list the account's
 devices (`GET /api/v1/devices`), send (`POST /api/v1/pushes` with an
@@ -389,6 +389,25 @@ and `web/inbox.js`, `inbox_test.go`.
 #### T5b: Android project skeleton (A1)
 
 - [ ] Complete
+
+Progress: The skeleton is written and `./gradlew build` passes locally (unit
+tests, Android Lint with no findings, and debug and R8 release builds).
+`.github/workflows/android.yml` runs the same build and publishes the debug
+APK as the `selfpush-dev-<commit>` artifact. The debug APK launched
+edge-to-edge on API 29 and API 37.2 emulators (top bar and "Nothing here
+yet.", no app crash). The root `.gitignore` rule `data/` became `/data/` so
+it no longer hides `android/core/data/`. Still to check: CI green. Decisions:
+- `compileSdk` is Android 37.2 (`release(37) { minorApiLevel = 2 }`) because
+  Compose 1.13 requires 37.1 or newer; `targetSdk` 37, `minSdk` 29. AGP 9.5.3,
+  Gradle 9.9.3.
+- The app ID stays `mby.selfpush`, so release builds will replace the spike's
+  release app. Debug builds use `mby.selfpush.dev` ("Selfpush Dev") so they
+  install next to the spike's `mby.selfpush.debug`.
+- The `:core:*` modules are empty until T5c/T5d add code; Room is not yet
+  added. Static checks are Android Lint only; detekt and ktlint are deferred.
+- App backup and device transfer are disabled until there is data worth
+  backing up deliberately.
+- `release.yml` still releases the spike APK.
 
 Acceptance: As A1 in `android-plan.md` (Compose, Material 3, edge-to-edge,
 empty Navigation 3 graph, Hilt, version catalog, single `app_name`, and

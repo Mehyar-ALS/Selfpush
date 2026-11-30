@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The display name. Rename the app here and nowhere else. -->
+    <string name="app_name">Selfpush</string>
+    <string name="home_empty">Nothing here yet.</string>
+</resources>

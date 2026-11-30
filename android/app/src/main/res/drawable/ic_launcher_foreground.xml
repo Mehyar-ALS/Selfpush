@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A paper plane inside the adaptive icon's 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,52 L76,34 L64,76 L54,62 Z" />
+    <path
+        android:fillColor="#D6E4F5"
+        android:pathData="M54,62 L76,34 L48,70 Z" />
+</vector>

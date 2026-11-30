@@ -46,6 +46,12 @@ days). It installs next to the release app. See
 `spikes/android-delivery/README.md` for installing it and for the signing key
 that lets CI builds update an installed copy.
 
+The production Android app is being built in `android/` and is only an empty
+skeleton so far. The `Android app` workflow builds it when `android/`,
+`VERSION`, or the workflow changes, and attaches a debug APK ("Selfpush Dev",
+package `mby.selfpush.dev`) as the `selfpush-dev-<commit>` artifact. It
+installs next to both spike apps and uses the same debug signing key secret.
+
 Copy `compose.yaml` and `.env.example` to a directory on the Docker host;
 the host does not need Git or Go. For a Linux shell:
 
@@ -393,6 +399,25 @@ docker build -t selfpush:dev .
 
 Set `APP_IMAGE=selfpush:dev` in `.env`, then run `docker compose up -d --wait`.
 Do not pull that local-only tag from GHCR.
+
+### Android app
+
+`android/` needs JDK 17 or newer and an Android SDK (`ANDROID_HOME` or
+`local.properties`). The Android Gradle Plugin downloads the missing SDK
+platform (Android 37.2) and build tools once the SDK licenses are accepted.
+
+```powershell
+cd android
+.\gradlew.bat build          # unit tests, Android Lint, debug and release builds
+.\gradlew.bat installFossDebug
+```
+
+Versions are pinned in `android/gradle/libs.versions.toml`, and shared build
+settings live in the `android/build-logic` convention plugins. The app ID
+comes from `selfpush.applicationId` in `android/gradle.properties`; debug
+builds add `.dev`. The version name and code come from the root `VERSION`
+file. Release builds are signed only when `SELFPUSH_RELEASE_KEYSTORE` and
+`SELFPUSH_RELEASE_KEYSTORE_PASSWORD` are set (key alias `selfpush`).
 
 ### HTTP surface
 
