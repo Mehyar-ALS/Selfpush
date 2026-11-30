@@ -35,7 +35,8 @@ Images publish only after checks and the container smoke test succeed.
 PRs and non-`main` branches are checked but never published.
 
 Versioned releases are on the repository's **Releases** page: each has the
-signed Android app and tags the server image as
+signed Android app (from v0.2.0, the production app in `android/`; earlier
+releases shipped the delivery spike) and tags the server image as
 `ghcr.io/mehyar-als/selfpush:v<version>`, which `APP_IMAGE` can pin.
 `docs/releasing.md` describes how releases are made.
 
@@ -46,7 +47,8 @@ days). It installs next to the release app. See
 `spikes/android-delivery/README.md` for installing it and for the signing key
 that lets CI builds update an installed copy.
 
-The production Android app is being built in `android/`. It can sign in with
+The production Android app is built in `android/` and ships in releases from
+v0.2.0. It can sign in with
 an enrollment key, register for UnifiedPush and sign itself out when the
 device is revoked. It shows received notes and links in an inbox that also
 works offline, posts a notification with **Copy** (and **Open link** for

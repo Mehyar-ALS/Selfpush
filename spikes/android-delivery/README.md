@@ -121,10 +121,13 @@ not updated any more, so uninstall it.
 
 ## Install a release
 
-Each release on the repository's **Releases** page has `selfpush.apk`, signed
-with the project's release key, and `SHA256SUMS`. Open the release on the
-phone (signed in to GitHub), download the APK, and open it; allow installs
-from the browser when asked. Later releases update it in place.
+Releases v0.1.0 and v0.1.1 shipped this spike. From v0.2.0, `selfpush.apk` on
+the repository's **Releases** page is the production app in `android/`. It
+uses the same package and key, so it replaces the spike in place; enroll the
+phone again afterwards. Each release has `selfpush.apk`, signed with the
+project's release key, and `SHA256SUMS`. Open the release on the phone
+(signed in to GitHub), download the APK, and open it; allow installs from the
+browser when asked. Later releases update it in place.
 
 Release builds allow only HTTPS connections, so use them with the deployed
 server. For the plain-HTTP LAN relay below, use a debug build.

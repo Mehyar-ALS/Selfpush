@@ -7,7 +7,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - VERSION
-      - spikes/android-delivery/**
+      - android/**
   workflow_dispatch:
     inputs:
       tag:
@@ -30,7 +30,8 @@ env:
   # key is refused.
   RELEASE_CERT_SHA256: 0cc7431067ec650674894a8073716e9486168dcdfea27f34b8cc48933354e00a
   APK_NAME: selfpush.apk
-  BUILD_TOOLS: 36.1.0
+  BUILD_TOOLS: 37.0.0
+  APK_DIR: app/build/outputs/apk/foss/release
 
 jobs:
   # Fails before any build when the tag and the VERSION file differ.
@@ -57,10 +58,10 @@ jobs:
   android-check:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
-        working-directory: spikes/android-delivery
+        working-directory: android
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,21 +72,22 @@ jobs:
           java-version: "21"
           cache: gradle
           cache-dependency-path: |
-            spikes/android-delivery/**/*.gradle.kts
-            spikes/android-delivery/gradle/wrapper/gradle-wrapper.properties
+            android/**/*.gradle.kts
+            android/gradle/libs.versions.toml
+            android/gradle/wrapper/gradle-wrapper.properties
       - name: Install Android SDK packages
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager" --licenses > /dev/null
-          "$sdkmanager" --install "platforms;android-36" "build-tools;$BUILD_TOOLS" > /dev/null
+          "$sdkmanager" --install "platforms;android-37.2" "build-tools;$BUILD_TOOLS" > /dev/null
       - name: Test and build the unsigned release APK
-        run: bash ./gradlew --no-daemon testDebugUnitTest assembleRelease
+        run: bash ./gradlew --no-daemon testDebugUnitTest testFossDebugUnitTest :app:assembleFossRelease
       - name: Check the package and version inside the APK
         run: |
           set -euo pipefail
-          version="$(tr -d '[:space:]' < ../../VERSION)"
+          version="$(tr -d '[:space:]' < ../VERSION)"
           app_id="$(sed -n 's/^selfpush\.applicationId=//p' gradle.properties)"
-          badging="$("$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt2" dump badging app/build/outputs/apk/release/app-release-unsigned.apk | head -n 1)"
+          badging="$("$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt2" dump badging "$APK_DIR/app-foss-release-unsigned.apk" | head -n 1)"
           echo "$badging"
           grep -q "package: name='$app_id' " <<< "$badging"
           grep -q "versionName='$version'" <<< "$badging"
@@ -93,12 +95,12 @@ jobs:
   android:
     needs: [version]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     # Only v* tags and main may use this environment and its signing key.
     environment: release
     defaults:
       run:
-        working-directory: spikes/android-delivery
+        working-directory: android
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -111,7 +113,7 @@ jobs:
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager" --licenses > /dev/null
-          "$sdkmanager" --install "platforms;android-36" "build-tools;$BUILD_TOOLS" > /dev/null
+          "$sdkmanager" --install "platforms;android-37.2" "build-tools;$BUILD_TOOLS" > /dev/null
       - name: Test and build the signed release APK
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
@@ -126,12 +128,12 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$SELFPUSH_RELEASE_KEYSTORE"
           # No build cache here: a cache restored into a job holding the key
           # could have been written by an unreviewed branch.
-          bash ./gradlew --no-daemon testDebugUnitTest assembleRelease
+          bash ./gradlew --no-daemon testDebugUnitTest testFossDebugUnitTest :app:assembleFossRelease
           rm -f "$SELFPUSH_RELEASE_KEYSTORE"
       - name: Check the signature, package, and version
         run: |
           set -euo pipefail
-          apk=app/build/outputs/apk/release/app-release.apk
+          apk="$APK_DIR/app-foss-release.apk"
           tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
           cert="$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
           if [[ "$cert" != "$RELEASE_CERT_SHA256" ]]; then
@@ -149,7 +151,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-apk
-          path: spikes/android-delivery/dist/${{ env.APK_NAME }}
+          path: android/dist/${{ env.APK_NAME }}
           if-no-files-found: error
           retention-days: 1
 
