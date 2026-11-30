@@ -32,6 +32,11 @@ android {
         versionName = appVersion
     }
 
+    // BuildConfig.DEBUG lets debug builds enroll against a plain-HTTP server on the LAN.
+    buildFeatures {
+        buildConfig = true
+    }
+
     signingConfigs {
         if (releaseKeystore.isPresent) {
             create("release") {
@@ -62,10 +67,17 @@ android {
 }
 
 dependencies {
+    implementation(projects.core.model)
     implementation(projects.core.data)
+    implementation(projects.core.push)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.hilt.work)
+    ksp(libs.androidx.hilt.compiler)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.kotlinx.serialization.core)

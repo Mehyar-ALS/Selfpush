@@ -2,5 +2,65 @@
 <resources>
     <!-- The display name. Rename the app here and nowhere else. -->
     <string name="app_name">Selfpush</string>
-    <string name="home_empty">Nothing here yet.</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_title">Sign in this phone</string>
+    <string name="onboarding_intro">On the Selfpush website, open Devices and choose Add device. Scan the QR code with the camera, or type the server address and key here.</string>
+    <string name="onboarding_server">Server address</string>
+    <string name="onboarding_server_placeholder">selfpush.example.com</string>
+    <string name="onboarding_server_hint">The address of your Selfpush website</string>
+    <string name="onboarding_server_invalid">Use an https:// address with no path</string>
+    <string name="onboarding_server_target">Connects to %1$s</string>
+    <string name="onboarding_key">Enrollment key</string>
+    <string name="onboarding_key_hint">32 letters and digits, valid for 10 minutes</string>
+    <string name="onboarding_key_invalid">Keys use only A to Z and 2 to 7</string>
+    <string name="onboarding_name">Device name</string>
+    <string name="onboarding_name_hint">Shown in the device list on the website</string>
+    <string name="onboarding_name_invalid">Use 1 to 64 characters</string>
+    <string name="onboarding_submit">Sign in</string>
+    <string name="onboarding_submit_to">Sign in to %1$s</string>
+    <string name="onboarding_link_rejected">That link is not a valid Selfpush sign-in link. Create a new key on the website or type it here.</string>
+    <string name="onboarding_dismiss">Dismiss</string>
+
+    <string name="enroll_invalid_key">The server does not recognise this key. Check it, or create a new one on the website.</string>
+    <string name="enroll_key_expired">This key has expired. Keys work for 10 minutes; create a new one on the website.</string>
+    <string name="enroll_key_used">This key was already used. Create a new one on the website.</string>
+    <string name="enroll_key_cancelled">This key was cancelled on the website. Create a new one.</string>
+    <string name="enroll_rate_limited">Too many attempts. Wait a minute and try again.</string>
+    <string name="enroll_network">Could not reach the server. Check the address and your connection. If the website now lists this phone anyway, remove it there and create a new key.</string>
+    <string name="enroll_not_selfpush">That address did not answer like a Selfpush server. Check the address.</string>
+    <string name="enroll_server">The server had a problem. Try again in a moment.</string>
+    <string name="enroll_keystore">This phone could not store the sign-in securely. Try again; if it keeps failing, restart the phone.</string>
+
+    <string name="signed_out_revoked">This phone was removed from your account, so it was signed out. To use it again, create a new key on the website.</string>
+    <string name="signed_out_removed">This phone was removed. Create a new key on the website to sign in again.</string>
+    <string name="signed_out_credential_lost">The saved sign-in on this phone could not be read, so it was cleared. Sign in again with a new key, and remove the old entry from the device list on the website.</string>
+
+    <!-- Home -->
+    <string name="home_account_disabled">Your account is disabled on the server. Pushes are paused until an administrator enables it again.</string>
+    <string name="home_device_title">This phone</string>
+    <string name="home_device_summary">%1$s, signed in as %2$s</string>
+    <string name="home_push_title">Push delivery</string>
+    <string name="home_push_checking">Checking for a UnifiedPush distributor…</string>
+    <string name="home_push_connecting">Connecting to %1$s…</string>
+    <string name="home_push_sending">Sending the push address to the server…</string>
+    <string name="home_push_ready">Ready. Pushes arrive through %1$s.</string>
+    <string name="home_push_ready_unknown">Ready. Pushes arrive through your UnifiedPush distributor.</string>
+    <string name="home_push_last_hint">Last push: %1$s</string>
+    <string name="home_push_none">Selfpush needs a UnifiedPush distributor app, such as ntfy, to receive pushes without Google services. Install one, then come back here.</string>
+    <string name="home_push_none_action">Show distributor apps</string>
+    <string name="home_push_choose">More than one app on this phone can deliver pushes. Choose the one Selfpush should use; you can use the same app as your other UnifiedPush apps.</string>
+    <string name="home_push_choose_action">Choose app</string>
+    <string name="home_push_failed">The distributor could not register Selfpush (%1$s).</string>
+    <string name="home_push_rejected">The server refused the push address: %1$s</string>
+    <string name="home_push_retry">Try again</string>
+    <string name="home_notifications_title">Notifications are off</string>
+    <string name="home_notifications_body">Allow notifications so Selfpush can tell you when something arrives.</string>
+    <string name="home_notifications_action">Allow notifications</string>
+    <string name="home_remove">Remove this phone</string>
+    <string name="home_remove_title">Remove this phone?</string>
+    <string name="home_remove_body">This phone is signed out and removed from your account. To use it again, you need a new key from the website.</string>
+    <string name="home_remove_confirm">Remove</string>
+    <string name="home_remove_cancel">Cancel</string>
+    <string name="home_remove_failed">Could not reach the server. Try again when online, or remove this phone on the website.</string>
 </resources>

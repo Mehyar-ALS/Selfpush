@@ -420,7 +420,29 @@ Verification: CI green; app launches edge-to-edge on API 29 and 37 emulators.
 
 - [ ] Complete
 
-Acceptance: The spike's link/typed-key enrollment, Keystore-wrapped
+Progress: Implemented and checked on an API 37 emulator against a local
+server: link and typed-key enrollment, the notification prompt, push
+registration (the website shows the endpoint), website revocation and
+**Remove this phone** both returning to onboarding with a message. Unit tests
+cover key and link parsing, the API client (including `401`), and the
+session repository. Still to check: real push delivery on a phone against the
+deployed instance (ntfy here could not reach ntfy.sh through the corporate
+TLS proxy). Decisions:
+- Modules: `:core:model` (key and link parsing), `:core:network` (API client),
+  `:core:data` (session, Keystore-sealed credential, endpoint upload through
+  WorkManager), `:core:push` (UnifiedPush connector).
+- The home screen names the distributor by its app label, for example "Ready.
+  Pushes arrive through ntfy."
+- The app keeps a SHA-256 hash of the last key that enrolled. When Android
+  recreates the activity after process death it replays the task's original
+  `selfpush://enroll` link; a spent key is then not filled in again.
+- The endpoint upload waits for a validated network (`NetworkType.CONNECTED`).
+  Networks that fail Android's connectivity check delay it; on the emulator,
+  `settings put global captive_portal_mode 0` works around that.
+- Debug builds accept `http://` for private addresses so an emulator can use a
+  server on the development machine; release builds accept only HTTPS.
+
+
 credential, and endpoint registration move into the production app as an
 onboarding screen. A `401` from any call clears local secrets and returns to
 onboarding. UnifiedPush distributor selection follows `android-plan.md`

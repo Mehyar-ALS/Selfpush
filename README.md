@@ -5,8 +5,9 @@ This implementation is a **deployment foundation with sign-in, device
 enrollment, and a note inbox**: a Go HTTP server, embedded web pages, SQLite
 database, persistent attachment directory, username/password or Authelia
 accounts, revocable device credentials, and plain-text notes and links sent
-from the website to enrolled phones over UnifiedPush. Files and the production
-Android client are not implemented. There is no public registration.
+from the website to enrolled phones over UnifiedPush. Files are not
+implemented, and the production Android client can enroll but does not show
+notes yet. There is no public registration.
 A disposable Android test app in `spikes/android-delivery` receives the notes.
 
 Notes and links are stored unencrypted in the server database, so do not send passwords
@@ -46,8 +47,10 @@ days). It installs next to the release app. See
 `spikes/android-delivery/README.md` for installing it and for the signing key
 that lets CI builds update an installed copy.
 
-The production Android app is being built in `android/` and is only an empty
-skeleton so far. The `Android app` workflow builds it when `android/`,
+The production Android app is being built in `android/`. It can sign in with
+an enrollment key, register for UnifiedPush and sign itself out when the
+device is revoked; it does not show notes yet. The `Android app` workflow
+builds it when `android/`,
 `VERSION`, or the workflow changes, and attaches a debug APK ("Selfpush Dev",
 package `mby.selfpush.dev`) as the `selfpush-dev-<commit>` artifact. It
 installs next to both spike apps and uses the same debug signing key secret.
@@ -418,6 +421,14 @@ comes from `selfpush.applicationId` in `android/gradle.properties`; debug
 builds add `.dev`. The version name and code come from the root `VERSION`
 file. Release builds are signed only when `SELFPUSH_RELEASE_KEYSTORE` and
 `SELFPUSH_RELEASE_KEYSTORE_PASSWORD` are set (key alias `selfpush`).
+
+The app accepts only `https://` servers. Debug builds also accept `http://`
+for localhost and private-network addresses, so an emulator can enroll
+against a server on the development machine through
+`adb reverse tcp:8080 tcp:8080` and `http://localhost:8080`. On networks
+where Android's connectivity check fails (some corporate proxies), Android
+reports the network as only partly working and the app waits to upload its
+push endpoint until the network passes the check.
 
 ### HTTP surface
 

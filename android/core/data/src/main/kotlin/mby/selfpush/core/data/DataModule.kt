@@ -1,0 +1,36 @@
+package mby.selfpush.core.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.DataStoreFactory
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.dataStoreFile
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+import mby.selfpush.core.model.SignOutReason
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal abstract class DataModule {
+    @Binds
+    abstract fun tokenCipher(impl: KeystoreTokenCipher): TokenCipher
+
+    @Binds
+    abstract fun pushEndpointScheduler(impl: WorkManagerPushEndpointScheduler): PushEndpointScheduler
+
+    companion object {
+        @Provides
+        @Singleton
+        fun localState(@ApplicationContext context: Context): DataStore<LocalState> = DataStoreFactory.create(
+            serializer = LocalStateSerializer,
+            // An unreadable file can't hold a usable credential; start over and say why.
+            corruptionHandler = ReplaceFileCorruptionHandler { LocalState(signOutReason = SignOutReason.CREDENTIAL_LOST) },
+            produceFile = { context.dataStoreFile("selfpush.json") },
+        )
+    }
+}

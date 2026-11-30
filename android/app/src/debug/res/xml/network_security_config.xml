@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds may enroll against a plain-HTTP server on the local network
+     (for example http://10.0.2.2:8080 from the emulator). The app itself
+     still accepts plain HTTP only for private addresses. -->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration" />
+</network-security-config>
