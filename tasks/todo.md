@@ -388,7 +388,7 @@ and `web/inbox.js`, `inbox_test.go`.
 
 #### T5b: Android project skeleton (A1)
 
-- [ ] Complete
+- [x] Complete
 
 Progress: The skeleton is written and `./gradlew build` passes locally (unit
 tests, Android Lint with no findings, and debug and R8 release builds).
@@ -396,7 +396,7 @@ tests, Android Lint with no findings, and debug and R8 release builds).
 APK as the `selfpush-dev-<commit>` artifact. The debug APK launched
 edge-to-edge on API 29 and API 37.2 emulators (top bar and "Nothing here
 yet.", no app crash). The root `.gitignore` rule `data/` became `/data/` so
-it no longer hides `android/core/data/`. Still to check: CI green. Decisions:
+it no longer hides `android/core/data/`. CI is green. Decisions:
 - `compileSdk` is Android 37.2 (`release(37) { minorApiLevel = 2 }`) because
   Compose 1.13 requires 37.1 or newer; `targetSdk` 37, `minSdk` 29. AGP 9.5.3,
   Gradle 9.9.3.
@@ -418,16 +418,15 @@ Verification: CI green; app launches edge-to-edge on API 29 and 37 emulators.
 
 #### T5c: Enroll, register push, and handle revocation (A3)
 
-- [ ] Complete
+- [x] Complete
 
 Progress: Implemented and checked on an API 37 emulator against a local
 server: link and typed-key enrollment, the notification prompt, push
 registration (the website shows the endpoint), website revocation and
 **Remove this phone** both returning to onboarding with a message. Unit tests
 cover key and link parsing, the API client (including `401`), and the
-session repository. Still to check: real push delivery on a phone against the
-deployed instance (ntfy here could not reach ntfy.sh through the corporate
-TLS proxy). Decisions:
+session repository. The CI debug APK passed the same steps on a phone
+against the deployed instance, with ntfy as the distributor. Decisions:
 - Modules: `:core:model` (key and link parsing), `:core:network` (API client),
   `:core:data` (session, Keystore-sealed credential, endpoint upload through
   WorkManager), `:core:push` (UnifiedPush connector).
