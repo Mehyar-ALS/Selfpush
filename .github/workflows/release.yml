@@ -135,7 +135,9 @@ jobs:
           set -euo pipefail
           apk="$APK_DIR/app-foss-release.apk"
           tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
-          cert="$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          # The line prefix depends on the schemes ("Signer #1" or "V2 Signer:"),
+          # so collect every signer's digest and require exactly the release key.
+          cert="$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^.*[Ss]igner.* certificate SHA-256 digest: //p' | sort -u | paste -sd ' ')"
           if [[ "$cert" != "$RELEASE_CERT_SHA256" ]]; then
             echo "::error::The APK is signed by certificate $cert, not the release key $RELEASE_CERT_SHA256."
             exit 1
