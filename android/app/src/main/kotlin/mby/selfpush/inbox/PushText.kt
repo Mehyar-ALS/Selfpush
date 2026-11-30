@@ -15,19 +15,29 @@ import java.net.URI
 import mby.selfpush.R
 import mby.selfpush.core.model.InboxItem
 import mby.selfpush.core.model.InboxPush
+import mby.selfpush.core.model.OutgoingPush
 import mby.selfpush.core.model.PushType
+import mby.selfpush.core.model.SendTarget
 import mby.selfpush.core.model.Sender
 
 /** The push's own title, or one taken from its content: titles are optional. */
-internal fun InboxPush.displayTitle(): String = title.ifBlank {
+internal fun InboxPush.displayTitle(): String = displayTitle(type, title, body, url)
+
+internal fun OutgoingPush.displayTitle(): String = displayTitle(type, title, body, url)
+
+/** The text under the title: what [displayTitle] did not already show. */
+internal fun InboxPush.preview(): String = preview(type, title, body, url)
+
+internal fun OutgoingPush.preview(): String = preview(type, title, body, url)
+
+private fun displayTitle(type: PushType, title: String, body: String, url: String?): String = title.ifBlank {
     when (type) {
         PushType.LINK -> url?.let { runCatching { URI(it).host }.getOrNull() ?: it }.orEmpty()
         PushType.NOTE -> body.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
     }
 }
 
-/** The text under the title: what [displayTitle] did not already show. */
-internal fun InboxPush.preview(): String = when (type) {
+private fun preview(type: PushType, title: String, body: String, url: String?): String = when (type) {
     PushType.LINK -> body.ifBlank { url.orEmpty() }
     PushType.NOTE -> if (title.isNotBlank()) body else body.trim().substringAfter('\n', "").trim()
 }
@@ -36,8 +46,15 @@ internal fun InboxPush.preview(): String = when (type) {
 internal fun InboxPush.webLink(): Uri? =
     url?.toUri()?.takeIf { it.scheme == "https" || it.scheme == "http" }
 
-internal fun Resources.typeLabel(push: InboxPush): String =
-    getString(if (push.type == PushType.LINK) R.string.push_type_link else R.string.push_type_note)
+internal fun Resources.typeLabel(push: InboxPush): String = typeLabel(push.type)
+
+internal fun Resources.typeLabel(type: PushType): String =
+    getString(if (type == PushType.LINK) R.string.push_type_link else R.string.push_type_note)
+
+internal fun Resources.targetLabel(target: SendTarget): String = when (target) {
+    SendTarget.AllDevices -> getString(R.string.share_all_devices)
+    is SendTarget.Device -> target.name
+}
 
 /** Where a push came from, or for pushes this phone did not receive, where it went. */
 internal fun Resources.originLabel(item: InboxItem): String {

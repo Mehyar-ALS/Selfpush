@@ -1,6 +1,7 @@
 package mby.selfpush.core.database
 
 import android.content.Context
+import androidx.room3.AutoMigration
 import androidx.room3.Database
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
@@ -14,8 +15,15 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
 @Database(
-    entities = [PushEntity::class, RecipientEntity::class, PushLocalEntity::class, SyncStateEntity::class],
-    version = 1,
+    entities = [
+        PushEntity::class,
+        RecipientEntity::class,
+        PushLocalEntity::class,
+        SyncStateEntity::class,
+        OutboxEntity::class,
+    ],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class SelfpushDatabase : RoomDatabase() {
     abstract fun inboxDao(): InboxDao

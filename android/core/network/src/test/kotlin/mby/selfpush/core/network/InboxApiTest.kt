@@ -2,8 +2,11 @@ package mby.selfpush.core.network
 
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
+import mby.selfpush.core.model.AccountDevice
 import mby.selfpush.core.model.DeliveryState
+import mby.selfpush.core.model.OutgoingPush
 import mby.selfpush.core.model.PushType
+import mby.selfpush.core.model.SendTarget
 import mby.selfpush.core.model.Sender
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -106,6 +109,55 @@ class InboxApiTest {
         val request = server.takeRequest()
         assertEquals("POST", request.method)
         assertEquals("/api/v1/pushes/p1/opened", request.url.encodedPath)
+    }
+
+    @Test
+    fun createPushSendsTheKeyAndOnlyTheChosenTarget() = runTest {
+        respond(201, pushJson("p1"))
+        respond(200, pushJson("p2"))
+        val link = OutgoingPush(PushType.LINK, "Title", "", "https://example.com/a")
+
+        val push = (api.createPush(credential, "key-1", link, SendTarget.AllDevices) as ApiResult.Success).value
+        api.createPush(credential, "key-2", OutgoingPush(PushType.NOTE, "", "hi", null), SendTarget.Device("dev_2", "Laptop"))
+
+        assertEquals("p1", push.id)
+        server.takeRequest().let {
+            assertEquals("POST", it.method)
+            assertEquals("/api/v1/pushes", it.url.encodedPath)
+            assertEquals("key-1", it.headers["Idempotency-Key"])
+            assertEquals(
+                """{"type":"link","title":"Title","body":"","url":"https://example.com/a","all_devices":true}""",
+                it.body?.utf8(),
+            )
+        }
+        server.takeRequest().let {
+            assertEquals("key-2", it.headers["Idempotency-Key"])
+            assertEquals("""{"type":"note","title":"","body":"hi","device_ids":["dev_2"]}""", it.body?.utf8())
+        }
+    }
+
+    @Test
+    fun createPushRefusalsKeepTheServersReason() = runTest {
+        respond(400, """{"error":{"code":"INVALID_REQUEST","message":"Write a note to send."}}""")
+
+        val result = api.createPush(credential, "k", OutgoingPush(PushType.NOTE, "", " ", null), SendTarget.AllDevices)
+
+        assertEquals(ApiResult.HttpError(400, "INVALID_REQUEST", "Write a note to send."), result)
+    }
+
+    @Test
+    fun otherDevicesLeavesThisOneOut() = runTest {
+        respond(
+            200,
+            """{"devices":[{"id":"dev_1","name":"Phone","current":true},
+                           {"id":"dev_2","name":"Laptop","push_registered":true,"current":false},
+                           {"id":"dev_3","name":"Tablet"}]}""",
+        )
+
+        val devices = (api.otherDevices(credential) as ApiResult.Success).value
+
+        assertEquals(listOf(AccountDevice("dev_2", "Laptop"), AccountDevice("dev_3", "Tablet")), devices)
+        assertEquals("/api/v1/devices", server.takeRequest().url.encodedPath)
     }
 
     @Test

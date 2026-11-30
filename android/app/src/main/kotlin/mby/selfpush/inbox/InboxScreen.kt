@@ -48,6 +48,8 @@ import java.time.Instant
 import kotlinx.coroutines.delay
 import mby.selfpush.R
 import mby.selfpush.core.model.InboxItem
+import mby.selfpush.core.model.OutboxEntry
+import mby.selfpush.core.model.OutboxState
 import mby.selfpush.ui.rememberNotificationAccess
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -120,8 +122,12 @@ fun InboxScreen(
                         )
                     }
                 }
-                if (ui.loaded && ui.items.isEmpty()) {
+                if (ui.loaded && ui.items.isEmpty() && ui.outbox.isEmpty()) {
                     item(key = "empty") { EmptyInbox() }
+                }
+                items(ui.outbox, key = { "outbox-${it.key}" }) { entry ->
+                    OutboxRow(entry, onRetry = { viewModel.retry(entry.key) }, onDiscard = { viewModel.discard(entry.key) })
+                    HorizontalDivider()
                 }
                 items(ui.items, key = { it.push.id }) { item ->
                     InboxRow(item, now, onClick = { onOpenPush(item.push.id) })
@@ -172,6 +178,51 @@ private fun InboxRow(item: InboxItem, now: Instant, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             fontWeight = if (item.unread) FontWeight.Bold else null,
         )
+    }
+}
+
+/** A push this phone has not handed to the server yet, or that the server refused. */
+@Composable
+private fun OutboxRow(entry: OutboxEntry, onRetry: () -> Unit, onDiscard: () -> Unit) {
+    val resources = LocalResources.current
+    val push = entry.push
+    val preview = push.preview().replace(Regex("\\s*\\n\\s*"), " ")
+    val failed = entry.state == OutboxState.FAILED
+    ListItem(
+        overlineContent = {
+            Text(
+                stringResource(
+                    R.string.inbox_overline,
+                    resources.typeLabel(push.type),
+                    stringResource(R.string.inbox_to, resources.targetLabel(entry.target)),
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = {
+            Column {
+                if (preview.isNotBlank()) Text(preview, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    when {
+                        entry.expired -> stringResource(R.string.outbox_expired)
+                        failed -> stringResource(R.string.outbox_failed, entry.error.orEmpty())
+                        else -> stringResource(R.string.outbox_sending)
+                    },
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (failed) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = onDiscard) { Text(stringResource(R.string.outbox_discard)) }
+                        if (!entry.expired) TextButton(onClick = onRetry) { Text(stringResource(R.string.outbox_retry)) }
+                    }
+                }
+            }
+        },
+    ) {
+        Text(push.displayTitle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

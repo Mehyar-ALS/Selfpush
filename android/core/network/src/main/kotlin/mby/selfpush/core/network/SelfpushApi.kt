@@ -22,7 +22,11 @@ import java.time.Duration
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import mby.selfpush.core.model.AccountDevice
 import mby.selfpush.core.model.InboxPush
+import mby.selfpush.core.model.OutgoingPush
+import mby.selfpush.core.model.PushType
+import mby.selfpush.core.model.SendTarget
 import okhttp3.Call
 
 /** The Selfpush device API. It keeps no state; callers pass the server and credential. */
@@ -112,6 +116,43 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
         val url = apiUrl(credential.server, "pushes", id, "opened") ?: return invalidServer(credential.server)
         val request = authorized(url, credential).post(ByteArray(0).toRequestBody()).build()
         return call(request, PushJson.serializer()) { it.toModel() }
+    }
+
+    /** The account's other active devices, oldest first. */
+    suspend fun otherDevices(credential: DeviceCredential): ApiResult<List<AccountDevice>> {
+        val url = apiUrl(credential.server, "devices") ?: return invalidServer(credential.server)
+        return call(authorized(url, credential).get().build(), DevicesResponse.serializer()) { r ->
+            r.devices
+                .filter { !it.current && it.id != credential.deviceId }
+                .map { AccountDevice(it.id, it.name) }
+        }
+    }
+
+    /**
+     * Sends a push. Every retry of one send must reuse [idempotencyKey] with
+     * the same push and target; the server then answers with the push it
+     * already made instead of making another.
+     */
+    suspend fun createPush(
+        credential: DeviceCredential,
+        idempotencyKey: String,
+        push: OutgoingPush,
+        target: SendTarget,
+    ): ApiResult<InboxPush> {
+        val url = apiUrl(credential.server, "pushes") ?: return invalidServer(credential.server)
+        val request = CreatePushRequest(
+            type = if (push.type == PushType.LINK) "link" else "note",
+            title = push.title,
+            body = push.body,
+            url = push.url.takeIf { push.type == PushType.LINK },
+            deviceIds = (target as? SendTarget.Device)?.let { listOf(it.id) },
+            allDevices = true.takeIf { target == SendTarget.AllDevices },
+        )
+        val http = authorized(url, credential)
+            .header("Idempotency-Key", idempotencyKey)
+            .post(jsonBody(CreatePushRequest.serializer(), request))
+            .build()
+        return call(http, PushJson.serializer()) { it.toModel() }
     }
 
     /**

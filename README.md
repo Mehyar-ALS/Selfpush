@@ -5,9 +5,8 @@ This implementation is a **deployment foundation with sign-in, device
 enrollment, and a note inbox**: a Go HTTP server, embedded web pages, SQLite
 database, persistent attachment directory, username/password or Authelia
 accounts, revocable device credentials, and plain-text notes and links sent
-from the website to enrolled phones over UnifiedPush. Files are not
-implemented, and the production Android client cannot send yet. There is no
-public registration.
+between the website and enrolled phones over UnifiedPush. Files are not
+implemented. There is no public registration.
 A disposable Android test app in `spikes/android-delivery` receives the notes.
 
 Notes and links are stored unencrypted in the server database, so do not send passwords
@@ -51,8 +50,11 @@ The production Android app is being built in `android/`. It can sign in with
 an enrollment key, register for UnifiedPush and sign itself out when the
 device is revoked. It shows received notes and links in an inbox that also
 works offline, posts a notification with **Copy** (and **Open link** for
-links) for each new item, and tells the server when an item is opened; it
-cannot send yet. The `Android app` workflow
+links) for each new item, and tells the server when an item is opened. Text
+shared to **Selfpush** from any app is sent as a link (a single web address)
+or a note to all devices or one device; sends made offline wait in the inbox
+as "Sending…" and go out once the phone is online, and refused sends show the
+server's reason with **Try again** and **Discard**. The `Android app` workflow
 builds it when `android/`,
 `VERSION`, or the workflow changes, and attaches a debug APK ("Selfpush Dev",
 package `mby.selfpush.dev`) as the `selfpush-dev-<commit>` artifact. It

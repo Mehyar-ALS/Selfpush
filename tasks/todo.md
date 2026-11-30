@@ -491,6 +491,28 @@ showing cached items.
 
 - [ ] Complete
 
+Progress: Implemented and checked on an API 37 emulator against a local
+server. Installing over the T5d build migrated the database (version 1 to 2)
+and kept the inbox. A link shared with the network off showed as "Sending…"
+and reached Laptop exactly once after the network came back. A note sent to
+All devices arrived once. A send to a device revoked on the website showed
+the server's reason; Try again failed the same way, and Discard removed it
+without creating a push. Unit tests cover the outbox engine (stored before
+upload, a lost reply resent under the same key arrives once, server trouble
+retried with the same key, refusals stop with the server's reason, too-old
+sends fail without uploading, revocation forgets unsent pushes) and
+shared-text parsing. Waiting for the phone test.
+Decisions:
+- The outbox lives in the inbox database, so signing out or enrolling again
+  clears it, and a successful send stores the push and deletes the outbox row
+  in one transaction. A sent push then appears in the inbox as "To …", with
+  the recipients the server resolved (All devices lists the devices active at
+  send time).
+- Opening the app or pulling to refresh resumes waiting sends immediately
+  instead of waiting out WorkManager's backoff.
+- Retry keeps the same idempotency key. A send not delivered within 6 days
+  can only be discarded, because the server keeps idempotency keys for 7.
+
 Acceptance: A `text/plain` share target. A single URL in the shared text
 becomes a link (with `EXTRA_SUBJECT` as its title); anything else becomes a
 note. A device picker lists the account's other active devices plus All

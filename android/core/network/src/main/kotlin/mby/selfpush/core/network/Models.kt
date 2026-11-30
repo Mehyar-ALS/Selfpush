@@ -30,6 +30,21 @@ internal data class DeviceJson(
     val id: String,
     val name: String,
     @SerialName("push_registered") val pushRegistered: Boolean = false,
+    val current: Boolean = false,
+)
+
+@Serializable
+internal data class DevicesResponse(val devices: List<DeviceJson>)
+
+/** Exactly one of [deviceIds] and [allDevices] is set; nulls are left out of the JSON. */
+@Serializable
+internal data class CreatePushRequest(
+    val type: String,
+    val title: String,
+    val body: String,
+    val url: String?,
+    @SerialName("device_ids") val deviceIds: List<String>?,
+    @SerialName("all_devices") val allDevices: Boolean?,
 )
 
 @Serializable

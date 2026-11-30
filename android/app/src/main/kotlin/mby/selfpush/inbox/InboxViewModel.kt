@@ -13,10 +13,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mby.selfpush.core.data.InboxRepository
+import mby.selfpush.core.data.OutboxRepository
 import mby.selfpush.core.data.PushRepository
 import mby.selfpush.core.data.SessionRepository
 import mby.selfpush.core.data.SyncOutcome
 import mby.selfpush.core.model.InboxItem
+import mby.selfpush.core.model.OutboxEntry
 import mby.selfpush.core.model.SessionState
 import mby.selfpush.core.push.DistributorState
 import mby.selfpush.push.PushSetup
@@ -25,6 +27,8 @@ data class InboxUiState(
     /** False until the saved inbox has been read, so the empty state does not flash. */
     val loaded: Boolean = false,
     val items: List<InboxItem> = emptyList(),
+    /** Pushes this phone is sending, or that the server refused. */
+    val outbox: List<OutboxEntry> = emptyList(),
     val accountDisabled: Boolean = false,
     /** A pull to refresh is running. */
     val refreshing: Boolean = false,
@@ -45,15 +49,23 @@ class InboxViewModel @Inject constructor(
     sessions: SessionRepository,
     push: PushRepository,
     private val inbox: InboxRepository,
+    private val outbox: OutboxRepository,
     private val pushSetup: PushSetup,
 ) : ViewModel() {
     private val local = MutableStateFlow(InboxLocal())
 
-    val ui: StateFlow<InboxUiState> = combine(inbox.items, sessions.state, push.status, local) { items, session, status, local ->
+    val ui: StateFlow<InboxUiState> = combine(
+        inbox.items,
+        outbox.entries,
+        sessions.state,
+        push.status,
+        local,
+    ) { items, sending, session, status, local ->
         val distributor = local.distributor
         InboxUiState(
             loaded = true,
             items = items,
+            outbox = sending,
             accountDisabled = (session as? SessionState.SignedIn)?.accountDisabled == true,
             refreshing = local.refreshing,
             offline = local.offline,
@@ -64,6 +76,7 @@ class InboxViewModel @Inject constructor(
     /** Catches up quietly and reconnects push delivery if a distributor became available. */
     fun onResume(activity: Activity) {
         viewModelScope.launch { sync() }
+        viewModelScope.launch { outbox.resume() }
         viewModelScope.launch {
             val state = pushSetup.connectIfNeeded(activity)
             local.update { it.copy(distributor = state) }
@@ -73,10 +86,19 @@ class InboxViewModel @Inject constructor(
     fun refresh() {
         if (local.value.refreshing) return
         local.update { it.copy(refreshing = true) }
+        viewModelScope.launch { outbox.resume() }
         viewModelScope.launch {
             sync()
             local.update { it.copy(refreshing = false) }
         }
+    }
+
+    fun retry(key: String) {
+        viewModelScope.launch { outbox.retry(key) }
+    }
+
+    fun discard(key: String) {
+        viewModelScope.launch { outbox.discard(key) }
     }
 
     private suspend fun sync() {

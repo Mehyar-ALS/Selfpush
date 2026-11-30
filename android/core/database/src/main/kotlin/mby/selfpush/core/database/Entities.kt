@@ -70,6 +70,26 @@ data class SyncStateEntity(
     val cursor: Long,
 )
 
+/**
+ * A send from this phone that the server has not confirmed. The row is
+ * written before the share screen closes, and every attempt sends the same
+ * request under [key], so a resend after a lost reply is recognised.
+ */
+@Entity(tableName = "outbox", indices = [Index("created_at")])
+data class OutboxEntity(
+    @PrimaryKey @ColumnInfo(name = "idempotency_key") val key: String,
+    val type: String,
+    val title: String,
+    val body: String,
+    val url: String?,
+    /** Null sends to all devices. */
+    @ColumnInfo(name = "target_device_id") val targetDeviceId: String?,
+    @ColumnInfo(name = "target_device_name") val targetDeviceName: String?,
+    val state: String,
+    val error: String?,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+)
+
 data class PushWithRecipients(
     @Embedded val push: PushEntity,
     @Relation(parentColumns = ["id"], entityColumns = ["push_id"])

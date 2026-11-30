@@ -7,8 +7,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import mby.selfpush.core.model.DeliveryState
 import mby.selfpush.core.model.InboxPush
+import mby.selfpush.core.model.OutboxEntry
+import mby.selfpush.core.model.OutboxState
+import mby.selfpush.core.model.OutgoingPush
 import mby.selfpush.core.model.PushType
 import mby.selfpush.core.model.Recipient
+import mby.selfpush.core.model.SendTarget
 import mby.selfpush.core.model.Sender
 
 /** A push plus what only this phone knows about it. */
@@ -43,6 +47,21 @@ interface InboxStore {
 
     suspend fun pendingOpens(): List<String>
 
+    /** Sends not yet confirmed by the server, newest first. */
+    fun observeOutbox(): Flow<List<OutboxEntry>>
+
+    suspend fun addToOutbox(entry: OutboxEntry)
+
+    /** Pending and in-flight sends, oldest first. */
+    suspend fun unsent(): List<OutboxEntry>
+
+    suspend fun setOutboxState(key: String, state: OutboxState, error: String? = null)
+
+    suspend fun completeSend(key: String, push: InboxPush)
+
+    suspend fun removeFromOutbox(key: String)
+
+    /** Forgets everything, including unsent pushes. */
     suspend fun clear()
 }
 
@@ -74,8 +93,44 @@ class RoomInboxStore @Inject constructor(private val dao: InboxDao) : InboxStore
 
     override suspend fun pendingOpens() = dao.pendingOpens()
 
+    override fun observeOutbox() = dao.observeOutbox().map { rows -> rows.map { it.toModel() } }
+
+    override suspend fun addToOutbox(entry: OutboxEntry) = dao.insertOutbox(entry.toEntity())
+
+    override suspend fun unsent() = dao.unsent().map { it.toModel() }
+
+    override suspend fun setOutboxState(key: String, state: OutboxState, error: String?) =
+        dao.setOutboxState(key, state.name, error)
+
+    override suspend fun completeSend(key: String, push: InboxPush) = dao.completeSend(key, push.toEntity())
+
+    override suspend fun removeFromOutbox(key: String) = dao.deleteOutbox(key)
+
     override suspend fun clear() = dao.clear()
 }
+
+internal fun OutboxEntry.toEntity() = OutboxEntity(
+    key = key,
+    type = push.type.name,
+    title = push.title,
+    body = push.body,
+    url = push.url,
+    targetDeviceId = (target as? SendTarget.Device)?.id,
+    targetDeviceName = (target as? SendTarget.Device)?.name,
+    state = state.name,
+    error = error,
+    createdAt = createdAt.toEpochMilli(),
+)
+
+internal fun OutboxEntity.toModel() = OutboxEntry(
+    key = key,
+    push = OutgoingPush(enumOr(type, PushType.NOTE), title, body, url),
+    target = targetDeviceId?.let { SendTarget.Device(it, targetDeviceName.orEmpty()) } ?: SendTarget.AllDevices,
+    // A state this version doesn't know is resent; the key makes that safe.
+    state = enumOr(state, OutboxState.SENDING),
+    error = error,
+    createdAt = Instant.ofEpochMilli(createdAt),
+)
 
 internal fun InboxPush.toEntity() = PushWithRecipients(
     push = PushEntity(

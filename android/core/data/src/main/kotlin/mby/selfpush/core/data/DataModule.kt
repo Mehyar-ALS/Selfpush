@@ -11,6 +11,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.time.Clock
 import javax.inject.Singleton
 import mby.selfpush.core.model.SignOutReason
 
@@ -27,6 +28,9 @@ internal abstract class DataModule {
     abstract fun inboxScheduler(impl: WorkManagerInboxScheduler): InboxScheduler
 
     companion object {
+        @Provides
+        fun clock(): Clock = Clock.systemUTC()
+
         @Provides
         @Singleton
         fun localState(@ApplicationContext context: Context): DataStore<LocalState> = DataStoreFactory.create(

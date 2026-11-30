@@ -162,6 +162,8 @@ class SyncEngineTest {
             override fun reportOpens() {
                 opensScheduled++
             }
+
+            override fun sendOutbox() = Unit
         }
         repository = InboxRepository(sessions, inbox, engine, scheduler, notifier)
     }

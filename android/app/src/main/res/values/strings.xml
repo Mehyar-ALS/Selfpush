@@ -82,6 +82,28 @@
     <string name="inbox_notifications_action">Allow</string>
     <string name="inbox_push_not_ready">Push delivery is not set up, so new pushes only show up while the app is open.</string>
     <string name="inbox_push_not_ready_action">Set up</string>
+    <string name="outbox_sending">Sending…</string>
+    <string name="outbox_failed">Not sent: %1$s</string>
+    <string name="outbox_expired">Not sent: this phone could not reach the server for 6 days. Check the website, and share it again if it is missing.</string>
+    <string name="outbox_retry">Try again</string>
+    <string name="outbox_discard">Discard</string>
+
+    <!-- Sharing to Selfpush -->
+    <string name="share_title">Send with Selfpush</string>
+    <string name="share_to">Send to</string>
+    <string name="share_all_devices">All devices</string>
+    <string name="share_all_devices_hint">Every other device on your account, and the website</string>
+    <string name="share_devices_loading">Loading your devices…</string>
+    <string name="share_devices_failed">Could not load your devices. You can still send to all of them.</string>
+    <string name="share_no_devices">No other devices yet. The push will still be on the website.</string>
+    <string name="share_send">Send</string>
+    <string name="share_cancel">Cancel</string>
+    <string name="share_close">Close</string>
+    <string name="share_queued">Sending to %1$s</string>
+    <string name="share_signed_out">Sign this phone in to Selfpush before sharing to it.</string>
+    <string name="share_open_app">Open Selfpush</string>
+    <string name="share_nothing">There is no text to send in what was shared.</string>
+    <string name="share_too_long">This is too long to send. A push holds up to %1$s characters.</string>
 
     <!-- A push -->
     <string name="push_type_note">Note</string>

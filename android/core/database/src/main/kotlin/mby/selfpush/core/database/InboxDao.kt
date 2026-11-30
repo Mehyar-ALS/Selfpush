@@ -90,7 +90,33 @@ abstract class InboxDao {
         deleteAllPushes()
         deleteAllLocal()
         deleteSyncState()
+        deleteAllOutbox()
     }
+
+    @Query("SELECT * FROM outbox ORDER BY created_at DESC, idempotency_key")
+    abstract fun observeOutbox(): Flow<List<OutboxEntity>>
+
+    @Query("SELECT * FROM outbox WHERE state IN ('PENDING', 'SENDING') ORDER BY created_at, idempotency_key")
+    abstract suspend fun unsent(): List<OutboxEntity>
+
+    @Insert
+    abstract suspend fun insertOutbox(entry: OutboxEntity)
+
+    @Query("UPDATE outbox SET state = :state, error = :error WHERE idempotency_key = :key")
+    abstract suspend fun setOutboxState(key: String, state: String, error: String?)
+
+    @Query("DELETE FROM outbox WHERE idempotency_key = :key")
+    abstract suspend fun deleteOutbox(key: String)
+
+    /** The server has the push: show it in the inbox and drop the send in one step, so it never shows twice. */
+    @Transaction
+    open suspend fun completeSend(key: String, push: PushWithRecipients) {
+        store(push)
+        deleteOutbox(key)
+    }
+
+    @Query("DELETE FROM outbox")
+    protected abstract suspend fun deleteAllOutbox()
 
     private suspend fun store(push: PushWithRecipients) {
         upsertPush(push.push)

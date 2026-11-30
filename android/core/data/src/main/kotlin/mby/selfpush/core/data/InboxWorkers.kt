@@ -24,6 +24,8 @@ interface InboxScheduler {
     fun sync()
 
     fun reportOpens()
+
+    fun sendOutbox()
 }
 
 internal class WorkManagerInboxScheduler @Inject constructor(
@@ -32,6 +34,9 @@ internal class WorkManagerInboxScheduler @Inject constructor(
     override fun sync() = enqueue("inbox-sync", SyncWorker::class.java)
 
     override fun reportOpens() = enqueue("inbox-opened", OpenedWorker::class.java)
+
+    // Replacing a run that is mid-upload is safe: the next run resends under the same key.
+    override fun sendOutbox() = enqueue("outbox-send", OutboxWorker::class.java)
 
     private fun enqueue(name: String, worker: Class<out CoroutineWorker>) {
         val request = OneTimeWorkRequest.Builder(worker)
@@ -65,6 +70,16 @@ internal class OpenedWorker @AssistedInject constructor(
     private val engine: SyncEngine,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork() = engine.reportOpens().toResult(runAttemptCount)
+}
+
+@HiltWorker
+internal class OutboxWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val engine: OutboxEngine,
+) : CoroutineWorker(context, params) {
+    // No attempt limit: a send gives up on its own once its key is about to expire.
+    override suspend fun doWork() = engine.drain().toResult(runAttemptCount, maxAttempts = Int.MAX_VALUE)
 }
 
 // With exponential backoff from 30 s, 12 attempts keep trying for about a day.
