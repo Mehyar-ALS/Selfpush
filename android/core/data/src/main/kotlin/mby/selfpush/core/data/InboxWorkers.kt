@@ -1,0 +1,75 @@
+package mby.selfpush.core.data
+
+import android.content.Context
+import android.os.Build
+import androidx.hilt.work.HiltWorker
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ListenableWorker
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Duration
+import javax.inject.Inject
+
+/** Asks for inbox work to run soon, with network, retrying while offline. */
+interface InboxScheduler {
+    fun sync()
+
+    fun reportOpens()
+}
+
+internal class WorkManagerInboxScheduler @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+) : InboxScheduler {
+    override fun sync() = enqueue("inbox-sync", SyncWorker::class.java)
+
+    override fun reportOpens() = enqueue("inbox-opened", OpenedWorker::class.java)
+
+    private fun enqueue(name: String, worker: Class<out CoroutineWorker>) {
+        val request = OneTimeWorkRequest.Builder(worker)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, Duration.ofSeconds(30))
+            .apply {
+                // Before Android 12 expedited work needs a foreground notification; plain work is fine there.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                }
+            }
+            .build()
+        // Each run reads the current state, so the newest request can replace an older one.
+        WorkManager.getInstance(context).enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, request)
+    }
+}
+
+@HiltWorker
+internal class SyncWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val engine: SyncEngine,
+) : CoroutineWorker(context, params) {
+    override suspend fun doWork() = engine.sync().toResult(runAttemptCount)
+}
+
+@HiltWorker
+internal class OpenedWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val engine: SyncEngine,
+) : CoroutineWorker(context, params) {
+    override suspend fun doWork() = engine.reportOpens().toResult(runAttemptCount)
+}
+
+// With exponential backoff from 30 s, 12 attempts keep trying for about a day.
+internal fun SyncOutcome.toResult(attempts: Int, maxAttempts: Int = 12): ListenableWorker.Result = when (this) {
+    SyncOutcome.DONE -> ListenableWorker.Result.success()
+    SyncOutcome.RETRY -> if (attempts < maxAttempts) ListenableWorker.Result.retry() else ListenableWorker.Result.failure()
+    SyncOutcome.FAILED -> ListenableWorker.Result.failure()
+}

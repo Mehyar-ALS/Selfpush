@@ -2,17 +2,24 @@ package mby.selfpush
 
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.work.Configuration
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import mby.selfpush.core.data.LiveUpdates
 import mby.selfpush.core.data.SessionRepository
 import mby.selfpush.core.model.SessionState
 import mby.selfpush.core.push.PushRegistrar
+import mby.selfpush.inbox.SystemIncomingNotifier
 
 @HiltAndroidApp
 class SelfpushApplication : Application(), Configuration.Provider {
@@ -25,11 +32,18 @@ class SelfpushApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var pushRegistrar: PushRegistrar
 
+    @Inject
+    lateinit var liveUpdates: LiveUpdates
+
+    @Inject
+    lateinit var notifier: SystemIncomingNotifier
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
     override fun onCreate() {
         super.onCreate()
+        notifier.createChannel()
         // Register with the chosen distributor on every start while signed in
         // (the connector recommends it), and drop the registration once signed out.
         MainScope().launch {
@@ -40,6 +54,16 @@ class SelfpushApplication : Application(), Configuration.Provider {
                 .collect { signedIn ->
                     if (signedIn) pushRegistrar.refreshRegistration() else pushRegistrar.unregister()
                 }
+        }
+        // While any screen is visible, the live stream brings changes in at once.
+        val process = ProcessLifecycleOwner.get()
+        process.lifecycleScope.launch {
+            process.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                sessions.state
+                    .map { it is SessionState.SignedIn }
+                    .distinctUntilChanged()
+                    .collectLatest { signedIn -> if (signedIn) liveUpdates.run() }
+            }
         }
     }
 }

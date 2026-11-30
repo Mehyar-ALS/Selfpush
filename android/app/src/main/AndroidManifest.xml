@@ -38,6 +38,15 @@
             </intent-filter>
         </activity>
 
+        <!-- The notification's Copy and Open link buttons. -->
+        <activity
+            android:name=".inbox.NotificationActionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- WorkManager starts on demand with Hilt's worker factory
              (SelfpushApplication), not through App Startup. -->
         <provider

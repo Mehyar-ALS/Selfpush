@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dagger.hilt.android.AndroidEntryPoint
 import mby.selfpush.core.model.parseEnrollmentLink
+import mby.selfpush.inbox.SystemIncomingNotifier
 import mby.selfpush.navigation.IncomingLink
 import mby.selfpush.navigation.SelfpushApp
 import mby.selfpush.ui.theme.SelfpushTheme
@@ -17,27 +18,40 @@ import mby.selfpush.ui.theme.SelfpushTheme
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private var pendingLink by mutableStateOf<IncomingLink?>(null)
+    private var pendingPush by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // A recreated activity still carries the original intent, which was already used.
-        if (savedInstanceState == null) takeLink(intent)
+        if (savedInstanceState == null) takeIntent(intent)
         setContent {
             SelfpushTheme {
-                SelfpushApp(incomingLink = pendingLink, onLinkConsumed = { pendingLink = null })
+                SelfpushApp(
+                    incomingLink = pendingLink,
+                    onLinkConsumed = { pendingLink = null },
+                    openPush = pendingPush,
+                    onPushOpened = { pendingPush = null },
+                )
             }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        takeLink(intent)
+        takeIntent(intent)
     }
 
-    private fun takeLink(intent: Intent) {
-        if (intent.action != Intent.ACTION_VIEW) return
-        val data = intent.dataString ?: return
-        pendingLink = IncomingLink(parseEnrollmentLink(data, allowPrivateHttp = BuildConfig.DEBUG))
+    private fun takeIntent(intent: Intent) {
+        // Reopening from recents replays the intent that first started the app.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        when (intent.action) {
+            Intent.ACTION_VIEW -> {
+                val data = intent.dataString ?: return
+                pendingLink = IncomingLink(parseEnrollmentLink(data, allowPrivateHttp = BuildConfig.DEBUG))
+            }
+            SystemIncomingNotifier.ACTION_OPEN_PUSH ->
+                pendingPush = intent.getStringExtra(SystemIncomingNotifier.EXTRA_PUSH_ID)
+        }
     }
 }

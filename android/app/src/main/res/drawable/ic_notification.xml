@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher's paper plane as a one-colour status bar icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="50"
+    android:viewportHeight="50">
+    <group
+        android:translateX="-29"
+        android:translateY="-29">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M34,52 L76,34 L64,76 L54,62 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M54,62 L76,34 L48,70 Z" />
+    </group>
+</vector>

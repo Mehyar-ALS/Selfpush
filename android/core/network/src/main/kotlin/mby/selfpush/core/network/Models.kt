@@ -1,6 +1,7 @@
 package mby.selfpush.core.network
 
 import kotlinx.serialization.SerialName
+import mby.selfpush.core.model.InboxPush
 import kotlinx.serialization.Serializable
 
 /** The device credential and where it is valid. */
@@ -11,6 +12,12 @@ data class DeviceCredential(val server: String, val deviceId: String, val token:
 data class Enrolled(val credential: DeviceCredential, val deviceName: String, val username: String)
 
 data class Me(val username: String, val isAdmin: Boolean, val deviceName: String, val pushRegistered: Boolean)
+
+/** A page of the push list, newest first. [cursor] is where the event feed continues from. */
+data class PushPage(val pushes: List<InboxPush>, val cursor: Long, val hasMore: Boolean)
+
+/** A page of the event feed. [pushes] holds each changed push's current state, oldest event first. */
+data class EventPage(val pushes: List<InboxPush>, val cursor: Long, val hasMore: Boolean)
 
 @Serializable
 internal data class ExchangeRequest(val key: String, val name: String)
@@ -45,3 +52,51 @@ internal data class ErrorResponse(val error: ErrorBody)
 
 @Serializable
 internal data class ErrorBody(val code: String, val message: String = "")
+
+@Serializable
+internal data class PushJson(
+    val id: String,
+    val type: String,
+    val title: String = "",
+    val body: String = "",
+    val url: String? = null,
+    @SerialName("created_at") val createdAt: String,
+    val sender: SenderJson,
+    val recipients: List<RecipientJson> = emptyList(),
+)
+
+@Serializable
+internal data class SenderJson(
+    val kind: String,
+    @SerialName("device_id") val deviceId: String? = null,
+    @SerialName("device_name") val deviceName: String? = null,
+)
+
+@Serializable
+internal data class RecipientJson(
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("device_name") val deviceName: String = "",
+    val state: String,
+    val attempts: Int = 0,
+    @SerialName("sent_at") val sentAt: String? = null,
+    @SerialName("fetched_at") val fetchedAt: String? = null,
+    @SerialName("opened_at") val openedAt: String? = null,
+    @SerialName("last_error") val lastError: String? = null,
+)
+
+@Serializable
+internal data class PushListResponse(
+    val pushes: List<PushJson>,
+    val cursor: Long,
+    @SerialName("has_more") val hasMore: Boolean = false,
+)
+
+@Serializable
+internal data class EventJson(val seq: Long, val push: PushJson)
+
+@Serializable
+internal data class EventsResponse(
+    val events: List<EventJson>,
+    val cursor: Long,
+    @SerialName("has_more") val hasMore: Boolean = false,
+)

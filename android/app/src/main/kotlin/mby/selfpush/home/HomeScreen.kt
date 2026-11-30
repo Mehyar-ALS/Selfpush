@@ -1,13 +1,7 @@
 package mby.selfpush.home
 
-import android.Manifest
-import android.content.Intent
-import android.os.Build
-import android.provider.Settings
 import android.text.format.DateUtils
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -22,6 +16,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -38,11 +34,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,58 +45,27 @@ import mby.selfpush.R
 import mby.selfpush.core.model.PushProblem
 import mby.selfpush.core.model.PushStatus
 import mby.selfpush.core.push.DistributorState
+import mby.selfpush.ui.rememberNotificationAccess
 
 private const val DISTRIBUTORS_URL = "https://unifiedpush.org/users/distributors/"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    requestNotifications: Boolean,
-    onNotificationsRequested: () -> Unit,
+    onBack: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
-    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val snackbar = remember { SnackbarHostState() }
+    val notifications = rememberNotificationAccess()
 
-    var notificationsEnabled by remember { mutableStateOf(true) }
-    var permissionDenied by rememberSaveable { mutableStateOf(false) }
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
 
     LifecycleResumeEffect(activity) {
-        notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
         activity?.let(viewModel::onResume)
         onPauseOrDispose { }
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        notificationsEnabled = granted
-        permissionDenied = !granted
-    }
-    val askForNotifications = {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !permissionDenied) {
-            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            // After a denial Android stops showing the prompt, so send the user to settings.
-            context.startActivity(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-            )
-        }
-    }
-
-    // Asked in context, right after the first enrollment (android-plan.md section 7).
-    LaunchedEffect(requestNotifications) {
-        if (requestNotifications) {
-            onNotificationsRequested()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                !NotificationManagerCompat.from(context).areNotificationsEnabled()
-            ) {
-                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
     }
 
     val removeFailedText = stringResource(R.string.home_remove_failed)
@@ -113,7 +77,16 @@ fun HomeScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.device_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
+                    }
+                },
+            )
+        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { innerPadding ->
         Column(
@@ -149,10 +122,10 @@ fun HomeScreen(
                 )
             }
 
-            if (!notificationsEnabled) {
+            if (!notifications.enabled) {
                 Section(stringResource(R.string.home_notifications_title)) {
                     Text(stringResource(R.string.home_notifications_body))
-                    Button(onClick = askForNotifications) {
+                    Button(onClick = notifications::request) {
                         Text(stringResource(R.string.home_notifications_action))
                     }
                 }

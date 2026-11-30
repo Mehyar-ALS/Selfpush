@@ -3,6 +3,7 @@ package mby.selfpush.core.push
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
+import mby.selfpush.core.data.InboxScheduler
 import mby.selfpush.core.data.PushRepository
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.PushService
@@ -20,16 +21,19 @@ class SelfpushPushService : PushService() {
     @Inject
     lateinit var push: PushRepository
 
+    @Inject
+    lateinit var inbox: InboxScheduler
+
     override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) {
         runBlocking { push.onNewEndpoint(endpoint.url) }
     }
 
     override fun onMessage(message: PushMessage, instance: String) {
-        // The payload is only a hint to sync; content is fetched with the device credential (T5d).
+        // The payload is only a hint; content is fetched with the device credential.
         val signedIn = runBlocking {
             push.isSignedIn().also { if (it) push.onHint(System.currentTimeMillis()) }
         }
-        if (!signedIn) UnifiedPush.unregister(this, instance)
+        if (signedIn) inbox.sync() else UnifiedPush.unregister(this, instance)
     }
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) {

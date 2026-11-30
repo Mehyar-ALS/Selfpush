@@ -6,8 +6,8 @@ enrollment, and a note inbox**: a Go HTTP server, embedded web pages, SQLite
 database, persistent attachment directory, username/password or Authelia
 accounts, revocable device credentials, and plain-text notes and links sent
 from the website to enrolled phones over UnifiedPush. Files are not
-implemented, and the production Android client can enroll but does not show
-notes yet. There is no public registration.
+implemented, and the production Android client cannot send yet. There is no
+public registration.
 A disposable Android test app in `spikes/android-delivery` receives the notes.
 
 Notes and links are stored unencrypted in the server database, so do not send passwords
@@ -49,7 +49,10 @@ that lets CI builds update an installed copy.
 
 The production Android app is being built in `android/`. It can sign in with
 an enrollment key, register for UnifiedPush and sign itself out when the
-device is revoked; it does not show notes yet. The `Android app` workflow
+device is revoked. It shows received notes and links in an inbox that also
+works offline, posts a notification with **Copy** (and **Open link** for
+links) for each new item, and tells the server when an item is opened; it
+cannot send yet. The `Android app` workflow
 builds it when `android/`,
 `VERSION`, or the workflow changes, and attaches a debug APK ("Selfpush Dev",
 package `mby.selfpush.dev`) as the `selfpush-dev-<commit>` artifact. It
@@ -405,7 +408,8 @@ Do not pull that local-only tag from GHCR.
 
 ### Android app
 
-`android/` needs JDK 17 or newer and an Android SDK (`ANDROID_HOME` or
+`android/` needs JDK 21 or newer (the Robolectric unit tests run Android 37
+on the JVM) and an Android SDK (`ANDROID_HOME` or
 `local.properties`). The Android Gradle Plugin downloads the missing SDK
 platform (Android 37.2) and build tools once the SDK licenses are accepted.
 

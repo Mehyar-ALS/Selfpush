@@ -23,6 +23,9 @@ internal abstract class DataModule {
     @Binds
     abstract fun pushEndpointScheduler(impl: WorkManagerPushEndpointScheduler): PushEndpointScheduler
 
+    @Binds
+    abstract fun inboxScheduler(impl: WorkManagerInboxScheduler): InboxScheduler
+
     companion object {
         @Provides
         @Singleton

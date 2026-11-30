@@ -1,17 +1,14 @@
 package mby.selfpush.core.data
 
-import androidx.datastore.core.DataStore
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
+import java.time.Instant
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
+import mby.selfpush.core.database.RoomInboxStore
+import mby.selfpush.core.database.SelfpushDatabase
+import mby.selfpush.core.model.InboxPush
 import mby.selfpush.core.model.PushProblem
+import mby.selfpush.core.model.PushType
+import mby.selfpush.core.model.Sender
 import mby.selfpush.core.model.Session
 import mby.selfpush.core.model.SessionState
 import mby.selfpush.core.model.SignOutReason
@@ -26,35 +23,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
-/**
- * Keeps the state as serialized bytes so every write goes through [LocalStateSerializer].
- * The file-backed DataStore can't be used here: its Android build renames with
- * File.renameTo, which fails on Windows hosts once the target file exists.
- */
-private class InMemoryStore : DataStore<LocalState> {
-    private val mutex = Mutex()
-    private val bytes = MutableStateFlow(encode(LocalStateSerializer.defaultValue))
-
-    override val data: Flow<LocalState> = bytes.map(::decode)
-
-    fun raw() = bytes.value.decodeToString()
-
-    override suspend fun updateData(transform: suspend (t: LocalState) -> LocalState): LocalState =
-        mutex.withLock {
-            val updated = transform(decode(bytes.value))
-            bytes.value = encode(updated)
-            updated
-        }
-
-    private fun decode(value: ByteArray) =
-        runBlocking { LocalStateSerializer.readFrom(ByteArrayInputStream(value)) }
-
-    private fun encode(value: LocalState) = ByteArrayOutputStream()
-        .also { runBlocking { LocalStateSerializer.writeTo(value, it) } }
-        .toByteArray()
-}
-
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class SessionRepositoryTest {
     private val server = MockWebServer()
     private val cipher = FakeCipher()
@@ -62,6 +36,8 @@ class SessionRepositoryTest {
     private lateinit var store: InMemoryStore
     private lateinit var sessions: SessionRepository
     private lateinit var push: PushRepository
+    private lateinit var database: SelfpushDatabase
+    private lateinit var inbox: RoomInboxStore
     private lateinit var base: String
 
     private val token = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -73,13 +49,15 @@ class SessionRepositoryTest {
         store = InMemoryStore()
         val api = SelfpushApi(selfpushHttpClient())
         val scheduler = PushEndpointScheduler { scheduled++ }
-        sessions = SessionRepository(store, cipher, api, scheduler)
+        inMemoryInbox().let { (db, s) -> database = db; inbox = s }
+        sessions = SessionRepository(store, cipher, api, scheduler, inbox)
         push = PushRepository(store, sessions, api, scheduler)
     }
 
     @After
     fun tearDown() {
         server.close()
+        database.close()
     }
 
     private fun respond(code: Int, body: String = "") =
@@ -132,6 +110,7 @@ class SessionRepositoryTest {
     @Test
     fun aRevokedCredentialSignsOutAndForgetsTheKey() = runTest {
         enroll()
+        inbox.replaceAll(listOf(note("p1")), cursor = 3)
         respond(401, error("DEVICE_REVOKED"))
 
         assertEquals(RefreshResult.SIGNED_OUT, sessions.refresh())
@@ -140,7 +119,13 @@ class SessionRepositoryTest {
         assertNull(store.data.first().session)
         assertTrue(cipher.forgotten)
         assertEquals("Bearer $token", server.takeRequest().headers["Authorization"])
+        assertEquals(emptyList<Any>(), inbox.observeAll().first())
+        assertNull(inbox.cursor())
     }
+
+    private fun note(id: String) = InboxPush(
+        id, PushType.NOTE, "t", "b", null, Instant.EPOCH, Sender(Sender.Kind.WEB, null, null), emptyList(),
+    )
 
     @Test
     fun aRevocationNoticedByThePushWorkerSignsOutToo() = runTest {
@@ -265,19 +250,5 @@ class SessionRepositoryTest {
         enroll()
 
         assertEquals(before + 1, scheduled)
-    }
-
-    private class FakeCipher : TokenCipher {
-        var broken = false
-        var forgotten = false
-
-        override fun seal(token: String) = "sealed:" + token.reversed()
-
-        override fun open(sealed: String) =
-            if (broken) null else sealed.removePrefix("sealed:").reversed()
-
-        override fun forget() {
-            forgotten = true
-        }
     }
 }

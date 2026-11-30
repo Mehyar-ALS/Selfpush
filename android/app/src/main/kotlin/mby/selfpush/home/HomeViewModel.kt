@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -21,6 +20,7 @@ import mby.selfpush.core.model.Session
 import mby.selfpush.core.model.SessionState
 import mby.selfpush.core.push.DistributorState
 import mby.selfpush.core.push.PushRegistrar
+import mby.selfpush.push.PushSetup
 
 data class HomeUiState(
     val session: Session? = null,
@@ -41,8 +41,9 @@ private data class HomeLocal(
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val sessions: SessionRepository,
-    private val push: PushRepository,
+    push: PushRepository,
     private val registrar: PushRegistrar,
+    private val pushSetup: PushSetup,
 ) : ViewModel() {
     private val local = MutableStateFlow(HomeLocal())
 
@@ -65,13 +66,9 @@ class HomeViewModel @Inject constructor(
      */
     fun onResume(activity: Activity) {
         viewModelScope.launch { sessions.refresh() }
-        val state = registrar.distributorState()
-        local.update { it.copy(distributor = state) }
-        if (state is DistributorState.Ready) {
-            viewModelScope.launch {
-                val status = push.status.first()
-                if (status.endpoint == null || status.problem != null) connect(activity)
-            }
+        viewModelScope.launch {
+            val state = pushSetup.connectIfNeeded(activity) { refreshDistributor() }
+            local.update { it.copy(distributor = state) }
         }
     }
 

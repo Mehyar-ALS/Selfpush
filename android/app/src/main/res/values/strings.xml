@@ -38,7 +38,7 @@
 
     <!-- Home -->
     <string name="home_account_disabled">Your account is disabled on the server. Pushes are paused until an administrator enables it again.</string>
-    <string name="home_device_title">This phone</string>
+    <string name="home_device_title">Account</string>
     <string name="home_device_summary">%1$s, signed in as %2$s</string>
     <string name="home_push_title">Push delivery</string>
     <string name="home_push_checking">Checking for a UnifiedPush distributor…</string>
@@ -63,4 +63,48 @@
     <string name="home_remove_confirm">Remove</string>
     <string name="home_remove_cancel">Cancel</string>
     <string name="home_remove_failed">Could not reach the server. Try again when online, or remove this phone on the website.</string>
+
+    <string name="back">Back</string>
+    <string name="device_title">This phone</string>
+
+    <!-- Inbox -->
+    <string name="inbox_overline">%1$s · %2$s</string>
+    <string name="inbox_from_web">From the website</string>
+    <string name="inbox_from_device">From %1$s</string>
+    <string name="inbox_from_removed">From a removed device</string>
+    <string name="inbox_to">To %1$s</string>
+    <string name="inbox_unread">Unread</string>
+    <string name="time_just_now">just now</string>
+    <string name="inbox_empty_title">Nothing here yet</string>
+    <string name="inbox_empty_body">Notes and links you send to this phone from the website show up here.</string>
+    <string name="inbox_offline">Cannot reach the server, so this is the saved list. Pull down to try again.</string>
+    <string name="inbox_notifications_off">Notifications are off, so new pushes arrive without telling you.</string>
+    <string name="inbox_notifications_action">Allow</string>
+    <string name="inbox_push_not_ready">Push delivery is not set up, so new pushes only show up while the app is open.</string>
+    <string name="inbox_push_not_ready_action">Set up</string>
+
+    <!-- A push -->
+    <string name="push_type_note">Note</string>
+    <string name="push_type_link">Link</string>
+    <string name="push_copy">Copy</string>
+    <string name="push_open_link">Open link</string>
+    <string name="push_copied">Copied</string>
+    <string name="push_no_browser">No app on this phone can open this link.</string>
+    <string name="detail_meta">%1$s, %2$s</string>
+    <string name="detail_missing">This push is no longer available.</string>
+    <string name="detail_delivery">Delivery</string>
+    <string name="detail_this_phone">%1$s (this phone)</string>
+    <string name="recipient_opened">Opened on device %1$s</string>
+    <string name="recipient_received">Received by device %1$s</string>
+    <string name="recipient_sent">Sent to push service</string>
+    <string name="recipient_retrying">Retrying</string>
+    <string name="recipient_retrying_error">Retrying: %1$s</string>
+    <string name="recipient_pending">Waiting to send</string>
+    <string name="recipient_failed">Push failed</string>
+    <string name="recipient_failed_error">Push failed: %1$s</string>
+    <string name="recipient_no_endpoint">Device has no push registration</string>
+
+    <!-- Notifications -->
+    <string name="channel_incoming">Pushes</string>
+    <string name="channel_incoming_description">Notes and links sent to this phone</string>
 </resources>

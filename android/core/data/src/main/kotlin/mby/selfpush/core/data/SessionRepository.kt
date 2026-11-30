@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import mby.selfpush.core.database.InboxStore
 import mby.selfpush.core.model.Session
 import mby.selfpush.core.model.SessionState
 import mby.selfpush.core.model.SignOutReason
@@ -50,6 +51,7 @@ class SessionRepository @Inject internal constructor(
     private val cipher: TokenCipher,
     private val api: SelfpushApi,
     private val scheduler: PushEndpointScheduler,
+    private val inbox: InboxStore,
 ) {
     val state: Flow<SessionState> = store.data.map { it.toSessionState() }.distinctUntilChanged()
 
@@ -67,6 +69,8 @@ class SessionRepository @Inject internal constructor(
             api.revokeSelf(enrolled.credential)
             return EnrollResult.Failed(EnrollFailure.KEYSTORE)
         }
+        // The inbox belongs to one enrollment; a new one starts empty.
+        inbox.clear()
         val updated = store.updateData { current ->
             LocalState(
                 session = StoredSession(
@@ -179,7 +183,10 @@ class SessionRepository @Inject internal constructor(
                 )
             }
         }
-        if (cleared) cipher.forget()
+        if (cleared) {
+            cipher.forget()
+            inbox.clear()
+        }
     }
 
     private fun enrollFailure(error: ApiResult.HttpError) = when (error.code) {

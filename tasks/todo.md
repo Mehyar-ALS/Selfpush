@@ -455,6 +455,26 @@ website, and see the app return to onboarding.
 
 - [ ] Complete
 
+Progress: Implemented and checked on an API 37 emulator against a local
+server: a note and a link sent from the website appear live, post a
+notification (Copy, plus Open link for links), and opening one shows the
+detail screen and turns the website's status to "Opened on device". With the
+server stopped, the inbox shows the saved list under a "Cannot reach the
+server" banner. Unit tests cover the sync engine (first sync over several
+pages, each push announced once, expired cursor reload, unreachable server,
+pushes deleted on the server, queued opens, revocation, signed out) and the
+inbox API client. Waiting for the phone test against the deployed instance.
+Decisions:
+- `:core:database` holds the Room 3 inbox (pushes, recipients, sync state).
+  Its schema is exported to `core/database/schemas` for later migrations.
+- A push gets a notification only if this phone has not yet fetched it from
+  the server, and only once; reloading the list does not announce old pushes.
+- Opens are recorded in Room first and sent by a WorkManager job that waits
+  for network, so they survive being offline.
+- Notifications are also posted while the inbox is on screen, and Android's
+  own suggested actions are turned off so they do not duplicate Open link.
+- Local unit tests need JDK 21: Robolectric runs Android 37 on the JVM.
+
 Acceptance: Room holds pushes, recipients, and the event cursor. `SyncEngine`
 applies `GET /api/v1/events?cursor=` pages and the cursor in one transaction
 (applying a page twice changes nothing). `410` rebuilds from
