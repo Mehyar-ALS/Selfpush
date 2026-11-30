@@ -21,6 +21,21 @@ data class OutgoingPush(
     val title: String,
     val body: String,
     val url: String?,
+    /** Set for file pushes only. */
+    val file: OutgoingFile? = null,
+)
+
+/**
+ * A file waiting to be sent. [path] is the app's own copy: what another app
+ * shares is readable only while the share screen is open.
+ */
+data class OutgoingFile(
+    val path: String,
+    val name: String,
+    val mediaType: String,
+    val size: Long,
+    /** Lowercase hex of the copy; the server checks the upload against it. */
+    val sha256: String,
 )
 
 enum class OutboxState { PENDING, SENDING, FAILED }
@@ -38,6 +53,8 @@ data class OutboxEntry(
     /** Why the server refused it; null while it is still being sent or when it [expired]. */
     val error: String?,
     val createdAt: Instant,
+    /** The server's upload for the push's file once reserved; every attempt reuses it while it lasts. */
+    val uploadId: String? = null,
 ) {
     /**
      * Not sent before the server would forget its key, so it is never resent:
@@ -52,6 +69,13 @@ object PushLimits {
     const val MAX_BODY = 10_000
     const val MAX_URL = 2048
 }
+
+/**
+ * Turns a shared file, and any text shared with it, into a push. The file's
+ * name stands in for the title unless the sharing app gave a subject.
+ */
+fun sharedFilePush(file: OutgoingFile, text: String?, subject: String?): OutgoingPush =
+    OutgoingPush(PushType.FILE, cleanTitle(subject.orEmpty()), text.orEmpty().replace("\r\n", "\n").trim(), null, file)
 
 /**
  * Turns shared text into a push. Text holding exactly one web address becomes

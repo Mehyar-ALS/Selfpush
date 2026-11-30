@@ -1,6 +1,8 @@
 package mby.selfpush.share
 
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -36,7 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +54,7 @@ import mby.selfpush.core.model.PushLimits
 import mby.selfpush.core.model.SendTarget
 import mby.selfpush.core.model.tooLong
 import mby.selfpush.inbox.displayTitle
+import mby.selfpush.inbox.fileSummary
 import mby.selfpush.inbox.preview
 import mby.selfpush.inbox.targetLabel
 import mby.selfpush.inbox.typeLabel
@@ -72,6 +78,8 @@ class ShareActivity : ComponentActivity() {
         viewModel.open(
             intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
             intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString(),
+            sharedStream(intent),
+            intent.type,
         )
         setContent {
             SelfpushTheme {
@@ -79,6 +87,14 @@ class ShareActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun sharedStream(intent: Intent): Uri? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
 
     private fun openApp() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -118,6 +134,18 @@ private fun ShareSheet(viewModel: ShareViewModel, onClose: () -> Unit, onOpenApp
             when {
                 !ui.loaded -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                 !ui.signedIn -> Problem(stringResource(R.string.share_signed_out), stringResource(R.string.share_open_app), onOpenApp)
+                ui.accountDisabled && push == null ->
+                    Problem(stringResource(R.string.home_account_disabled), stringResource(R.string.share_close), onClose)
+                ui.preparing -> Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(Modifier.size(24.dp))
+                    Text(stringResource(R.string.share_preparing), Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyMedium)
+                }
+                ui.unreadable -> Problem(stringResource(R.string.share_unreadable), stringResource(R.string.share_close), onClose)
                 push == null -> Problem(stringResource(R.string.share_nothing), stringResource(R.string.share_close), onClose)
                 push.tooLong -> {
                     Preview(push)
@@ -141,11 +169,22 @@ private fun ShareSheet(viewModel: ShareViewModel, onClose: () -> Unit, onOpenApp
 @Composable
 private fun Preview(push: OutgoingPush) {
     val resources = LocalResources.current
-    val preview = push.preview()
+    val context = LocalContext.current
+    val file = push.file
+    val preview = if (file != null) push.body.trim() else push.preview()
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(resources.typeLabel(push.type), style = MaterialTheme.typography.labelMedium)
             Text(push.displayTitle(), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (file != null) {
+                Text(
+                    context.fileSummary(file.name, file.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (preview.isNotBlank()) {
                 Text(preview, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
             }

@@ -538,7 +538,7 @@ the network toggled during the send, confirming one item arrives on the web.
 - [ ] Complete
 
 Progress: The server side is done and checked in a local browser; the
-Android side is next. Files go through a reserved upload (`POST
+Android side is built and unit-tested (see below). Files go through a reserved upload (`POST
 /api/v1/uploads`), a streamed `PUT` of the bytes, and a SHA-256 completion,
 then a `"type":"file"` push. The web inbox sends one file through the same
 form, checks its size before submitting, and lists files with a download
@@ -558,6 +558,28 @@ Decisions:
   hours. At most 4 uploads and 16 downloads run at once.
 - A push carries a link or a file, not both. An expired file keeps its push
   and shows as expired.
+
+Android: one file can be shared into Selfpush from any app. The share screen
+copies it into the app (only `content://` sources, so another app can't make
+it send Selfpush's own private files) and queues it. The outbox then
+reserves, uploads, completes and sends it, and survives restarts and
+retries; the copy is deleted once the server has it. A received file shows
+its name and size and downloads into Downloads through MediaStore, checked
+against its size and SHA-256; an expired file says so. The engine and API
+tests cover the upload steps, retries, a wrong checksum, an expired
+reservation, a refused file, and damaged, short and oversized downloads.
+Still to do: the manual phone-to-web transfer and hash check.
+Known limits:
+- Sharing several files at once (`ACTION_SEND_MULTIPLE`) is not supported.
+- The phone does not know the server's size limit, so it copies a large
+  file before the server refuses it; the outbox then shows the server's
+  reason.
+- Uploads run as expedited background work, which Android may stop; a
+  stopped upload is sent again in full. There is no foreground service yet.
+- A download stops when its screen is left, and the screen does not
+  remember a finished download after it is left.
+- An upload abandoned after its reservation expires on the server after 24
+  hours.
 
 Description: Add a bounded streaming upload and authenticated download path.
 

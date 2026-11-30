@@ -76,7 +76,7 @@
     <string name="inbox_unread">Unread</string>
     <string name="time_just_now">just now</string>
     <string name="inbox_empty_title">Nothing here yet</string>
-    <string name="inbox_empty_body">Notes and links you send to this phone from the website show up here.</string>
+    <string name="inbox_empty_body">Notes, links and files you send to this phone from the website show up here.</string>
     <string name="inbox_offline">Cannot reach the server, so this is the saved list. Pull down to try again.</string>
     <string name="inbox_notifications_off">Notifications are off, so new pushes arrive without telling you.</string>
     <string name="inbox_notifications_action">Allow</string>
@@ -103,15 +103,27 @@
     <string name="share_signed_out">Sign this phone in to Selfpush before sharing to it.</string>
     <string name="share_open_app">Open Selfpush</string>
     <string name="share_nothing">There is no text to send in what was shared.</string>
+    <string name="share_preparing">Getting the file ready…</string>
+    <string name="share_unreadable">Selfpush could not read the shared file. Try sharing it again, or from another app.</string>
     <string name="share_too_long">This is too long to send. A push holds up to %1$s characters.</string>
 
     <!-- A push -->
     <string name="push_type_note">Note</string>
     <string name="push_type_link">Link</string>
+    <string name="push_type_file">File</string>
     <string name="push_copy">Copy</string>
     <string name="push_open_link">Open link</string>
     <string name="push_copied">Copied</string>
     <string name="push_no_browser">No app on this phone can open this link.</string>
+    <string name="file_summary">%1$s, %2$s</string>
+    <string name="file_no_app">No app on this phone can open this file.</string>
+    <string name="file_download">Download</string>
+    <string name="file_downloading">Downloading…</string>
+    <string name="file_open">Open</string>
+    <string name="file_saved">Saved to Downloads</string>
+    <string name="file_expired">This file has expired and is no longer on the server.</string>
+    <string name="file_download_failed">Could not download the file: %1$s</string>
+    <string name="file_download_failed_network">Could not reach the server to download the file. Check your connection and try again.</string>
     <string name="detail_meta">%1$s, %2$s</string>
     <string name="detail_missing">This push is no longer available.</string>
     <string name="detail_delivery">Delivery</string>
@@ -128,5 +140,5 @@
 
     <!-- Notifications -->
     <string name="channel_incoming">Pushes</string>
-    <string name="channel_incoming_description">Notes and links sent to this phone</string>
+    <string name="channel_incoming_description">Notes, links and files sent to this phone</string>
 </resources>

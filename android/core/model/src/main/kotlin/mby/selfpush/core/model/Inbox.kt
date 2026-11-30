@@ -2,7 +2,7 @@ package mby.selfpush.core.model
 
 import java.time.Instant
 
-enum class PushType { NOTE, LINK }
+enum class PushType { NOTE, LINK, FILE }
 
 /** Who created a push: the website, or one of the user's devices. */
 data class Sender(
@@ -37,12 +37,32 @@ data class InboxPush(
     val createdAt: Instant,
     val sender: Sender,
     val recipients: List<Recipient>,
+    /** Set for file pushes only. */
+    val file: PushFile? = null,
 ) {
     fun recipient(deviceId: String): Recipient? = recipients.firstOrNull { it.deviceId == deviceId }
 
-    /** The text Copy puts on the clipboard: the link for links, the body for notes. */
+    /** The text Copy puts on the clipboard: the link for links, the body for notes and files. */
     val copyText: String
         get() = if (type == PushType.LINK && url != null) url else body
+}
+
+/**
+ * The file of a file push. The server keeps its content until [expiresAt];
+ * after that, or once [expired] is set, only the description is left.
+ */
+data class PushFile(
+    val id: String,
+    val name: String,
+    /** What the sender said the file is. The server does not check it, so it is only a hint. */
+    val mediaType: String,
+    val size: Long,
+    /** Lowercase hex; a download is kept only if it matches. */
+    val sha256: String,
+    val expiresAt: Instant,
+    val expired: Boolean,
+) {
+    fun availableAt(now: Instant): Boolean = !expired && now.isBefore(expiresAt)
 }
 
 /** A push seen from this device. */

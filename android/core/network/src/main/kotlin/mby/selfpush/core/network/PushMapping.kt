@@ -5,6 +5,7 @@ import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 import mby.selfpush.core.model.DeliveryState
 import mby.selfpush.core.model.InboxPush
+import mby.selfpush.core.model.PushFile
 import mby.selfpush.core.model.PushType
 import mby.selfpush.core.model.Recipient
 import mby.selfpush.core.model.Sender
@@ -18,9 +19,14 @@ internal fun PushJson.toModel(): InboxPush? {
     if (id.isBlank()) return null
     val created = parseTime(createdAt) ?: return null
     val recipients = recipients.map { it.toModel() ?: return null }
+    val attached = if (type == "file" && file != null) file.toModel() ?: return null else null
     return InboxPush(
         id = id,
-        type = if (type == "link" && url != null) PushType.LINK else PushType.NOTE,
+        type = when {
+            type == "link" && url != null -> PushType.LINK
+            attached != null -> PushType.FILE
+            else -> PushType.NOTE
+        },
         title = title,
         body = body,
         url = url,
@@ -31,6 +37,26 @@ internal fun PushJson.toModel(): InboxPush? {
             deviceName = sender.deviceName?.takeIf(String::isNotEmpty),
         ),
         recipients = recipients,
+        file = attached,
+    )
+}
+
+internal fun UploadJson.toModel(): Upload? {
+    if (id.isBlank()) return null
+    val state = UploadState.entries.firstOrNull { it.name.equals(state, ignoreCase = true) } ?: return null
+    return Upload(id, state)
+}
+
+private fun FileJson.toModel(): PushFile? {
+    if (id.isBlank() || size < 0) return null
+    return PushFile(
+        id = id,
+        name = name.ifBlank { "file" },
+        mediaType = mediaType.ifBlank { "application/octet-stream" },
+        size = size,
+        sha256 = sha256.lowercase(),
+        expiresAt = parseTime(expiresAt) ?: return null,
+        expired = expired,
     )
 }
 

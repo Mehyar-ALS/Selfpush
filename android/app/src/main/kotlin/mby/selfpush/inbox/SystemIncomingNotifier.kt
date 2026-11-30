@@ -62,7 +62,9 @@ class SystemIncomingNotifier @Inject constructor(
             // The app adds its own Copy and Open link actions; system suggestions would duplicate them.
             .setAllowSystemGeneratedContextualActions(false)
             .setContentIntent(openIntent(push.id))
-            .addAction(0, context.getString(R.string.push_copy), actionIntent(push.id, ACTION_COPY))
+        if (push.copyText.isNotBlank()) {
+            builder.addAction(0, context.getString(R.string.push_copy), actionIntent(push.id, ACTION_COPY))
+        }
         if (push.webLink() != null) {
             builder.addAction(0, context.getString(R.string.push_open_link), actionIntent(push.id, ACTION_OPEN_LINK))
         }

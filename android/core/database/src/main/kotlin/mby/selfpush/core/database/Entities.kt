@@ -19,6 +19,14 @@ data class PushEntity(
     @ColumnInfo(name = "sender_kind") val senderKind: String,
     @ColumnInfo(name = "sender_device_id") val senderDeviceId: String?,
     @ColumnInfo(name = "sender_device_name") val senderDeviceName: String?,
+    /** The file columns are all set for a file push and all null otherwise. */
+    @ColumnInfo(name = "file_id") val fileId: String? = null,
+    @ColumnInfo(name = "file_name") val fileName: String? = null,
+    @ColumnInfo(name = "file_media_type") val fileMediaType: String? = null,
+    @ColumnInfo(name = "file_size") val fileSize: Long? = null,
+    @ColumnInfo(name = "file_sha256") val fileSha256: String? = null,
+    @ColumnInfo(name = "file_expires_at") val fileExpiresAt: Long? = null,
+    @ColumnInfo(name = "file_expired") val fileExpired: Boolean? = null,
 )
 
 /** A push's recipients are replaced as a whole whenever the push is stored. */
@@ -88,6 +96,13 @@ data class OutboxEntity(
     val state: String,
     val error: String?,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    /** The file columns are all set for a file push and all null otherwise. */
+    @ColumnInfo(name = "file_path") val filePath: String? = null,
+    @ColumnInfo(name = "file_name") val fileName: String? = null,
+    @ColumnInfo(name = "file_media_type") val fileMediaType: String? = null,
+    @ColumnInfo(name = "file_size") val fileSize: Long? = null,
+    @ColumnInfo(name = "file_sha256") val fileSha256: String? = null,
+    @ColumnInfo(name = "upload_id") val uploadId: String? = null,
 )
 
 data class PushWithRecipients(

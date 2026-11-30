@@ -45,6 +45,36 @@ internal data class CreatePushRequest(
     val url: String?,
     @SerialName("device_ids") val deviceIds: List<String>?,
     @SerialName("all_devices") val allDevices: Boolean?,
+    @SerialName("upload_id") val uploadId: String? = null,
+)
+
+/** Where an upload is on the server: reserved, then uploaded, complete once checked, attached once sent. */
+enum class UploadState { RESERVED, UPLOADED, COMPLETE, ATTACHED, EXPIRED }
+
+data class Upload(val id: String, val state: UploadState)
+
+@Serializable
+internal data class ReserveUploadRequest(
+    @SerialName("file_name") val fileName: String,
+    @SerialName("media_type") val mediaType: String,
+    val size: Long,
+)
+
+@Serializable
+internal data class CompleteUploadRequest(val sha256: String)
+
+@Serializable
+internal data class UploadJson(val id: String, val state: String)
+
+@Serializable
+internal data class FileJson(
+    val id: String,
+    val name: String = "",
+    @SerialName("media_type") val mediaType: String = "",
+    val size: Long = 0,
+    val sha256: String = "",
+    @SerialName("expires_at") val expiresAt: String,
+    val expired: Boolean = false,
 )
 
 @Serializable
@@ -78,6 +108,7 @@ internal data class PushJson(
     @SerialName("created_at") val createdAt: String,
     val sender: SenderJson,
     val recipients: List<RecipientJson> = emptyList(),
+    val file: FileJson? = null,
 )
 
 @Serializable

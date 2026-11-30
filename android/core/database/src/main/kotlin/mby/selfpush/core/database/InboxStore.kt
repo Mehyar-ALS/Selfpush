@@ -9,7 +9,9 @@ import mby.selfpush.core.model.DeliveryState
 import mby.selfpush.core.model.InboxPush
 import mby.selfpush.core.model.OutboxEntry
 import mby.selfpush.core.model.OutboxState
+import mby.selfpush.core.model.OutgoingFile
 import mby.selfpush.core.model.OutgoingPush
+import mby.selfpush.core.model.PushFile
 import mby.selfpush.core.model.PushType
 import mby.selfpush.core.model.Recipient
 import mby.selfpush.core.model.SendTarget
@@ -57,6 +59,12 @@ interface InboxStore {
 
     suspend fun setOutboxState(key: String, state: OutboxState, error: String? = null)
 
+    /** Records the server's upload for a file send, or forgets it once it expired. */
+    suspend fun setUploadId(key: String, uploadId: String?)
+
+    /** The local copies that outbox entries still need. */
+    suspend fun outboxFiles(): Set<String>
+
     suspend fun completeSend(key: String, push: InboxPush)
 
     suspend fun removeFromOutbox(key: String)
@@ -102,6 +110,10 @@ class RoomInboxStore @Inject constructor(private val dao: InboxDao) : InboxStore
     override suspend fun setOutboxState(key: String, state: OutboxState, error: String?) =
         dao.setOutboxState(key, state.name, error)
 
+    override suspend fun setUploadId(key: String, uploadId: String?) = dao.setUploadId(key, uploadId)
+
+    override suspend fun outboxFiles() = dao.outboxFiles().toSet()
+
     override suspend fun completeSend(key: String, push: InboxPush) = dao.completeSend(key, push.toEntity())
 
     override suspend fun removeFromOutbox(key: String) = dao.deleteOutbox(key)
@@ -120,17 +132,33 @@ internal fun OutboxEntry.toEntity() = OutboxEntity(
     state = state.name,
     error = error,
     createdAt = createdAt.toEpochMilli(),
+    filePath = push.file?.path,
+    fileName = push.file?.name,
+    fileMediaType = push.file?.mediaType,
+    fileSize = push.file?.size,
+    fileSha256 = push.file?.sha256,
+    uploadId = uploadId,
 )
 
-internal fun OutboxEntity.toModel() = OutboxEntry(
-    key = key,
-    push = OutgoingPush(enumOr(type, PushType.NOTE), title, body, url),
-    target = targetDeviceId?.let { SendTarget.Device(it, targetDeviceName.orEmpty()) } ?: SendTarget.AllDevices,
-    // A state this version doesn't know is resent; the key makes that safe.
-    state = enumOr(state, OutboxState.SENDING),
-    error = error,
-    createdAt = Instant.ofEpochMilli(createdAt),
-)
+internal fun OutboxEntity.toModel(): OutboxEntry {
+    val file = if (filePath != null && fileName != null && fileMediaType != null && fileSize != null && fileSha256 != null) {
+        OutgoingFile(filePath, fileName, fileMediaType, fileSize, fileSha256)
+    } else {
+        null
+    }
+    // A file send missing its file can't go out; NOTE sends its text, which is the closest safe reading.
+    val type = enumOr(type, PushType.NOTE).let { if (it == PushType.FILE && file == null) PushType.NOTE else it }
+    return OutboxEntry(
+        key = key,
+        push = OutgoingPush(type, title, body, url, file),
+        target = targetDeviceId?.let { SendTarget.Device(it, targetDeviceName.orEmpty()) } ?: SendTarget.AllDevices,
+        // A state this version doesn't know is resent; the key makes that safe.
+        state = enumOr(state, OutboxState.SENDING),
+        error = error,
+        createdAt = Instant.ofEpochMilli(createdAt),
+        uploadId = uploadId,
+    )
+}
 
 internal fun InboxPush.toEntity() = PushWithRecipients(
     push = PushEntity(
@@ -143,6 +171,13 @@ internal fun InboxPush.toEntity() = PushWithRecipients(
         senderKind = sender.kind.name,
         senderDeviceId = sender.deviceId,
         senderDeviceName = sender.deviceName,
+        fileId = file?.id,
+        fileName = file?.name,
+        fileMediaType = file?.mediaType,
+        fileSize = file?.size,
+        fileSha256 = file?.sha256,
+        fileExpiresAt = file?.expiresAt?.toEpochMilli(),
+        fileExpired = file?.expired,
     ),
     recipients = recipients.mapIndexed { index, r ->
         RecipientEntity(
@@ -161,26 +196,41 @@ internal fun InboxPush.toEntity() = PushWithRecipients(
     local = null,
 )
 
-internal fun PushWithRecipients.toModel() = InboxPush(
-    id = push.id,
-    type = enumOr(push.type, PushType.NOTE),
-    title = push.title,
-    body = push.body,
-    url = push.url,
-    createdAt = Instant.ofEpochMilli(push.createdAt),
-    sender = Sender(enumOr(push.senderKind, Sender.Kind.WEB), push.senderDeviceId, push.senderDeviceName),
-    recipients = recipients.sortedBy { it.position }.map { r ->
-        Recipient(
-            deviceId = r.deviceId,
-            deviceName = r.deviceName,
-            state = enumOr(r.state, DeliveryState.PENDING),
-            attempts = r.attempts,
-            sentAt = r.sentAt?.let(Instant::ofEpochMilli),
-            fetchedAt = r.fetchedAt?.let(Instant::ofEpochMilli),
-            openedAt = r.openedAt?.let(Instant::ofEpochMilli),
-            lastError = r.lastError,
-        )
-    },
+internal fun PushWithRecipients.toModel(): InboxPush {
+    val file = push.toFile()
+    val type = enumOr(push.type, PushType.NOTE).let { if (it == PushType.FILE && file == null) PushType.NOTE else it }
+    return InboxPush(
+        id = push.id,
+        type = type,
+        title = push.title,
+        body = push.body,
+        url = push.url,
+        createdAt = Instant.ofEpochMilli(push.createdAt),
+        sender = Sender(enumOr(push.senderKind, Sender.Kind.WEB), push.senderDeviceId, push.senderDeviceName),
+        recipients = recipients.sortedBy { it.position }.map { r ->
+            Recipient(
+                deviceId = r.deviceId,
+                deviceName = r.deviceName,
+                state = enumOr(r.state, DeliveryState.PENDING),
+                attempts = r.attempts,
+                sentAt = r.sentAt?.let(Instant::ofEpochMilli),
+                fetchedAt = r.fetchedAt?.let(Instant::ofEpochMilli),
+                openedAt = r.openedAt?.let(Instant::ofEpochMilli),
+                lastError = r.lastError,
+            )
+        },
+        file = file,
+    )
+}
+
+private fun PushEntity.toFile(): PushFile? = PushFile(
+    id = fileId ?: return null,
+    name = fileName ?: return null,
+    mediaType = fileMediaType ?: return null,
+    size = fileSize ?: return null,
+    sha256 = fileSha256 ?: return null,
+    expiresAt = Instant.ofEpochMilli(fileExpiresAt ?: return null),
+    expired = fileExpired ?: return null,
 )
 
 private fun PushWithRecipients.toStored() =

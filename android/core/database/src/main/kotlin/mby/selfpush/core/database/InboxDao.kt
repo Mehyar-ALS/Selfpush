@@ -105,6 +105,12 @@ abstract class InboxDao {
     @Query("UPDATE outbox SET state = :state, error = :error WHERE idempotency_key = :key")
     abstract suspend fun setOutboxState(key: String, state: String, error: String?)
 
+    @Query("UPDATE outbox SET upload_id = :uploadId WHERE idempotency_key = :key")
+    abstract suspend fun setUploadId(key: String, uploadId: String?)
+
+    @Query("SELECT file_path FROM outbox WHERE file_path IS NOT NULL")
+    abstract suspend fun outboxFiles(): List<String>
+
     @Query("DELETE FROM outbox WHERE idempotency_key = :key")
     abstract suspend fun deleteOutbox(key: String)
 

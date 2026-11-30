@@ -24,10 +24,16 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import mby.selfpush.core.model.AccountDevice
 import mby.selfpush.core.model.InboxPush
+import mby.selfpush.core.model.OutgoingFile
 import mby.selfpush.core.model.OutgoingPush
+import mby.selfpush.core.model.PushFile
 import mby.selfpush.core.model.PushType
 import mby.selfpush.core.model.SendTarget
 import okhttp3.Call
+import okhttp3.RequestBody.Companion.asRequestBody
+import java.io.File
+import java.io.OutputStream
+import java.security.MessageDigest
 
 /** The Selfpush device API. It keeps no state; callers pass the server and credential. */
 @Singleton
@@ -37,6 +43,15 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
     private val streamClient by lazy {
         client.newBuilder()
             .readTimeout(Duration.ofSeconds(60))
+            .callTimeout(Duration.ZERO)
+            .build()
+    }
+
+    /** The server drops a transfer that stalls for 60 seconds; give up a little later than that. */
+    private val transferClient by lazy {
+        client.newBuilder()
+            .readTimeout(Duration.ofSeconds(75))
+            .writeTimeout(Duration.ofSeconds(75))
             .callTimeout(Duration.ZERO)
             .build()
     }
@@ -138,21 +153,118 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
         idempotencyKey: String,
         push: OutgoingPush,
         target: SendTarget,
+        uploadId: String? = null,
     ): ApiResult<InboxPush> {
         val url = apiUrl(credential.server, "pushes") ?: return invalidServer(credential.server)
         val request = CreatePushRequest(
-            type = if (push.type == PushType.LINK) "link" else "note",
+            type = when (push.type) {
+                PushType.LINK -> "link"
+                PushType.FILE -> "file"
+                PushType.NOTE -> "note"
+            },
             title = push.title,
             body = push.body,
             url = push.url.takeIf { push.type == PushType.LINK },
             deviceIds = (target as? SendTarget.Device)?.let { listOf(it.id) },
             allDevices = true.takeIf { target == SendTarget.AllDevices },
+            uploadId = uploadId.takeIf { push.type == PushType.FILE },
         )
         val http = authorized(url, credential)
             .header("Idempotency-Key", idempotencyKey)
             .post(jsonBody(CreatePushRequest.serializer(), request))
             .build()
         return call(http, PushJson.serializer()) { it.toModel() }
+    }
+
+    /** Reserves room on the server for [file]; the next steps are [putUploadContent] and [completeUpload]. */
+    suspend fun reserveUpload(credential: DeviceCredential, file: OutgoingFile): ApiResult<Upload> {
+        val url = apiUrl(credential.server, "uploads") ?: return invalidServer(credential.server)
+        val body = jsonBody(ReserveUploadRequest.serializer(), ReserveUploadRequest(file.name, file.mediaType, file.size))
+        return call(authorized(url, credential).post(body).build(), UploadJson.serializer()) { it.toModel() }
+    }
+
+    /**
+     * Sends the bytes of [content] to a reserved upload. A transfer that
+     * breaks off can simply be sent again; the server keeps no partial
+     * content.
+     */
+    suspend fun putUploadContent(credential: DeviceCredential, uploadId: String, content: File): ApiResult<Upload> {
+        val url = apiUrl(credential.server, "uploads", uploadId, "content") ?: return invalidServer(credential.server)
+        val request = authorized(url, credential)
+            .header("Accept", "application/json")
+            .put(content.asRequestBody(OCTET_STREAM))
+            .build()
+        return transfer(request) { response ->
+            val body = readCapped(response, MAX_BODY_BYTES) ?: return@transfer ApiResult.InvalidResponse("response too large")
+            if (!response.isSuccessful) return@transfer httpError(response.code, body)
+            decode(request, UploadJson.serializer(), body) { it.toModel() }
+        }
+    }
+
+    /**
+     * Tells the server the upload is whole. It checks [sha256] (lowercase
+     * hex) against what it received; on CHECKSUM_MISMATCH it has dropped the
+     * content, and the upload must be sent again.
+     */
+    suspend fun completeUpload(credential: DeviceCredential, uploadId: String, sha256: String): ApiResult<Upload> {
+        val url = apiUrl(credential.server, "uploads", uploadId, "completion") ?: return invalidServer(credential.server)
+        val body = jsonBody(CompleteUploadRequest.serializer(), CompleteUploadRequest(sha256))
+        return call(authorized(url, credential).post(body).build(), UploadJson.serializer()) { it.toModel() }
+    }
+
+    /**
+     * Writes the content of [file] to [out]. It succeeds only if exactly
+     * [PushFile.size] bytes with the expected checksum arrive; otherwise the
+     * caller must throw away what was written.
+     */
+    suspend fun downloadAttachment(credential: DeviceCredential, file: PushFile, out: OutputStream): ApiResult<Unit> {
+        val url = apiUrl(credential.server, "attachments", file.id, "content") ?: return invalidServer(credential.server)
+        val request = authorized(url, credential).get().build()
+        return transfer(request) { response ->
+            if (!response.isSuccessful) {
+                return@transfer httpError(response.code, readCapped(response, MAX_BODY_BYTES).orEmpty())
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            val source = response.body.source()
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            var total = 0L
+            while (true) {
+                val read = source.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > file.size) return@transfer ApiResult.InvalidResponse("the file is larger than announced")
+                digest.update(buffer, 0, read)
+                out.write(buffer, 0, read)
+            }
+            when {
+                total != file.size -> ApiResult.InvalidResponse("the download ended early")
+                digest.digest().toHexString() != file.sha256 -> ApiResult.InvalidResponse("the file is damaged")
+                else -> ApiResult.Success(Unit)
+            }
+        }
+    }
+
+    /**
+     * Runs a file transfer on a client without an overall time limit, so a
+     * large file on a slow line is not cut off while it still moves.
+     */
+    private suspend fun <T> transfer(request: Request, onResponse: (Response) -> ApiResult<T>): ApiResult<T> {
+        val call = transferClient.newCall(request)
+        return coroutineScope {
+            // A blocked read ignores coroutine cancellation; cancelling the call unblocks it.
+            val watcher = launch { try { awaitCancellation() } finally { call.cancel() } }
+            try {
+                withContext(Dispatchers.IO) {
+                    try {
+                        call.execute().use(onResponse)
+                    } catch (e: IOException) {
+                        ApiResult.NetworkError(e)
+                    }
+                }
+            } finally {
+                watcher.cancel()
+            }
+        }
     }
 
     /**
@@ -229,15 +341,17 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
         serializer: KSerializer<D>,
         maxBytes: Long = MAX_BODY_BYTES,
         map: (D) -> T?,
-    ): ApiResult<T> = execute(request, maxBytes) { _, body ->
+    ): ApiResult<T> = execute(request, maxBytes) { _, body -> decode(request, serializer, body, map) }
+
+    private fun <D, T> decode(request: Request, serializer: KSerializer<D>, body: String, map: (D) -> T?): ApiResult<T> {
         val decoded = try {
             json.decodeFromString(serializer, body)
         } catch (_: SerializationException) {
-            return@execute ApiResult.InvalidResponse("unexpected response from ${request.url.encodedPath}")
+            null
         } catch (_: IllegalArgumentException) {
-            return@execute ApiResult.InvalidResponse("unexpected response from ${request.url.encodedPath}")
+            null
         }
-        map(decoded)?.let { ApiResult.Success(it) }
+        return decoded?.let(map)?.let { ApiResult.Success(it) }
             ?: ApiResult.InvalidResponse("unexpected response from ${request.url.encodedPath}")
     }
 
@@ -279,6 +393,7 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
 
     private companion object {
         val JSON = "application/json".toMediaType()
+        val OCTET_STREAM = "application/octet-stream".toMediaType()
         val DEVICE_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
         val TOKEN = Regex("^\\S{16,128}$")
         const val MAX_BODY_BYTES = 128L * 1024
