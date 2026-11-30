@@ -24,7 +24,7 @@ These commits went straight to `main`, without pull requests.
 
 ### 🔧 Other
 
-* chore: release 0.2.1 in PR_LINK
+* chore: release 0.2.1 in https://github.com/Mehyar-ALS/Selfpush/pull/5
 
 **Full Changelog**: https://github.com/Mehyar-ALS/Selfpush/compare/v0.2.0...v0.2.1
 
