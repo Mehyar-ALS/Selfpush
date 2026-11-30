@@ -28,7 +28,7 @@ These commits went straight to `main`, without pull requests.
 
 ## Downloads
 
-`selfpush.apk` is the Selfpush Android app for Android 10 or newer, including the Pixel 9. It is signed with the project's release key and updates earlier versions in place, keeping the sign-in and the inbox. `SHA256SUMS` holds its checksum. To install, open this release on the phone while signed in to GitHub, download the APK, and open it. The app has not changed since v0.2.1 apart from its version number.
+`selfpush.apk` is the Selfpush Android app for Android 10 or newer, including the Pixel 9. It is signed with the project's release key and updates v0.2.0 and v0.2.1 in place, keeping the sign-in and the inbox. `SHA256SUMS` holds its checksum. To install, open this release on the phone while signed in to GitHub, download the APK, and open it. The app has not changed since v0.2.1 apart from its version number.
 
 The server image for this release is `ghcr.io/mehyar-als/selfpush:v0.3.0`. Before updating the server:
 
