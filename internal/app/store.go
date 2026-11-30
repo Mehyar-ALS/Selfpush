@@ -161,6 +161,47 @@ var migrations = []string{
 	) STRICT;
 	CREATE INDEX audit_log_at ON audit_log(at);
 	CREATE INDEX audit_log_target ON audit_log(target_id, seq);`,
+	// Uploads hold file content under attachments/<id>. uploader is the
+	// creating device ID, or '' for the web; it has no foreign key because
+	// revoked devices are deleted later. expires_at ends an unattached
+	// reservation, and for an attached file it ends content retention.
+	// pushes is rebuilt as in the link migration to allow the file type.
+	`CREATE TABLE uploads (
+		id TEXT PRIMARY KEY NOT NULL,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		uploader TEXT NOT NULL,
+		file_name TEXT NOT NULL,
+		media_type TEXT NOT NULL,
+		size INTEGER NOT NULL CHECK (size >= 0),
+		sha256 TEXT,
+		state TEXT NOT NULL CHECK (state IN ('reserved', 'uploaded', 'complete', 'attached', 'expired')),
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		CHECK (state IN ('reserved', 'expired') OR sha256 IS NOT NULL)
+	) STRICT;
+	CREATE INDEX uploads_user_state ON uploads(user_id, state);
+	CREATE INDEX uploads_state_expires ON uploads(state, expires_at);
+	CREATE TABLE pushes_new (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT,
+		id TEXT NOT NULL UNIQUE,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		sender_kind TEXT NOT NULL CHECK (sender_kind IN ('web', 'device')),
+		sender_device_id TEXT REFERENCES devices(id) ON DELETE SET NULL,
+		type TEXT NOT NULL CHECK (type IN ('note', 'link', 'file')),
+		title TEXT NOT NULL,
+		body TEXT NOT NULL,
+		url TEXT CHECK ((type = 'link') = (url IS NOT NULL)),
+		attachment_id TEXT UNIQUE REFERENCES uploads(id)
+			CHECK ((type = 'file') = (attachment_id IS NOT NULL)),
+		created_at INTEGER NOT NULL
+	) STRICT;
+	INSERT INTO pushes_new (seq, id, user_id, sender_kind, sender_device_id, type, title, body, url, created_at)
+		SELECT seq, id, user_id, sender_kind, sender_device_id, type, title, body, url, created_at FROM pushes;
+	DELETE FROM sqlite_sequence WHERE name = 'pushes_new';
+	INSERT INTO sqlite_sequence (name, seq) SELECT 'pushes_new', seq FROM sqlite_sequence WHERE name = 'pushes';
+	DROP TABLE pushes;
+	ALTER TABLE pushes_new RENAME TO pushes;
+	CREATE INDEX pushes_user_seq ON pushes(user_id, seq);`,
 }
 
 var schemaVersion = len(migrations)

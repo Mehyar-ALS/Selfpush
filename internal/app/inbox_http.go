@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -42,6 +43,7 @@ type pushJSON struct {
 	Title      string          `json:"title"`
 	Body       string          `json:"body"`
 	URL        string          `json:"url,omitempty"`
+	File       *fileJSON       `json:"file,omitempty"`
 	CreatedAt  time.Time       `json:"created_at"`
 	Sender     senderJSON      `json:"sender"`
 	Recipients []recipientJSON `json:"recipients"`
@@ -79,7 +81,7 @@ func optionalTime(t time.Time) *time.Time {
 }
 
 func toPushJSON(p Push) pushJSON {
-	out := pushJSON{ID: p.ID, Type: p.Type, Title: p.Title, Body: p.Body, URL: p.URL, CreatedAt: p.CreatedAt,
+	out := pushJSON{ID: p.ID, Type: p.Type, Title: p.Title, Body: p.Body, URL: p.URL, File: toFileJSON(p.File), CreatedAt: p.CreatedAt,
 		Sender:     senderJSON{Kind: p.SenderKind, DeviceID: p.SenderDeviceID, DeviceName: p.SenderName},
 		Recipients: make([]recipientJSON, len(p.Recipients))}
 	for i, r := range p.Recipients {
@@ -118,15 +120,16 @@ func (a *Auth) handleCreatePush(w http.ResponseWriter, r *http.Request) {
 		Title      string   `json:"title"`
 		Body       string   `json:"body"`
 		URL        string   `json:"url"`
+		UploadID   string   `json:"upload_id"`
 		DeviceIDs  []string `json:"device_ids"`
 		AllDevices bool     `json:"all_devices"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Send a JSON object with type, title, body or url, and recipients")
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Send a JSON object with type, title, body, url or upload_id, and recipients")
 		return
 	}
 	in, problem := normalizePush(pushInput{Type: req.Type, Title: req.Title, Body: req.Body, URL: req.URL,
-		AllDevices: req.AllDevices, DeviceIDs: req.DeviceIDs})
+		UploadID: req.UploadID, AllDevices: req.AllDevices, DeviceIDs: req.DeviceIDs})
 	if problem != "" {
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", problem)
 		return
@@ -143,6 +146,10 @@ func (a *Auth) handleCreatePush(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errIdempotencyReuse):
 		writeError(w, http.StatusUnprocessableEntity, "IDEMPOTENCY_KEY_REUSED",
 			"This Idempotency-Key was already used for a different note")
+		return
+	case errors.Is(err, errUploadNotReady):
+		writeError(w, http.StatusConflict, "UPLOAD_NOT_READY",
+			"The upload must be your own, completed, and not yet sent or expired")
 		return
 	case err != nil:
 		a.serverError(w, "create push", err)
@@ -384,13 +391,19 @@ type inboxPage struct {
 	Cursor  int64
 	More    bool
 	Error   string
+	// MaxUpload is the file size limit, in bytes and for people.
+	MaxUploadBytes int64
+	MaxUpload      string
 	// Form values are kept when the note is rejected.
 	Title, Body, URL, Target, Key string
 }
 
 type pushView struct {
 	ID, Title, Body, URL, Sent, From string
-	Recipients                       []recipientView
+	// File fields are set for file pushes.
+	FileName, FileSize, FileURL, FileExpires string
+	IsFile, FileExpired                      bool
+	Recipients                               []recipientView
 }
 
 type recipientView struct {
@@ -431,9 +444,16 @@ func toPushView(p Push) pushView {
 	}
 	if v.Title == "" {
 		v.Title = "Note"
-		if p.Type == pushTypeLink {
+		switch p.Type {
+		case pushTypeLink:
 			v.Title = "Link"
+		case pushTypeFile:
+			v.Title = "File"
 		}
+	}
+	if f := p.File; f != nil {
+		v.IsFile, v.FileName, v.FileSize, v.FileURL = true, f.Name, sizeText(f.Size), attachmentURL(f.ID)
+		v.FileExpired, v.FileExpires = f.Expired, f.ExpiresAt.UTC().Format(displayTime)
 	}
 	for _, r := range p.Recipients {
 		status, detail := recipientStatus(r)
@@ -455,6 +475,7 @@ func (a *Auth) renderInbox(w http.ResponseWriter, r *http.Request, status int, u
 		return
 	}
 	page.Name, page.User, page.Cursor, page.More = DisplayName, user, cursor, more
+	page.MaxUploadBytes, page.MaxUpload = a.uploadMaxBytes, sizeText(a.uploadMaxBytes)
 	for _, d := range devices {
 		page.Devices = append(page.Devices, deviceView{ID: d.ID, Name: d.Name, PushRegistered: d.PushRegistered})
 	}
@@ -477,28 +498,61 @@ func (a *Auth) handleInboxPage(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleSendNotePage sends a note from the web form. The form carries an
-// idempotency key, so a resubmitted form does not send the note twice.
+// handleSendNotePage sends a note, link, or file from the web form. The form
+// carries an idempotency key, so a resubmitted form does not send twice. A
+// rejected file must be chosen again, since browsers never refill file inputs.
 func (a *Auth) handleSendNotePage(w http.ResponseWriter, r *http.Request) {
 	user := a.webUser(w, r)
 	if user == nil {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxNoteRequestBytes)
-	if err := r.ParseForm(); err != nil {
-		a.renderInbox(w, r, http.StatusRequestEntityTooLarge, user, inboxPage{Error: "The note is too long to send."})
+	fields, upload, err := a.readSendForm(w, r)
+	if upload != nil {
+		defer os.Remove(upload.tmp)
+	}
+	if err != nil {
+		status, msg := http.StatusBadRequest, "The file did not arrive completely. Choose it and send again."
+		switch {
+		case errors.Is(err, errNoteTooLong):
+			status, msg = http.StatusRequestEntityTooLarge, "The note is too long to send."
+		case errors.Is(err, errUploadTooLarge):
+			status, msg = http.StatusRequestEntityTooLarge, "The file is too large. Files can be at most "+sizeText(a.uploadMaxBytes)+"."
+		case errors.Is(err, errTooManyFiles):
+			msg = "Choose one file at a time."
+		case errors.Is(err, errServerBusy):
+			w.Header().Set("Retry-After", "10")
+			status, msg = http.StatusServiceUnavailable, "The server is busy with other files. Choose the file and send again shortly."
+		case errors.Is(err, errUploadStorage):
+			a.logger.Error("receive web upload", "error", err)
+			status, msg = http.StatusInsufficientStorage, "The server could not store the file."
+		}
+		a.renderInbox(w, r, status, user, inboxPage{Error: msg})
 		return
 	}
-	page := inboxPage{Title: r.PostForm.Get("title"), Body: r.PostForm.Get("body"), URL: r.PostForm.Get("url"),
-		Target: r.PostForm.Get("target"), Key: r.PostForm.Get("key")}
+	page := inboxPage{Title: fields["title"], Body: fields["body"], URL: fields["url"],
+		Target: fields["target"], Key: fields["key"]}
+	reject := func(status int, msg string) {
+		page.Error = msg
+		if upload != nil {
+			page.Error += " Choose the file again."
+		}
+		a.renderInbox(w, r, status, user, page)
+	}
 	if !validIdempotencyKey(page.Key) {
-		page.Key, page.Error = "", "The form expired. Check the note and send it again."
-		a.renderInbox(w, r, http.StatusBadRequest, user, page)
+		page.Key = ""
+		reject(http.StatusBadRequest, "The form expired. Check the note and send it again.")
 		return
 	}
-	// Filling in the link field sends a link; the note then becomes optional.
+	// A chosen file sends a file and filling in the link field sends a link;
+	// the note then becomes optional.
 	in := pushInput{Type: pushTypeNote, Title: page.Title, Body: page.Body, AllDevices: page.Target == "all"}
-	if strings.TrimSpace(page.URL) != "" {
+	switch {
+	case upload != nil && strings.TrimSpace(page.URL) != "":
+		reject(http.StatusUnprocessableEntity, "Send a link or a file, not both.")
+		return
+	case upload != nil:
+		in.Type, in.UploadID = pushTypeFile, newPushID()
+	case strings.TrimSpace(page.URL) != "":
 		in.Type, in.URL = pushTypeLink, page.URL
 	}
 	if !in.AllDevices {
@@ -506,23 +560,48 @@ func (a *Auth) handleSendNotePage(w http.ResponseWriter, r *http.Request) {
 	}
 	in, problem := normalizePush(in)
 	if problem != "" {
-		page.Error = problem
-		a.renderInbox(w, r, http.StatusUnprocessableEntity, user, page)
+		reject(http.StatusUnprocessableEntity, problem)
 		return
 	}
 	if a.rateLimitedSend(w, user.ID) {
-		page.Error = "Too many notes. Wait a moment and send again."
-		a.renderInbox(w, r, http.StatusTooManyRequests, user, page)
+		reject(http.StatusTooManyRequests, "Too many notes. Wait a moment and send again.")
 		return
 	}
-	_, _, err := a.createPush(r.Context(), &principal{user: user}, page.Key, in)
+	p := &principal{user: user}
+	if upload != nil {
+		// A file gets a new upload ID each time, so a resubmitted form would
+		// not match its first send; any reuse of the key is treated as that.
+		var sent bool
+		if err := a.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM idempotency_keys
+			WHERE user_id = ? AND operation = ? AND key = ?)`, user.ID, opCreatePush, page.Key).Scan(&sent); err != nil {
+			a.serverError(w, "check idempotency key", err)
+			return
+		}
+		if sent {
+			http.Redirect(w, r, "/inbox", http.StatusSeeOther)
+			return
+		}
+		if err := a.storeWebUpload(r.Context(), user.ID, in.UploadID, upload.tmp, upload.name, upload.mediaType,
+			upload.size, upload.sum); err != nil {
+			if errors.Is(err, errUploadStorage) {
+				a.logger.Error("store web upload", "error", err)
+				reject(http.StatusInsufficientStorage, "The server could not store the file.")
+				return
+			}
+			a.serverError(w, "store web upload", err)
+			return
+		}
+	}
+	_, _, err = a.createPush(r.Context(), p, page.Key, in)
+	if err != nil && upload != nil {
+		a.discardUpload(r.Context(), in.UploadID)
+	}
 	switch {
 	case errors.Is(err, errInvalidRecipient):
-		page.Error = "That device is no longer enrolled. Choose another recipient."
-		a.renderInbox(w, r, http.StatusUnprocessableEntity, user, page)
+		reject(http.StatusUnprocessableEntity, "That device is no longer enrolled. Choose another recipient.")
 	case errors.Is(err, errIdempotencyReuse):
-		page.Key, page.Error = "", "This form was already sent. Check the list below before sending again."
-		a.renderInbox(w, r, http.StatusConflict, user, page)
+		page.Key = ""
+		reject(http.StatusConflict, "This form was already sent. Check the list below before sending again.")
 	case err != nil:
 		a.serverError(w, "create push", err)
 	default:

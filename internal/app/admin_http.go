@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var (
@@ -46,6 +47,8 @@ func configSettings(cfg Config) []settingView {
 		{"APP_DATA_DIR", cfg.DataDir},
 		{"APP_PASSWORD_RESET_USER", none(cfg.PasswordResetUser)},
 		{"APP_PUSH_ALLOW_PRIVATE_NETWORKS", yesNo(cfg.PushAllowPrivateNetworks)},
+		{"APP_UPLOAD_MAX_MB", strconv.FormatInt(cfg.UploadMaxBytes>>20, 10)},
+		{"APP_UPLOAD_RETENTION_DAYS", strconv.Itoa(int(cfg.UploadRetention / (24 * time.Hour)))},
 	}
 	if o := cfg.OIDC; o != nil {
 		out = append(out,

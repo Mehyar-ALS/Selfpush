@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const DisplayName = "Selfpush"
@@ -32,6 +33,10 @@ type Config struct {
 	// PushAllowPrivateNetworks lets push hints go to UnifiedPush endpoints on
 	// private, loopback, or link-local addresses, and over plain HTTP.
 	PushAllowPrivateNetworks bool
+	// UploadMaxBytes bounds one file; UploadRetention is how long an attached
+	// file's content is kept before it is deleted.
+	UploadMaxBytes  int64
+	UploadRetention time.Duration
 }
 
 type OIDCConfig struct {
@@ -78,6 +83,15 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 		cfg.PushAllowPrivateNetworks = allow
 	}
+	maxMB, err := intSetting(getenv, "APP_UPLOAD_MAX_MB", 100, 1, 10240)
+	if err != nil {
+		return Config{}, err
+	}
+	days, err := intSetting(getenv, "APP_UPLOAD_RETENTION_DAYS", 30, 1, 3650)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.UploadMaxBytes, cfg.UploadRetention = int64(maxMB)<<20, time.Duration(days)*24*time.Hour
 	if err := ValidateListenAddr(cfg.ListenAddr); err != nil {
 		return Config{}, err
 	}
@@ -154,6 +168,19 @@ func loadOIDCConfig(getenv func(string) string, mode string) (*OIDCConfig, error
 		return nil, fmt.Errorf("APP_OIDC_ALLOWED_GROUPS or APP_OIDC_ADMIN_GROUPS must name at least one group")
 	}
 	return o, nil
+}
+
+// intSetting reads an optional whole-number setting within [lo, hi].
+func intSetting(getenv func(string) string, key string, fallback, lo, hi int) (int, error) {
+	v := getenv(key)
+	if v == "" {
+		return fallback, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < lo || n > hi {
+		return 0, fmt.Errorf("%s must be a whole number from %d to %d", key, lo, hi)
+	}
+	return n, nil
 }
 
 func splitList(s string) []string {

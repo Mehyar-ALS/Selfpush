@@ -34,6 +34,9 @@ func newAuthFixture(t *testing.T, dir, resetUser string) (*authFixture, error) {
 
 func newConfigFixture(t *testing.T, dir string, cfg Config) (*authFixture, error) {
 	t.Helper()
+	if cfg.DataDir == "" {
+		cfg.DataDir = dir
+	}
 	db, err := OpenStore(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
@@ -421,7 +424,7 @@ func TestMigrationPreservesSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Recreate a version 1 database as released before accounts existed.
-	if _, err := db.Exec(`DROP TABLE audit_log; DROP TABLE invites; DROP TABLE events; DROP TABLE idempotency_keys; DROP TABLE push_recipients; DROP TABLE pushes;
+	if _, err := db.Exec(`DROP TABLE audit_log; DROP TABLE invites; DROP TABLE events; DROP TABLE idempotency_keys; DROP TABLE push_recipients; DROP TABLE pushes; DROP TABLE uploads;
 		DROP TABLE identities; DROP TABLE enrollments; DROP TABLE devices; DROP TABLE sessions; DROP TABLE users; PRAGMA user_version=1;
 		INSERT INTO settings (key, value) VALUES ('fixture', 'retained')`); err != nil {
 		t.Fatal(err)

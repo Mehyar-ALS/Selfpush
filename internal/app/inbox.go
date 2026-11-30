@@ -21,6 +21,7 @@ import (
 const (
 	pushTypeNote         = "note"
 	pushTypeLink         = "link"
+	pushTypeFile         = "file"
 	maxLinkURLLen        = 2048
 	maxNoteTitleLen      = 200
 	maxNoteBodyLen       = 10000
@@ -54,10 +55,11 @@ var (
 	errInvalidRecipient = errors.New("recipient is not an active device of this account")
 	errIdempotencyReuse = errors.New("idempotency key was used for a different request")
 	errCursorExpired    = errors.New("event cursor expired")
+	errUploadNotReady   = errors.New("upload is not complete or no longer available")
 )
 
-// Push is a note or link owned by one user. Recipients are that user's
-// devices. URL is set only for links.
+// Push is a note, link, or file owned by one user. Recipients are that
+// user's devices. URL is set only for links and File only for files.
 type Push struct {
 	Seq   int64
 	ID    string
@@ -65,6 +67,7 @@ type Push struct {
 	Title string
 	Body  string
 	URL   string
+	File  *Attachment
 	// SenderKind is "web" or "device"; SenderDeviceID is empty for web
 	// senders and for devices removed since.
 	SenderKind     string
@@ -99,6 +102,7 @@ type pushInput struct {
 	Title      string
 	Body       string
 	URL        string
+	UploadID   string
 	AllDevices bool
 	DeviceIDs  []string
 }
@@ -115,13 +119,21 @@ func newPushID() string {
 }
 
 // normalizePush cleans the input and returns a problem for the sender, or "".
-// A note needs a body; a link needs a URL and may add a title and body.
+// A note needs a body; a link needs a URL and a file an upload ID, and both
+// may add a title and body.
 func normalizePush(in pushInput) (pushInput, string) {
-	if in.Type != pushTypeNote && in.Type != pushTypeLink {
-		return in, `The type must be "note" or "link".`
+	if in.Type != pushTypeNote && in.Type != pushTypeLink && in.Type != pushTypeFile {
+		return in, `The type must be "note", "link", or "file".`
 	}
 	if !utf8.ValidString(in.Title) || !utf8.ValidString(in.Body) || !utf8.ValidString(in.URL) {
 		return in, "Title, note, and link must be valid UTF-8 text."
+	}
+	if in.Type == pushTypeFile {
+		if !validUploadID(in.UploadID) {
+			return in, "Choose a file to send."
+		}
+	} else if in.UploadID != "" {
+		return in, "Only a file push can have an upload."
 	}
 	if in.Type == pushTypeLink {
 		u, problem := normalizeLinkURL(in.URL)
@@ -130,7 +142,7 @@ func normalizePush(in pushInput) (pushInput, string) {
 		}
 		in.URL = u
 	} else if in.URL != "" {
-		return in, "A note cannot have a link; send it as a link instead."
+		return in, "Only a link can have a URL; send it as a link instead."
 	}
 	in.Title = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
@@ -211,16 +223,17 @@ func validIdempotencyKey(key string) bool {
 	return true
 }
 
-// pushHash fingerprints a send for idempotency. URL is omitted when empty so
-// a note hashes exactly as before links existed, and keys stored by an older
-// release still match their retries.
+// pushHash fingerprints a send for idempotency. URL and Upload are omitted
+// when empty so a note hashes exactly as before links and files existed, and
+// keys stored by an older release still match their retries.
 func pushHash(in pushInput) []byte {
 	b, _ := json.Marshal(struct {
 		Type, Title, Body string
 		All               bool
 		Devices           []string
 		URL               string `json:",omitempty"`
-	}{in.Type, in.Title, in.Body, in.AllDevices, in.DeviceIDs, in.URL})
+		Upload            string `json:",omitempty"`
+	}{in.Type, in.Title, in.Body, in.AllDevices, in.DeviceIDs, in.URL, in.UploadID})
 	sum := sha256.Sum256(b)
 	return sum[:]
 }
@@ -340,8 +353,24 @@ func (a *Auth) createPush(ctx context.Context, p *principal, key string, in push
 	if in.Type == pushTypeLink {
 		link = in.URL
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO pushes (id, user_id, sender_kind, sender_device_id, type, title, body, url, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, p.user.ID, kind, sender, in.Type, in.Title, in.Body, link, now.Unix()); err != nil {
+	attachment := any(nil)
+	if in.Type == pushTypeFile {
+		res, err := tx.ExecContext(ctx, `UPDATE uploads SET state = 'attached', expires_at = ?
+			WHERE id = ? AND user_id = ? AND uploader = ? AND state = 'complete' AND expires_at > ?`,
+			now.Add(a.uploadRetention).Unix(), in.UploadID, p.user.ID, p.uploaderID(), now.Unix())
+		if err != nil {
+			return Push{}, false, err
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			if err == nil {
+				err = errUploadNotReady
+			}
+			return Push{}, false, err
+		}
+		attachment = in.UploadID
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO pushes (id, user_id, sender_kind, sender_device_id, type, title, body, url, attachment_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, p.user.ID, kind, sender, in.Type, in.Title, in.Body, link, attachment, now.Unix()); err != nil {
 		return Push{}, false, err
 	}
 	queued := false
@@ -390,8 +419,10 @@ func visibleTo(p *principal) (string, []any) {
 // queryPushes returns pushes matching cond, newest first, with recipients.
 func queryPushes(ctx context.Context, q querier, cond string, limit int, args ...any) ([]Push, error) {
 	rows, err := q.QueryContext(ctx, `SELECT p.seq, p.id, p.type, p.title, p.body, coalesce(p.url, ''), p.sender_kind,
-		coalesce(p.sender_device_id, ''), coalesce(d.name, ''), p.created_at
-		FROM pushes p LEFT JOIN devices d ON d.id = p.sender_device_id
+		coalesce(p.sender_device_id, ''), coalesce(d.name, ''), p.created_at,
+		coalesce(u.id, ''), coalesce(u.file_name, ''), coalesce(u.media_type, ''), coalesce(u.size, 0),
+		coalesce(u.sha256, ''), coalesce(u.state, ''), coalesce(u.expires_at, 0)
+		FROM pushes p LEFT JOIN devices d ON d.id = p.sender_device_id LEFT JOIN uploads u ON u.id = p.attachment_id
 		WHERE `+cond+` ORDER BY p.seq DESC LIMIT ?`, append(args, limit)...)
 	if err != nil {
 		return nil, err
@@ -400,12 +431,19 @@ func queryPushes(ctx context.Context, q querier, cond string, limit int, args ..
 	index := map[string]int{}
 	for rows.Next() {
 		var p Push
-		var created int64
-		if err := rows.Scan(&p.Seq, &p.ID, &p.Type, &p.Title, &p.Body, &p.URL, &p.SenderKind, &p.SenderDeviceID, &p.SenderName, &created); err != nil {
+		var f Attachment
+		var created, expires int64
+		var state string
+		if err := rows.Scan(&p.Seq, &p.ID, &p.Type, &p.Title, &p.Body, &p.URL, &p.SenderKind, &p.SenderDeviceID, &p.SenderName, &created,
+			&f.ID, &f.Name, &f.MediaType, &f.Size, &f.SHA256, &state, &expires); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		p.CreatedAt = time.Unix(created, 0).UTC()
+		if f.ID != "" {
+			f.ExpiresAt, f.Expired = time.Unix(expires, 0).UTC(), state == uploadExpired
+			p.File = &f
+		}
 		p.Recipients = []Recipient{}
 		index[p.ID] = len(pushes)
 		pushes = append(pushes, p)

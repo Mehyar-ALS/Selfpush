@@ -21,16 +21,21 @@
     <p class="error" role="alert">{{.}}</p>
     {{- end}}
     <section aria-labelledby="send">
-      <h2 id="send">Send a note or link</h2>
-      <form method="post" action="/inbox">
+      <h2 id="send">Send a note, link, or file</h2>
+      <form method="post" action="/inbox" enctype="multipart/form-data">
         <input type="hidden" name="key" value="{{.Key}}">
         <label for="title">Title (optional)</label>
         <input id="title" name="title" maxlength="200" autocomplete="off" enterkeyhint="next" value="{{.Title}}">
         <label for="url">Link (optional)</label>
         <input id="url" name="url" type="url" maxlength="2048" autocomplete="off" autocorrect="off"
           autocapitalize="none" spellcheck="false" enterkeyhint="next" placeholder="https://" value="{{.URL}}">
-        <label for="body">Note (optional when sending a link)</label>
+        <label for="body">Note (optional when sending a link or file)</label>
         <textarea id="body" name="body" rows="5" maxlength="65536">{{.Body}}</textarea>
+        <label for="file">File (optional)</label>
+        <p id="file-help" class="help">Up to {{.MaxUpload}}. Send a link or a file, not both.</p>
+        <input id="file" name="file" type="file" aria-describedby="file-help" data-max-bytes="{{.MaxUploadBytes}}"
+          data-max-text="{{.MaxUpload}}" data-error="file-error">
+        <p id="file-error" class="error" hidden></p>
         <label for="target">Send to</label>
         <select id="target" name="target">
           <option value="all"{{if eq .Target "all"}} selected{{end}}>All devices</option>
@@ -40,7 +45,7 @@
         </select>
         <button type="submit">Send</button>
       </form>
-      <p class="help">Notes are stored on this server and the server operator can read them.
+      <p class="help">Notes and files are stored on this server and the server operator can read them.
         They are not end-to-end encrypted, so do not send passwords or other sensitive data.</p>
     </section>
     <section aria-labelledby="history">
@@ -52,6 +57,17 @@
           <strong class="push-title">{{.Title}}</strong>
           {{- with .URL}}
           <p><a class="push-link" href="{{.}}" rel="noopener noreferrer nofollow">{{.}}</a></p>
+          {{- end}}
+          {{- if .IsFile}}
+          <p class="push-file">
+            {{- if .FileExpired}}
+            <span class="push-file-name">{{.FileName}}</span>
+            <span class="help">{{.FileSize}}, expired and deleted</span>
+            {{- else}}
+            <a class="push-file-name" href="{{.FileURL}}">{{.FileName}}</a>
+            <span class="help">{{.FileSize}}, available until {{.FileExpires}}</span>
+            {{- end}}
+          </p>
           {{- end}}
           {{- with .Body}}
           <p class="push-body">{{.}}</p>

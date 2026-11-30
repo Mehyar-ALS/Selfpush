@@ -1,5 +1,27 @@
 'use strict';
 
+// Check the file size before sending, so a large file is not uploaded only
+// to be refused. The server checks again.
+(() => {
+  const input = document.getElementById('file');
+  const error = input && document.getElementById(input.dataset.error);
+  const max = input ? Number(input.dataset.maxBytes) : 0;
+  if (!error || !max) {
+    return;
+  }
+  const hint = input.getAttribute('aria-describedby');
+  input.addEventListener('change', () => {
+    const file = input.files[0];
+    const message = file && file.size > max
+      ? 'This file is too large. Choose a file of at most ' + input.dataset.maxText + '.'
+      : '';
+    input.setCustomValidity(message);
+    error.textContent = message;
+    error.hidden = !message;
+    input.setAttribute('aria-describedby', message ? hint + ' ' + error.id : hint);
+  });
+})();
+
 // Live updates for the inbox. The server sends a "changed" hint over
 // server-sent events; the page then reads /api/v1/events from its cursor.
 (() => {
@@ -29,6 +51,19 @@
     }
   };
 
+  // sizeText matches sizeText in attachments_http.go.
+  const sizeText = (n) => {
+    if (n < 1024) return n + ' bytes';
+    let value = n;
+    let suffix = '';
+    for (const s of ['KiB', 'MiB', 'GiB']) {
+      value /= 1024;
+      suffix = s;
+      if (value < 1024) break;
+    }
+    return value.toFixed(1) + ' ' + suffix;
+  };
+
   const element = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -36,10 +71,12 @@
     return node;
   };
 
+  const defaultTitles = { link: 'Link', file: 'File' };
+
   const render = (push) => {
     const item = element('li');
     item.id = 'push-' + push.id;
-    item.append(element('strong', 'push-title', push.title || (push.type === 'link' ? 'Link' : 'Note')));
+    item.append(element('strong', 'push-title', push.title || defaultTitles[push.type] || 'Note'));
     // The server only stores http and https links; check again before linking.
     if (push.url && /^https?:\/\//i.test(push.url)) {
       const link = element('a', 'push-link', push.url);
@@ -47,6 +84,21 @@
       link.rel = 'noopener noreferrer nofollow';
       const line = element('p');
       line.append(link);
+      item.append(line);
+    }
+    const file = push.file;
+    if (file) {
+      const line = element('p', 'push-file');
+      // Only link to this server's own download path.
+      if (file.expired || !file.content_url.startsWith('/api/v1/attachments/')) {
+        line.append(element('span', 'push-file-name', file.name), ' ',
+          element('span', 'help', sizeText(file.size) + ', expired and deleted'));
+      } else {
+        const link = element('a', 'push-file-name', file.name);
+        link.href = file.content_url;
+        line.append(link, ' ',
+          element('span', 'help', sizeText(file.size) + ', available until ' + formatTime(file.expires_at)));
+      }
       item.append(line);
     }
     if (push.body) {

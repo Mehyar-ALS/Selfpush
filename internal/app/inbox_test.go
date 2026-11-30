@@ -980,10 +980,11 @@ func TestLinkMigrationPreservesPushes(t *testing.T) {
 		t.Fatalf("new seq = %d, %v", seq, err)
 	}
 	for name, stmt := range map[string]string{
-		"link without url": `INSERT INTO pushes (id, user_id, sender_kind, type, title, body, created_at) VALUES ('x1', 'u1', 'web', 'link', '', '', 1)`,
-		"note with url":    `INSERT INTO pushes (id, user_id, sender_kind, type, title, body, url, created_at) VALUES ('x2', 'u1', 'web', 'note', '', 'b', 'https://e/', 1)`,
-		"unknown type":     `INSERT INTO pushes (id, user_id, sender_kind, type, title, body, created_at) VALUES ('x3', 'u1', 'web', 'file', '', 'b', 1)`,
-		"orphan recipient": `INSERT INTO push_recipients (push_id, device_id, state) VALUES ('missing', 'd1', 'sent')`,
+		"link without url":    `INSERT INTO pushes (id, user_id, sender_kind, type, title, body, created_at) VALUES ('x1', 'u1', 'web', 'link', '', '', 1)`,
+		"note with url":       `INSERT INTO pushes (id, user_id, sender_kind, type, title, body, url, created_at) VALUES ('x2', 'u1', 'web', 'note', '', 'b', 'https://e/', 1)`,
+		"unknown type":        `INSERT INTO pushes (id, user_id, sender_kind, type, title, body, created_at) VALUES ('x3', 'u1', 'web', 'photo', '', 'b', 1)`,
+		"file without upload": `INSERT INTO pushes (id, user_id, sender_kind, type, title, body, created_at) VALUES ('x4', 'u1', 'web', 'file', '', 'b', 1)`,
+		"orphan recipient":    `INSERT INTO push_recipients (push_id, device_id, state) VALUES ('missing', 'd1', 'sent')`,
 	} {
 		if _, err := db.Exec(stmt); err == nil {
 			t.Fatalf("%s was accepted", name)

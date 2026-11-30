@@ -108,6 +108,8 @@ Edit `.env` before starting:
 | `APP_OIDC_ALLOWED_GROUPS` | empty | Comma-separated groups allowed to sign in |
 | `APP_OIDC_ADMIN_GROUPS` | empty | Comma-separated groups that make an account an administrator; they also allow sign-in |
 | `APP_PUSH_ALLOW_PRIVATE_NETWORKS` | `false` | `true` lets devices register `http://` and private-address push endpoints, for a LAN-only distributor; leave off otherwise |
+| `APP_UPLOAD_MAX_MB` | `100` | Largest file a user can send, in MiB (1–10240) |
+| `APP_UPLOAD_RETENTION_DAYS` | `30` | Days a sent file stays downloadable before its content is deleted (1–3650) |
 
 Use a unique `DATA_VOLUME` for each installation. Changing `APP_NAME` or
 `APP_IMAGE` does not replace the data volume. Changing `DATA_VOLUME` points
@@ -276,6 +278,25 @@ optional. A link must be an absolute `http` or `https` URL with a host, at
 most 2,048 characters, without spaces or a username or password. The server
 stores and shows it but never fetches it. The page lists recent notes and
 links with each device's delivery state and updates live in other open tabs.
+
+The form can also send one file, up to `APP_UPLOAD_MAX_MB` (100 MiB by
+default), with an optional title and note; a push carries a link or a file,
+not both. Files are stored under `/data/attachments` and can be downloaded by
+the sender, the recipient devices, and the signed-in user's web inbox. They
+are always served as downloads (`application/octet-stream`,
+`Content-Disposition: attachment`) and never shown inline. After
+`APP_UPLOAD_RETENTION_DAYS` (30 by default) the content is deleted; the push
+stays and is shown as **expired and deleted**. Unfinished uploads are removed
+after 24 hours.
+
+Devices upload in three steps: reserve with `POST /api/v1/uploads`, send the
+bytes with `PUT /api/v1/uploads/{id}/content`, then confirm the SHA-256 with
+`POST /api/v1/uploads/{id}/completion`. The finished upload is sent with
+`POST /api/v1/pushes` and `"type":"file"`. A user can have at most 16
+unfinished uploads. Behind a reverse proxy, raise its request body limit to
+at least the upload limit (for example nginx `client_max_body_size 100m;`)
+and allow slow transfers; the server itself drops a transfer only after one
+minute without data.
 
 Delivery works in two steps, so the push service never sees the note:
 
@@ -461,9 +482,15 @@ push endpoint until the network passes the check.
 | `GET`, `POST /link` | Redeem a link invitation (when an OIDC provider is configured) |
 | `GET`, `POST /account/setup` | Choose the first password with a setup code (local mode) |
 | `GET /code.js` | Moves an invitation code from the URL fragment into the form |
-| `GET`, `POST /inbox` | Inbox page and its send form; redirects to `/login` when signed out |
+| `GET`, `POST /inbox` | Inbox page and its send form (multipart, with an optional `file`); redirects to `/login` when signed out. `413` for a file over the limit, `422` for a file and a link together |
 | `GET /inbox.js` | Live-update script for the inbox page |
 | `POST /api/v1/pushes` | `{"type":"note","title","body","device_ids":[…]}` or `"all_devices":true` (every other active device; with none, the push reaches only the web inbox), or `{"type":"link","url","title","body",…}` with an optional body, with an `Idempotency-Key` header → `201`, or `200` with `Idempotent-Replayed: true` for a retry; `400 INVALID_REQUEST`/`INVALID_RECIPIENT`/`IDEMPOTENCY_KEY_REQUIRED`, `422 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED` |
+| `POST /api/v1/pushes` with a file | `{"type":"file","upload_id","title","body",…}` for a completed upload; the push gets a `file` object (`id`, `name`, `media_type`, `size`, `sha256`, `expires_at`, `expired`, `content_url`); `409 UPLOAD_NOT_READY` |
+| `POST /api/v1/uploads` | `{"file_name","media_type","size"}` → `201` with `Location` and the upload (`id`, `state`, `expires_at`, `content_url`); `413 FILE_TOO_LARGE`, `429 TOO_MANY_UPLOADS` |
+| `GET /api/v1/uploads/{id}` | The user's upload and its `state` (`reserved`, `uploaded`, `complete`, `attached`, `expired`) |
+| `PUT /api/v1/uploads/{id}/content` | Raw file bytes → `200` with the upload and its `sha256`; `400 SIZE_MISMATCH`/`UPLOAD_INCOMPLETE`, `409 UPLOAD_STATE`/`UPLOAD_IN_PROGRESS`, `410 UPLOAD_EXPIRED`, `507 STORAGE_FAILED` |
+| `POST /api/v1/uploads/{id}/completion` | `{"sha256"}` → `200`; repeats are idempotent. `422 CHECKSUM_MISMATCH` deletes the bytes so they can be sent again |
+| `GET /api/v1/attachments/{id}/content` | File download for the sender, recipient devices, and web sessions, with `Range` and `ETag` support; `404 NOT_FOUND` when not visible, `410 ATTACHMENT_EXPIRED` after retention. Expiry sends a `push.updated` event |
 | `GET /api/v1/pushes?limit=&before=` | Newest notes first (up to 100 per page) with a `cursor` for `/api/v1/events`. A device sees only notes it sent or received |
 | `GET /api/v1/pushes/{id}` | One note or link with its recipients (`url` only on links; `sent_at`, `fetched_at`, and `opened_at` per recipient); the recipient device's first read marks it received |
 | `POST /api/v1/pushes/{id}/opened` | Recipient device credential only: records that the push was opened (and received, if not yet fetched) → `200` with the push. Repeats keep the first time. `403 FORBIDDEN` for web sessions, `404 NOT_FOUND` for devices that are not recipients |
@@ -498,6 +525,7 @@ versions are refused.
 
 The product scope and remaining work are in [tasks/plan.md](tasks/plan.md)
 and [tasks/todo.md](tasks/todo.md). Apart from the synthetic delivery fixture,
-sign-in, device management, and notes, the web shell exposes no content
-operations yet. The outbox runs inside the server process and resumes pending
-deliveries after a restart.
+sign-in, device management, notes, links, and files, the web shell exposes no
+content operations yet. The outbox runs inside the server process and resumes
+pending deliveries after a restart. A sweep in the same process deletes
+expired files, abandoned uploads, and leftover temporary files.

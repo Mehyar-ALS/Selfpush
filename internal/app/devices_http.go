@@ -67,6 +67,7 @@ func (a *Auth) registerDevices(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/devices/{id}/push-endpoint", a.handlePutPushEndpoint)
 	mux.HandleFunc("DELETE /api/v1/devices/{id}/push-endpoint", a.handleDeletePushEndpoint)
 	a.registerInbox(mux)
+	a.registerAttachments(mux)
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {

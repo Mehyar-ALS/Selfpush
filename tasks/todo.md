@@ -537,6 +537,28 @@ the network toggled during the send, confirming one item arrives on the web.
 
 - [ ] Complete
 
+Progress: The server side is done and checked in a local browser; the
+Android side is next. Files go through a reserved upload (`POST
+/api/v1/uploads`), a streamed `PUT` of the bytes, and a SHA-256 completion,
+then a `"type":"file"` push. The web inbox sends one file through the same
+form, checks its size before submitting, and lists files with a download
+link. A 300,000-byte file sent from the web downloaded with the same SHA-256.
+Tests cover the size limit (exact limit accepted, one byte over refused),
+short and long bodies, a wrong checksum, interrupted transfers, another
+user's upload or download (both 404), range requests, expiry (content
+deleted, push kept, `410`), and cleanup of stale reservations and temporary
+files without touching attached files.
+Decisions:
+- Downloads are always `application/octet-stream` with
+  `Content-Disposition: attachment`, `nosniff`, and a sandbox CSP, so a file
+  can never run as a page on the Selfpush origin. The declared media type is
+  kept only as metadata.
+- Limits: `APP_UPLOAD_MAX_MB` (100 MiB) and `APP_UPLOAD_RETENTION_DAYS`
+  (30 days). A user can hold 16 unfinished uploads, which expire after 24
+  hours. At most 4 uploads and 16 downloads run at once.
+- A push carries a link or a file, not both. An expired file keeps its push
+  and shows as expired.
+
 Description: Add a bounded streaming upload and authenticated download path.
 
 Acceptance:
