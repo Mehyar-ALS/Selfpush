@@ -19,6 +19,10 @@ interface IncomingNotifier {
     fun cancel(pushId: String)
 }
 
+interface ShareTargets {
+    suspend fun refresh()
+}
+
 /**
  * Brings the phone's inbox up to date with the server. Every hint (a push
  * message, a live-stream signal, a pull to refresh) runs the same [sync], so
@@ -30,6 +34,7 @@ class SyncEngine @Inject internal constructor(
     private val api: SelfpushApi,
     private val inbox: InboxStore,
     private val notifier: IncomingNotifier,
+    private val shareTargets: ShareTargets,
 ) {
     private val mutex = Mutex()
 
@@ -44,6 +49,7 @@ class SyncEngine @Inject internal constructor(
             val push = requestOrNull({ it.status == 404 }) { api.getPush(it, id) }
             if (push != null) inbox.upsert(push) else inbox.delete(id)
         }
+        shareTargets.refresh()
         SyncOutcome.DONE
     }
 

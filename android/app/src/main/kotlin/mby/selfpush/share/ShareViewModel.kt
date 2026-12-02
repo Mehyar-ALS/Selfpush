@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.core.content.pm.ShortcutManagerCompat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.InputStream
@@ -44,6 +45,8 @@ data class ShareUiState(
     /** The other devices, or null while they load or when they could not be loaded. */
     val devices: List<AccountDevice>? = null,
     val devicesFailed: Boolean = false,
+    val directShare: Boolean = false,
+    val directTargetFailed: Boolean = false,
     val target: SendTarget = SendTarget.AllDevices,
     val sending: Boolean = false,
     /** The push is queued; the screen closes. */
@@ -63,6 +66,7 @@ class ShareViewModel @Inject constructor(
     private val state = MutableStateFlow(ShareUiState())
     val ui: StateFlow<ShareUiState> = state.asStateFlow()
     private var opened = false
+    private var shortcutId: String? = null
 
     /** The app's copy of the shared file, until it is queued. */
     private var copy: OutgoingFile? = null
@@ -72,9 +76,10 @@ class ShareViewModel @Inject constructor(
      * sharing app described it. Later calls, after the screen is recreated,
      * are ignored.
      */
-    fun open(text: String?, subject: String?, stream: Uri?, type: String?) {
+    fun open(text: String?, subject: String?, stream: Uri?, type: String?, shortcutId: String? = null) {
         if (opened) return
         opened = true
+        this.shortcutId = shortcutId
         viewModelScope.launch {
             val session = sessions.state.first() as? SessionState.SignedIn
             val usable = session != null && !session.accountDisabled
@@ -83,11 +88,37 @@ class ShareViewModel @Inject constructor(
                     loaded = true,
                     signedIn = session != null,
                     accountDisabled = session?.accountDisabled == true,
+                    directShare = shortcutId != null,
                     push = if (stream == null) parseSharedText(text, subject) else null,
                     preparing = stream != null && usable,
                 )
             }
             if (!usable) return@launch
+            if (shortcutId != null) {
+                val devices = outbox.otherDevices()
+                val currentSession = sessions.state.first() as? SessionState.SignedIn
+                val target = if (devices != null && currentSession == session && session != null) {
+                    resolveTarget(shortcutId, session.session, devices)
+                } else {
+                    null
+                }
+                if (target == null) {
+                    state.update { it.copy(directTargetFailed = true) }
+                    return@launch
+                }
+                state.update { it.copy(target = target) }
+                if (stream != null) {
+                    val file = copyShared(stream, type)
+                    copy = file
+                    state.update {
+                        if (file == null) it.copy(preparing = false, unreadable = true)
+                        else it.copy(preparing = false, push = sharedFilePush(file, text, subject))
+                    }
+                }
+                if (sessions.state.first() == session) send()
+                else state.update { it.copy(directTargetFailed = true) }
+                return@launch
+            }
             if (stream == null) {
                 if (state.value.canSend) loadDevices()
                 return@launch
@@ -111,7 +142,10 @@ class ShareViewModel @Inject constructor(
         state.update { it.copy(sending = true) }
         viewModelScope.launch {
             val queued = outbox.send(push, current.target)
-            if (queued) copy = null
+            if (queued) {
+                copy = null
+                shortcutId?.let { ShortcutManagerCompat.reportShortcutUsed(context, it) }
+            }
             state.update { it.copy(sending = false, queued = queued, signedIn = queued) }
         }
     }

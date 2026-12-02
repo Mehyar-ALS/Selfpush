@@ -142,6 +142,7 @@ class SyncEngineTest {
     private val cipher = FakeCipher()
     private val store = InMemoryStore()
     private var opensScheduled = 0
+    private var targetsRefreshed = 0
     private lateinit var database: SelfpushDatabase
     private lateinit var inbox: RoomInboxStore
     private lateinit var sessions: SessionRepository
@@ -155,7 +156,11 @@ class SyncEngineTest {
         inMemoryInbox().let { (db, s) -> database = db; inbox = s }
         val api = SelfpushApi(selfpushHttpClient())
         sessions = SessionRepository(store, cipher, api, {}, inbox)
-        engine = SyncEngine(sessions, api, inbox, notifier)
+        engine = SyncEngine(sessions, api, inbox, notifier, object : ShareTargets {
+            override suspend fun refresh() {
+                targetsRefreshed++
+            }
+        })
         val scheduler = object : InboxScheduler {
             override fun sync() = Unit
 
@@ -189,6 +194,7 @@ class SyncEngineTest {
         repeat(150) { fake.add("p$it", toMe = it % 50 == 0) }
 
         assertEquals(SyncOutcome.DONE, engine.sync())
+        assertEquals(1, targetsRefreshed)
 
         assertEquals(150, ids().size)
         assertEquals("p149", ids().first())

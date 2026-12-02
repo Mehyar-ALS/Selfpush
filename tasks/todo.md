@@ -639,11 +639,16 @@ Notes: minSdk 29 supports the share-target API directly, so no
 `androidx.sharetarget` backport is needed. Declare a `<share-target>` with
 a Selfpush category in `res/xml/shortcuts.xml` (linked from the launcher
 activity's `android.app.shortcuts` meta-data), and publish long-lived
-dynamic shortcuts with `ShortcutManagerCompat.pushDynamicShortcut`. The
+dynamic shortcuts with `ShortcutManagerCompat.setDynamicShortcuts`. The
 share intent carries `Intent.EXTRA_SHORTCUT_ID`, which the share activity
 maps to the target. Android decides how many targets it shows and in what
 order, so give "All devices" the top rank and report shortcut use so the
 ones the user picks rank higher.
+
+Implementation: Direct Share shortcuts are published on device sync and removed
+on sign-out. Android limits how many shortcuts an app can publish and decides
+which appear in the share sheet. A direct share requires the device list to be
+verified online; the regular share entry remains available offline.
 
 Verification: On a physical phone, share a photo, a link from Chrome, and
 selected text. The device targets appear, and each sends to the right

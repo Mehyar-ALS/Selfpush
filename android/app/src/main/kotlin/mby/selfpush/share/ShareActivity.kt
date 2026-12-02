@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -85,6 +86,7 @@ class ShareActivity : ComponentActivity() {
             intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString(),
             sharedStream(intent),
             intent.type,
+            intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID),
         )
         setContent {
             SelfpushTheme {
@@ -145,6 +147,10 @@ private fun ShareSheet(viewModel: ShareViewModel, onClose: () -> Unit, onOpenApp
                 !ui.signedIn -> Problem(stringResource(R.string.share_signed_out), stringResource(R.string.share_open_app), onOpenApp)
                 ui.accountDisabled && push == null ->
                     Problem(stringResource(R.string.home_account_disabled), stringResource(R.string.share_close), onClose)
+                ui.directTargetFailed -> {
+                    if (push != null) Preview(push)
+                    Problem(stringResource(R.string.share_target_unavailable), stringResource(R.string.share_close), onClose)
+                }
                 ui.preparing -> Row(
                     Modifier
                         .fillMaxWidth()
@@ -162,6 +168,10 @@ private fun ShareSheet(viewModel: ShareViewModel, onClose: () -> Unit, onOpenApp
                     Problem(stringResource(R.string.share_too_long, limit), stringResource(R.string.share_close), onClose)
                 }
                 ui.accountDisabled -> Problem(stringResource(R.string.home_account_disabled), stringResource(R.string.share_close), onClose)
+                ui.directShare -> {
+                    Preview(push)
+                    Text(stringResource(R.string.share_sending))
+                }
                 else -> {
                     Preview(push)
                     Targets(ui, onChoose = viewModel::choose)

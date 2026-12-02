@@ -20,6 +20,7 @@ import mby.selfpush.core.data.SessionRepository
 import mby.selfpush.core.model.SessionState
 import mby.selfpush.core.push.PushRegistrar
 import mby.selfpush.inbox.SystemIncomingNotifier
+import mby.selfpush.share.DirectShareTargets
 
 @HiltAndroidApp
 class SelfpushApplication : Application(), Configuration.Provider {
@@ -38,12 +39,19 @@ class SelfpushApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var notifier: SystemIncomingNotifier
 
+    @Inject
+    lateinit var shareTargets: DirectShareTargets
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
     override fun onCreate() {
         super.onCreate()
         notifier.createChannel()
+        MainScope().launch {
+            sessions.state.filterNot { it is SessionState.Loading }
+                .collect { shareTargets.refresh() }
+        }
         // Register with the chosen distributor on every start while signed in
         // (the connector recommends it), and drop the registration once signed out.
         MainScope().launch {

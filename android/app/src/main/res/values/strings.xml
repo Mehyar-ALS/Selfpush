@@ -96,6 +96,8 @@
     <string name="share_all_devices_hint">Every other device on your account, and the website</string>
     <string name="share_devices_loading">Loading your devices…</string>
     <string name="share_devices_failed">Could not load your devices. You can still send to all of them.</string>
+    <string name="share_target_unavailable">This share target is no longer available or could not be verified. Open the app and sync your devices, then try again.</string>
+    <string name="share_sending">Sending…</string>
     <string name="share_no_devices">No other devices yet. The push will still be on the website.</string>
     <string name="share_send">Send</string>
     <string name="share_cancel">Cancel</string>
