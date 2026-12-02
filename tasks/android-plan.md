@@ -195,7 +195,7 @@ Channels, created at startup:
 - Reject expired, cancelled, or consumed keys explicitly. If a redemption response is lost, tell the user to revoke the orphan device in the web interface and generate a new key. Keep enrollment distinct from later E2EE device-key verification.
 - HTTPS uses normal certificate validation. For a private CA, provide an explicit, reviewed trust configuration; test it separately from publicly trusted certificates [A17].
 - Token storage: encrypt the token with an AES-GCM key held in Android Keystore, store the ciphertext in DataStore. Avoid building on `EncryptedSharedPreferences`; its status in recent `security-crypto` releases needs checking (see the note under Sources).
-- E2EE (phase 3): per-device X25519 key pair (Tink hybrid or libsodium), private key wrapped by a Keystore key. Pairing confirms public keys out-of-band (QR on the other device). Server sees ciphertext and routing metadata only.
+- E2EE (phase 3): follow the reviewed T7 draft in `tasks/t7-e2ee.md`; do not implement from this summary. The draft's Tink HPKE candidate and QR key-pairing flow are not final until Android API compatibility and protocol review pass.
 - Backups: exclude the database's secret tables and key material with `dataExtractionRules`. A restored phone must re-enroll.
 - Logging: no notification content in logs, ever. Diagnostics export is redacted.
 

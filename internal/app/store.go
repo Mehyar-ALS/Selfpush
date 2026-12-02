@@ -202,6 +202,14 @@ var migrations = []string{
 	DROP TABLE pushes;
 	ALTER TABLE pushes_new RENAME TO pushes;
 	CREATE INDEX pushes_user_seq ON pushes(user_id, seq);`,
+	`CREATE TABLE device_crypto_keys (
+		device_id TEXT PRIMARY KEY NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		encryption_public_key BLOB NOT NULL CHECK (length(encryption_public_key) = 32),
+		signing_public_key BLOB NOT NULL CHECK (length(signing_public_key) = 32),
+		created_at INTEGER NOT NULL
+	) STRICT;
+	CREATE UNIQUE INDEX device_crypto_encryption_key ON device_crypto_keys(encryption_public_key);
+	CREATE UNIQUE INDEX device_crypto_signing_key ON device_crypto_keys(signing_public_key);`,
 }
 
 var schemaVersion = len(migrations)

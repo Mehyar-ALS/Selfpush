@@ -158,7 +158,10 @@ this HTTP/database service; plain web assets fit the secondary web interface.
 Use maintained libraries where authentication or protocol handling requires
 them. Keep the web interface to login, enrollment/device management, a basic
 inbox, sending/downloading shared content, and authorized administration.
-Browser-side E2EE in the later mirroring phase still requires JavaScript.
+T7 encrypted payloads are Android-to-Android only; browser views and actions
+for sensitive encrypted content remain disabled until a separately reviewed
+browser-crypto design is available. The server-served web client cannot protect
+itself from a live server that replaces its JavaScript.
 
 A private network/VPN deployment is a useful default for personal use.
 Every receiving device must still reach the server to fetch data. A push
@@ -188,8 +191,9 @@ web override for a startup setting.
 
 Provide an explicit operator-only local-admin bootstrap and recovery command,
 usable through the application container. Never expose an unauthenticated
-first-visitor setup page. Document persistent volumes, upgrades, and consistent
-backup/restore of settings, database, and attachments.
+first-visitor setup page. Document persistent volumes and upgrades. There is
+no backup or restore: shared data is disposable, and a wiped server requires
+devices to re-enroll.
 
 ## Web login and account identity
 
@@ -346,17 +350,21 @@ Long-lived credentials must not appear in WebSocket URLs or access logs.
 
 ## Privacy and security
 
-The first sharing milestone is server-readable: notes and files travel over
-TLS but remain available to the server administrator. Label this clearly.
-It is not end-to-end encryption.
+Shared notes, links, and files are server-readable: they travel over TLS and
+remain available to the server administrator and the web interface. Label
+this clearly. They are not end-to-end encrypted, and that will not change.
 
-Before enabling notification mirroring, implement a reviewed E2EE design for
-mirrored content and remote actions using maintained cryptographic libraries.
+Only mirrored notifications, notification actions, and shared SMS are
+end-to-end encrypted, Android to Android. Before enabling them, implement a
+reviewed E2EE design using maintained cryptographic libraries.
 Choose the protocol during that milestone; do not invent cryptographic
-primitives. Verify device identities during enrollment, wrap content keys for
-authorized devices, and define lost-device recovery. Keep private keys in
-platform-protected storage. A server-served web client cannot protect against
-a malicious server that changes its JavaScript; document that trust boundary.
+primitives. Enrollment credentials do not verify crypto identities; use the
+separate QR pairing ceremony and key lifecycle in `tasks/t7-e2ee.md`. Keep
+private keys in platform-protected storage. A server-served web client cannot
+protect against a malicious server that changes its JavaScript; document that
+trust boundary. The owner runs the server for themselves, so the E2EE threat
+model is a read-only server-data breach, not a hostile operator or server-state
+rollback (see T7 in `todo.md`).
 
 Revocation must close active sessions and prevent future delivery and key
 distribution. It cannot erase content or keys already downloaded. Keep
@@ -378,8 +386,6 @@ token.
 Serve files as downloads with safe filenames, authorization, size limits,
 and expiry. Clean up abandoned uploads. Never fetch arbitrary submitted URLs
 on the server in the initial release; link previews introduce SSRF risk.
-Backups must include consistent database and attachment state, be encrypted,
-and have a tested restore procedure.
 
 ## Implementation sequence
 
@@ -391,7 +397,7 @@ The detailed, unstarted backlog is in `tasks/todo.md`.
 | Feasibility | T1-T2 | Background transport and notification access demonstrated on target phones |
 | Sharing MVP | T3a-T3c, T3-T6 | Selected web login, administration, enrollment, sharing, reconnect, and revoke work |
 | Private mirroring | T7-T9 | Verified keys, opt-in mirroring, restart recovery, and supported actions |
-| Browser and operation | T10-T11 | Browser workflow and restore procedure work with documented limitations |
+| Browser and operation | T10-T11 | Browser workflow and hardened deployment work with documented limitations |
 
 SMS, iOS, automatic clipboard sync, and remote file browsing need separate
 decisions. They are not dependencies of the sharing MVP. Friends, contacts,
@@ -431,8 +437,8 @@ These are proposed targets, not measured results:
 - Notification removal after a disconnection converges to the phone's current
   snapshot. Unsupported replies are disabled. Replayed actions do not cause a
   second invocation; an uncertain result is shown as unknown.
-- Restore a backup into a fresh deployment and retrieve a known note and
-  file. No notification bodies or credentials appear in application logs.
+- No notification bodies, SMS content, or credentials appear in application
+  logs.
 
 ## Risks and decisions to confirm before building
 

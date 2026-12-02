@@ -66,6 +66,7 @@ func (a *Auth) registerDevices(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/devices/{id}", a.handleRevokeDevice)
 	mux.HandleFunc("PUT /api/v1/devices/{id}/push-endpoint", a.handlePutPushEndpoint)
 	mux.HandleFunc("DELETE /api/v1/devices/{id}/push-endpoint", a.handleDeletePushEndpoint)
+	a.registerCrypto(mux)
 	a.registerInbox(mux)
 	a.registerAttachments(mux)
 }

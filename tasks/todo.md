@@ -662,17 +662,37 @@ Scope: Small to medium.
 Description: Choose a maintained cryptographic implementation and define the
 key lifecycle for sensitive device-to-device content.
 
+Threat model (owner decision, 2026-12-02): the deployment has one user, who
+also runs the server. Protect content against a breached server: a stolen
+database or disk, read access to logs, or a hosting provider. A
+breached server must never hold plaintext or content keys. Device keys are
+verified by QR code during pairing, so the server cannot add an unverified
+recipient. Out of scope: an attacker with live control of the server who
+serves modified web JavaScript, and a hostile operator. A multi-user
+deployment must revisit this decision before sensitive content is shared
+with anyone other than the operator.
+
+Encrypted scope (owner decision, 2026-12-02): only mirrored notifications
+(T8/T9) and shared SMS (T12), Android to Android. Shared files, links, and notes
+stay on TLS only, are server-readable, and remain available in the web
+interface. There is no backup or restore; shared data is disposable.
+
 Acceptance:
 - Verify device identity out of band and encrypt a payload to authorized devices.
 - A revoked device cannot obtain future keys; tampered payloads fail visibly.
-- Document recovery, metadata exposure, and the server-served web-client boundary.
+- Document key loss and server data wipe (re-enroll and pair again), metadata
+  exposure, and the server-served web-client boundary.
 
 Verification: Cross-client test vectors plus wrong-key/tamper/revocation tests.
-Review the protocol and key storage before enabling sensitive content.
+For the first T7 slice, "cross-client" means Android-to-Android vectors plus
+opaque Go-relay round trips; browser crypto is explicitly deferred. Review the
+protocol and key storage before enabling sensitive content. See
+`tasks/t7-e2ee.md` for the draft, threat model, and open review gates.
 
 Dependencies: T5.
-Likely files: proposed protocol specification, server key-envelope routes,
-Android crypto adapter, web crypto adapter, interoperability tests.
+Likely files: protocol specification, server-instance ID and public-key
+registration, isolated encrypted-envelope routes/storage, Android crypto
+adapter and QR pairing flow, interoperability tests.
 Scope: Medium; protocol review may identify prerequisite work.
 
 ## T8: Mirror selected Android notifications
@@ -684,7 +704,9 @@ Description: Relay encrypted notification state for apps chosen on the phone.
 Acceptance:
 - Access is opt-in and limited by a local allowlist with a pause control.
 - Creation/update/removal converges after reconnect using revisions and a snapshot.
-- Server logs/backups contain no plaintext mirrored bodies; relay data expires.
+- Server storage and logs contain no plaintext mirrored bodies; relay data expires.
+- Browser notification views remain disabled for encrypted content until a
+  separate reviewed browser-crypto design exists; no plaintext fallback.
 
 Verification: Controlled notification lifecycle tests with reordered/duplicate
 events, missed removals, permission revocation, and sensitive content.
@@ -705,6 +727,8 @@ Acceptance:
 - Bind a command to source notification/revision; reject stale or expired commands.
 - Deduplicate execution; after an ambiguous crash report unknown, without
   automatically re-invoking the external action.
+- Browser action controls remain disabled for encrypted content until a
+  separate reviewed browser-crypto design exists; no plaintext fallback.
 
 Verification: Replay, stale-action, revoked-device, and crash-boundary tests;
 confirm UI shows pending/succeeded/failed/unknown correctly.
@@ -717,7 +741,7 @@ Scope: Medium.
 ## Checkpoint: Private mirroring
 
 - [ ] T6-T9 focused tests and builds pass.
-- [ ] Pairing/revocation, privacy boundaries, and recovery reviewed.
+- [ ] Pairing/revocation, privacy boundaries, and key loss reviewed.
 - [ ] Unsupported apps and actions are documented; no full-mirroring guarantee.
 
 ## T10: Send the current browser tab
@@ -742,12 +766,13 @@ Likely files: proposed extension manifest, worker, popup, shared API client,
 extension integration tests.
 Scope: Medium.
 
-## T11: Deploy and restore the service
+## T11: Harden the deployment
 
 - [ ] Complete
 
-Description: Harden the T0 Compose deployment, add persistent operational
-settings to the admin web interface, and document backup/restore.
+Description: Harden the T0 Compose deployment and add persistent operational
+settings to the admin web interface. Backup and restore are out of scope
+(owner decision, 2026-12-02): shared data is disposable.
 
 Acceptance:
 - Standalone and optional-Authelia Compose deployments have TLS/private-network
@@ -756,20 +781,51 @@ Acceptance:
 - Authorized web changes to retention/upload limits persist across restart;
   reject invalid changes and leave Compose-owned startup settings read-only.
 - Scoped automation tokens publish a note but cannot read notifications.
-- A consistent encrypted backup restores a known note and file on a fresh instance.
+- The operations guide states that there is no backup; wiping the data volume
+  requires devices to re-enroll (and re-pair when T7 is enabled).
 
 Verification: Fresh-host Compose smoke scenarios in both login modes;
-settings persistence/authorization checks, restore exercise and token-scope
-tests; inspect logs for credentials and message bodies.
+settings persistence/authorization checks and token-scope tests; inspect logs
+for credentials and message bodies.
 
 Dependencies: T6.
 Likely files: proposed admin settings routes/views, operations guide,
 token module, deployment smoke tests.
 Scope: Medium; split operational settings and token support if necessary.
 
+## T12: Share SMS across devices
+
+- [ ] Complete
+
+Requested by the owner: a phone can enable sharing its SMS messages with other
+devices, where the owner can see, read, and interact with them. New messages
+should notify the other devices.
+
+Acceptance:
+- Sharing is explicitly enabled on the source phone and can be disabled again.
+- Authorized devices can access shared SMS messages and interact with them,
+  including replying, subject to the source device's available capabilities.
+- New incoming messages notify authorized devices.
+- Access is limited to authorized devices and can be revoked; sensitive message
+  content is protected in transit and storage.
+
+Before implementation: investigate Android permissions, default SMS app and
+distribution-policy requirements, supported interactions, and privacy. SMS
+content uses the T7 Android-to-Android encryption; it is never shown in the web
+interface.
+Define which devices can access messages and how access and notification content
+are controlled. Split this into smaller tasks once the approach is decided.
+
+Verification: On real devices, enable and disable sharing, receive and read a
+message on another device, exercise supported interactions and notifications,
+and verify access revocation and permission-denied behavior.
+
+Dependencies: encrypted pairing and security design (T7); platform feasibility.
+Scope: Large.
+
 ## Checkpoint: Release
 
 - [ ] All selected release tasks pass their acceptance criteria.
 - [ ] Remaining optional tasks are explicitly deferred.
 - [ ] Real-device delivery limits and the encryption scope are published.
-- [ ] Backup restore succeeds and a human approves release.
+- [ ] A human approves release.

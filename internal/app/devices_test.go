@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -304,9 +305,23 @@ func TestDeviceRevocation(t *testing.T) {
 	if list := decode[struct{ Devices []deviceJSON }](t, f.api("GET", "/api/v1/devices", nil, alice, "")); len(list.Devices) != 0 {
 		t.Fatalf("revoked devices listed: %+v", list.Devices)
 	}
+	encryptionKey, signingKey := make([]byte, cryptoKeySize), make([]byte, cryptoKeySize)
+	encryptionKey[0], signingKey[0] = 1, 2
+	if _, err := f.auth.db.Exec(`INSERT INTO device_crypto_keys
+		(device_id, encryption_public_key, signing_public_key, created_at) VALUES (?, ?, ?, ?)`,
+		bobs.Device.ID, encryptionKey, signingKey, f.clock.Unix()); err != nil {
+		t.Fatal(err)
+	}
 	// Deleting the account removes its devices.
 	if _, err := f.auth.db.Exec("DELETE FROM users WHERE id = 'bob-id'"); err != nil {
 		t.Fatal(err)
+	}
+	var cryptoKeys int
+	if err := f.auth.db.QueryRow("SELECT COUNT(*) FROM device_crypto_keys WHERE device_id = ?", bobs.Device.ID).Scan(&cryptoKeys); err != nil {
+		t.Fatal(err)
+	}
+	if cryptoKeys != 0 {
+		t.Fatalf("deleted account retains device crypto keys: %d", cryptoKeys)
 	}
 	if w := f.api("GET", "/api/v1/me", nil, "", bobs.Token); w.Code != http.StatusUnauthorized || errorCode(t, w) != "UNAUTHENTICATED" {
 		t.Fatalf("deleted account token = %d %s", w.Code, w.Body)
@@ -370,5 +385,245 @@ func TestDevicesPage(t *testing.T) {
 	}
 	if w := f.do("POST", "/devices/enrollments/missing/cancel", nil, session); w.Code != http.StatusNotFound {
 		t.Fatalf("cancel missing = %d", w.Code)
+	}
+}
+
+func TestCryptoKeysRegisterOnceAndClearOnRevoke(t *testing.T) {
+	f := mustFixture(t, t.TempDir(), "")
+	session := f.signIn("alice")
+	device := f.enroll(session, "Phone")
+	otherDevice := f.enroll(session, "Tablet")
+	unregisteredDevice := f.enroll(session, "Laptop")
+
+	encryptionKey := make([]byte, cryptoKeySize)
+	signingKey := make([]byte, cryptoKeySize)
+	encryptionKey[0], signingKey[0] = 1, 2
+	keyRequest := cryptoKeyRequest{
+		EncryptionPublicKey: base64.RawURLEncoding.EncodeToString(encryptionKey),
+		SigningPublicKey:    base64.RawURLEncoding.EncodeToString(signingKey),
+	}
+
+	if w := f.api("PUT", "/api/v1/devices/"+otherDevice.Device.ID+"/crypto-keys", keyRequest, "", device.Token); w.Code != http.StatusForbidden {
+		t.Fatalf("register keys for another device = %d %s", w.Code, w.Body)
+	}
+	if w := f.api("GET", "/api/v1/crypto/roster", nil, session, ""); w.Code != http.StatusForbidden {
+		t.Fatalf("web roster = %d %s", w.Code, w.Body)
+	}
+
+	path := "/api/v1/devices/" + device.Device.ID + "/crypto-keys"
+	if w := f.api("PUT", path, keyRequest, session, ""); w.Code != http.StatusForbidden {
+		t.Fatalf("web key registration = %d %s", w.Code, w.Body)
+	}
+	sameKeys := keyRequest
+	sameKeys.SigningPublicKey = sameKeys.EncryptionPublicKey
+	if w := f.api("PUT", path, sameKeys, "", device.Token); w.Code != http.StatusBadRequest || errorCode(t, w) != "INVALID_PUBLIC_KEY" {
+		t.Fatalf("same encryption and signing key = %d %s", w.Code, w.Body)
+	}
+	if w := f.api("PUT", path, keyRequest, "", device.Token); w.Code != http.StatusNoContent {
+		t.Fatalf("register keys = %d %s", w.Code, w.Body)
+	}
+	if w := f.api("PUT", path, keyRequest, "", device.Token); w.Code != http.StatusNoContent {
+		t.Fatalf("repeat same keys = %d %s", w.Code, w.Body)
+	}
+	otherKeys := cryptoKeyRequest{
+		EncryptionPublicKey: base64.RawURLEncoding.EncodeToString(append([]byte{3}, make([]byte, cryptoKeySize-1)...)),
+		SigningPublicKey:    base64.RawURLEncoding.EncodeToString(append([]byte{4}, make([]byte, cryptoKeySize-1)...)),
+	}
+	if w := f.api("PUT", "/api/v1/devices/"+otherDevice.Device.ID+"/crypto-keys", otherKeys, "", otherDevice.Token); w.Code != http.StatusNoContent {
+		t.Fatalf("register other device keys = %d %s", w.Code, w.Body)
+	}
+	changed := keyRequest
+	changed.EncryptionPublicKey = otherKeys.EncryptionPublicKey
+	if w := f.api("PUT", path, changed, "", device.Token); w.Code != http.StatusConflict || errorCode(t, w) != "CRYPTO_KEYS_ALREADY_REGISTERED" {
+		t.Fatalf("replace keys = %d %s", w.Code, w.Body)
+	}
+	if w := f.api("PUT", "/api/v1/devices/"+unregisteredDevice.Device.ID+"/crypto-keys", keyRequest, "", unregisteredDevice.Token); w.Code != http.StatusConflict || errorCode(t, w) != "CRYPTO_KEY_IN_USE" {
+		t.Fatalf("reuse another device's keys = %d %s", w.Code, w.Body)
+	}
+	invalid := keyRequest
+	invalid.SigningPublicKey = base64.RawURLEncoding.EncodeToString(make([]byte, cryptoKeySize-1))
+	if w := f.api("PUT", "/api/v1/devices/"+otherDevice.Device.ID+"/crypto-keys", invalid, "", otherDevice.Token); w.Code != http.StatusBadRequest || errorCode(t, w) != "INVALID_PUBLIC_KEY" {
+		t.Fatalf("short public key = %d %s", w.Code, w.Body)
+	}
+
+	w := f.api("GET", "/api/v1/crypto/roster", nil, "", device.Token)
+	if w.Code != http.StatusOK {
+		t.Fatalf("roster = %d %s", w.Code, w.Body)
+	}
+	roster := decode[struct {
+		ServerInstanceID string             `json:"server_instance_id"`
+		Devices          []cryptoDeviceJSON `json:"devices"`
+	}](t, w)
+	if roster.ServerInstanceID == "" || len(roster.Devices) != 3 {
+		t.Fatalf("roster = %+v", roster)
+	}
+	var ready *cryptoDeviceJSON
+	var otherReady, unregistered *cryptoDeviceJSON
+	for i := range roster.Devices {
+		switch roster.Devices[i].ID {
+		case device.Device.ID:
+			ready = &roster.Devices[i]
+		case otherDevice.Device.ID:
+			otherReady = &roster.Devices[i]
+		case unregisteredDevice.Device.ID:
+			unregistered = &roster.Devices[i]
+		}
+	}
+	if ready == nil || !ready.CryptoReady ||
+		ready.EncryptionKeyID != cryptoKeyID(encryptionKey) ||
+		ready.SigningKeyID != cryptoKeyID(signingKey) ||
+		ready.EncryptionPublicKey != keyRequest.EncryptionPublicKey ||
+		ready.SigningPublicKey != keyRequest.SigningPublicKey {
+		t.Fatalf("crypto-ready roster entry = %+v", ready)
+	}
+	if otherReady == nil || !otherReady.CryptoReady ||
+		otherReady.EncryptionPublicKey != otherKeys.EncryptionPublicKey ||
+		otherReady.SigningPublicKey != otherKeys.SigningPublicKey {
+		t.Fatalf("other crypto-ready roster entry = %+v", otherReady)
+	}
+	if unregistered == nil || unregistered.CryptoReady {
+		t.Fatalf("unregistered device marked ready: %+v", unregistered)
+	}
+	repeated := f.api("GET", "/api/v1/crypto/roster", nil, "", device.Token)
+	if repeated.Code != http.StatusOK {
+		t.Fatalf("repeat roster = %d %s", repeated.Code, repeated.Body)
+	}
+	instance := decode[struct {
+		ServerInstanceID string `json:"server_instance_id"`
+	}](t, repeated).ServerInstanceID
+	if instance != roster.ServerInstanceID {
+		t.Fatal("server instance ID changed between requests")
+	}
+
+	if w := f.api("DELETE", "/api/v1/devices/"+device.Device.ID, nil, "", device.Token); w.Code != http.StatusNoContent {
+		t.Fatalf("revoke device = %d %s", w.Code, w.Body)
+	}
+	var remaining int
+	if err := f.auth.db.QueryRow("SELECT COUNT(*) FROM device_crypto_keys WHERE device_id = ?", device.Device.ID).Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 0 {
+		t.Fatalf("revoked device retains crypto keys: %d", remaining)
+	}
+	w = f.api("GET", "/api/v1/crypto/roster", nil, "", otherDevice.Token)
+	if w.Code != http.StatusOK {
+		t.Fatalf("roster after revoke = %d %s", w.Code, w.Body)
+	}
+	afterRevoke := decode[struct {
+		Devices []cryptoDeviceJSON `json:"devices"`
+	}](t, w)
+	if len(afterRevoke.Devices) != 2 ||
+		afterRevoke.Devices[0].ID == device.Device.ID ||
+		afterRevoke.Devices[1].ID == device.Device.ID {
+		t.Fatalf("roster after revoke = %+v", afterRevoke.Devices)
+	}
+	if w := f.api("PUT", "/api/v1/devices/"+unregisteredDevice.Device.ID+"/crypto-keys", keyRequest, "", unregisteredDevice.Token); w.Code != http.StatusNoContent {
+		t.Fatalf("register keys after original device revoke = %d %s", w.Code, w.Body)
+	}
+	if w := f.do("POST", "/devices/"+unregisteredDevice.Device.ID+"/revoke", nil, session); w.Code != http.StatusSeeOther {
+		t.Fatalf("web revoke = %d %s", w.Code, w.Body)
+	}
+	if err := f.auth.db.QueryRow("SELECT COUNT(*) FROM device_crypto_keys WHERE device_id = ?", unregisteredDevice.Device.ID).Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 0 {
+		t.Fatalf("web-revoked device retains crypto keys: %d", remaining)
+	}
+}
+
+func TestCryptoDisabledForMultipleEnabledAccounts(t *testing.T) {
+	f := mustFixture(t, t.TempDir(), "")
+	session := f.signIn("alice")
+	device := f.enroll(session, "Phone")
+	bobSession := f.signIn("bob")
+	bobDevice := f.enroll(bobSession, "Bob phone")
+
+	w := f.api("GET", "/api/v1/crypto/roster", nil, "", device.Token)
+	if w.Code != http.StatusConflict || errorCode(t, w) != "CRYPTO_SINGLE_ACCOUNT_REQUIRED" {
+		t.Fatalf("multi-account roster = %d %s", w.Code, w.Body)
+	}
+	w = f.api("PUT", "/api/v1/devices/"+device.Device.ID+"/crypto-keys", cryptoKeyRequest{
+		EncryptionPublicKey: base64.RawURLEncoding.EncodeToString(append([]byte{1}, make([]byte, cryptoKeySize-1)...)),
+		SigningPublicKey:    base64.RawURLEncoding.EncodeToString(append([]byte{2}, make([]byte, cryptoKeySize-1)...)),
+	}, "", device.Token)
+	if w.Code != http.StatusConflict || errorCode(t, w) != "CRYPTO_SINGLE_ACCOUNT_REQUIRED" {
+		t.Fatalf("multi-account key registration = %d %s", w.Code, w.Body)
+	}
+	if _, err := f.auth.db.Exec("UPDATE users SET disabled_at = ? WHERE username = 'bob'", f.clock.Unix()); err != nil {
+		t.Fatal(err)
+	}
+	w = f.api("GET", "/api/v1/crypto/roster", nil, "", device.Token)
+	if w.Code != http.StatusOK {
+		t.Fatalf("roster with disabled second account = %d %s", w.Code, w.Body)
+	}
+	roster := decode[struct {
+		Devices []cryptoDeviceJSON `json:"devices"`
+	}](t, w)
+	if len(roster.Devices) != 1 || roster.Devices[0].ID != device.Device.ID ||
+		roster.Devices[0].ID == bobDevice.Device.ID {
+		t.Fatalf("roster contains devices outside the active account: %+v", roster.Devices)
+	}
+	w = f.api("PUT", "/api/v1/devices/"+device.Device.ID+"/crypto-keys", cryptoKeyRequest{
+		EncryptionPublicKey: base64.RawURLEncoding.EncodeToString(append([]byte{1}, make([]byte, cryptoKeySize-1)...)),
+		SigningPublicKey:    base64.RawURLEncoding.EncodeToString(append([]byte{2}, make([]byte, cryptoKeySize-1)...)),
+	}, "", device.Token)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("key registration with one enabled account = %d %s", w.Code, w.Body)
+	}
+	if _, err := f.auth.db.Exec("UPDATE users SET disabled_at = NULL WHERE username = 'bob'"); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []struct {
+		method, path string
+		body         any
+	}{
+		{method: "GET", path: "/api/v1/crypto/roster"},
+		{method: "PUT", path: "/api/v1/devices/" + device.Device.ID + "/crypto-keys", body: cryptoKeyRequest{
+			EncryptionPublicKey: base64.RawURLEncoding.EncodeToString(append([]byte{3}, make([]byte, cryptoKeySize-1)...)),
+			SigningPublicKey:    base64.RawURLEncoding.EncodeToString(append([]byte{4}, make([]byte, cryptoKeySize-1)...)),
+		}},
+	} {
+		w := f.api(action.method, action.path, action.body, "", device.Token)
+		if w.Code != http.StatusConflict || errorCode(t, w) != "CRYPTO_SINGLE_ACCOUNT_REQUIRED" {
+			t.Fatalf("crypto endpoint after second account re-enabled = %d %s", w.Code, w.Body)
+		}
+	}
+}
+
+func TestCryptoPublicKeysRequireCanonicalUnpaddedBase64URL(t *testing.T) {
+	f := mustFixture(t, t.TempDir(), "")
+	session := f.signIn("alice")
+	device := f.enroll(session, "Phone")
+	valid := base64.RawURLEncoding.EncodeToString(make([]byte, cryptoKeySize))
+	tests := map[string]string{
+		"padded":        valid + "=",
+		"standard":      strings.Repeat("A", 42) + "+",
+		"trailing bits": valid[:len(valid)-1] + "B",
+		"line break":    valid[:12] + "\n" + valid[12:],
+		"short":         base64.RawURLEncoding.EncodeToString(make([]byte, cryptoKeySize-1)),
+		"long":          base64.RawURLEncoding.EncodeToString(make([]byte, cryptoKeySize+1)),
+		"empty":         "",
+	}
+	for name, key := range tests {
+		t.Run(name, func(t *testing.T) {
+			body := cryptoKeyRequest{EncryptionPublicKey: key, SigningPublicKey: valid}
+			w := f.api("PUT", "/api/v1/devices/"+device.Device.ID+"/crypto-keys", body, "", device.Token)
+			if w.Code != http.StatusBadRequest || errorCode(t, w) != "INVALID_PUBLIC_KEY" {
+				t.Fatalf("invalid key = %d %s", w.Code, w.Body)
+			}
+		})
+	}
+	w := f.api("PUT", "/api/v1/devices/"+device.Device.ID+"/crypto-keys", nil, "", device.Token)
+	if w.Code != http.StatusBadRequest || errorCode(t, w) != "INVALID_REQUEST" {
+		t.Fatalf("empty body = %d %s", w.Code, w.Body)
+	}
+	body := `{"encryption_public_key":"` + valid + `","signing_public_key":"` + valid + `"}garbage`
+	req := httptest.NewRequest("PUT", "/api/v1/devices/"+device.Device.ID+"/crypto-keys", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+device.Token)
+	response := httptest.NewRecorder()
+	f.handler.ServeHTTP(response, req)
+	if response.Code != http.StatusBadRequest || errorCode(t, response) != "INVALID_REQUEST" {
+		t.Fatalf("trailing data = %d %s", response.Code, response.Body)
 	}
 }

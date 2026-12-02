@@ -326,6 +326,9 @@ func (a *Auth) revokeDevicesTx(ctx context.Context, tx *sql.Tx, userID, id strin
 	}
 	cancelled := false
 	for _, deviceID := range ids {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM device_crypto_keys WHERE device_id = ?", deviceID); err != nil {
+			return nil, false, err
+		}
 		c, err := cancelDeliveries(ctx, tx, userID, deviceID, now)
 		if err != nil {
 			return nil, false, err

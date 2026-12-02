@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -63,6 +64,54 @@ func inviteCode(t *testing.T, w *httptest.ResponseRecorder) string {
 		t.Fatalf("no invite code in %d %s", w.Code, w.Body)
 	}
 	return code
+}
+
+func TestAdminDeviceRevocationClearsCryptoKeys(t *testing.T) {
+	f := mustFixture(t, t.TempDir(), "")
+	adminSession := f.signIn("admin")
+	accountID := f.userID("admin")
+	first := f.enroll(adminSession, "Phone")
+	second := f.enroll(adminSession, "Tablet")
+
+	for i, device := range []exchangeResponse{first, second} {
+		encryptionKey := make([]byte, cryptoKeySize)
+		signingKey := make([]byte, cryptoKeySize)
+		encryptionKey[0], signingKey[0] = byte(i+1), byte(i+3)
+		keys := cryptoKeyRequest{
+			EncryptionPublicKey: base64.RawURLEncoding.EncodeToString(encryptionKey),
+			SigningPublicKey:    base64.RawURLEncoding.EncodeToString(signingKey),
+		}
+		if w := f.api("PUT", "/api/v1/devices/"+device.Device.ID+"/crypto-keys", keys, "", device.Token); w.Code != http.StatusNoContent {
+			t.Fatalf("register keys for %s = %d %s", device.Device.ID, w.Code, w.Body)
+		}
+	}
+
+	if w := f.post("/admin/accounts/"+accountID+"/devices/"+first.Device.ID+"/revoke", adminSession, nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("admin revoke one device = %d %s", w.Code, w.Body)
+	}
+	var remaining int
+	if err := f.auth.db.QueryRow("SELECT COUNT(*) FROM device_crypto_keys WHERE device_id = ?", first.Device.ID).Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 0 {
+		t.Fatalf("individually revoked device retains crypto keys: %d", remaining)
+	}
+	if err := f.auth.db.QueryRow("SELECT COUNT(*) FROM device_crypto_keys WHERE device_id = ?", second.Device.ID).Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 1 {
+		t.Fatalf("revoking one device changed another device's keys: %d", remaining)
+	}
+
+	if w := f.post("/admin/accounts/"+accountID+"/devices/revoke", adminSession, nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("admin revoke all devices = %d %s", w.Code, w.Body)
+	}
+	if err := f.auth.db.QueryRow("SELECT COUNT(*) FROM device_crypto_keys WHERE device_id IN (?, ?)", first.Device.ID, second.Device.ID).Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 0 {
+		t.Fatalf("revoke-all leaves crypto keys: %d", remaining)
+	}
 }
 
 func TestAdminRequiresAdministrator(t *testing.T) {
