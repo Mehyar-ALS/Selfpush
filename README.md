@@ -35,7 +35,8 @@ Images publish only after checks and the container smoke test succeed.
 PRs and non-`main` branches are checked but never published.
 
 Versioned releases are on the repository's **Releases** page: each has the
-signed Android app (from v0.2.0, the production app in `android/`; earlier
+signed Android app (`selfpush-v<version>.apk` for new releases; from v0.2.0,
+the production app in `android/`; earlier
 releases shipped the delivery spike) and tags the server image as
 `ghcr.io/mehyar-als/selfpush:v<version>`, which `APP_IMAGE` can pin.
 `docs/releasing.md` describes how releases are made.

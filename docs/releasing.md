@@ -42,7 +42,7 @@ gh release edit v<version> --notes-file docs/releases/v<version>/NOTES.md
   for the commit's server image, then one publish job, the only job with write
   permission.
 - Targets:
-  - `selfpush.apk`: the production Android app in `android/` (the `foss`
+  - `selfpush-v<version>.apk`: the production Android app in `android/` (the `foss`
     flavor; package `mby.selfpush`, set by `selfpush.applicationId` in
     `android/gradle.properties`), a release build signed with the release key.
     The build fails unless the APK carries the release certificate, that

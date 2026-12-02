@@ -57,6 +57,7 @@
     <string name="home_notifications_title">Notifications are off</string>
     <string name="home_notifications_body">Allow notifications so Selfpush can tell you when something arrives.</string>
     <string name="home_notifications_action">Allow notifications</string>
+    <string name="home_app_version">App version %1$s</string>
     <string name="home_remove">Remove this phone</string>
     <string name="home_remove_title">Remove this phone?</string>
     <string name="home_remove_body">This phone is signed out and removed from your account. To use it again, you need a new key from the website.</string>

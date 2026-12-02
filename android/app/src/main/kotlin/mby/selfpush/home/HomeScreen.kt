@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import mby.selfpush.BuildConfig
 import mby.selfpush.R
 import mby.selfpush.core.model.PushProblem
 import mby.selfpush.core.model.PushStatus
@@ -137,6 +138,12 @@ fun HomeScreen(
                     }
                 }
             }
+
+            Text(
+                stringResource(R.string.home_app_version, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             OutlinedButton(
                 onClick = { confirmRemove = true },
