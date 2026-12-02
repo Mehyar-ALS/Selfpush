@@ -15,15 +15,8 @@ For each task, run the focused tests described below and build affected clients.
 
 ## Known bugs
 
-- [ ] The **Sign in with Authelia** button on `/login` is unreadable: its text
-  is the same emerald as its background. It is an `<a class="button">`
-  (`internal/app/web/login.html`). In `style.css` both rules sit in
-  `@layer base`, and `:where(button, a.button)` has zero specificity, so the
-  plain `a { color: var(--accent) }` rule overrides `color: var(--on-accent)`.
-  The same bug hits **Sign in with Authelia** on `link.html` and **Try again**
-  on `oidc-error.html`. Fix the link button's color (for
-  example give `a.button` real specificity), then check both themes, hover,
-  and forced colors, keeping 4.5:1 text contrast.
+- [x] Fixed the unreadable **Sign in with Authelia** and **Try again** link
+  buttons: the generic link color was overriding the button text color.
 
 ## T0: Start the application with Docker Compose
 

@@ -181,6 +181,8 @@
     cursor: pointer;
   }
 
+  a.button { color: var(--on-accent); }
+
   button:disabled {
     opacity: 0.65;
     cursor: wait;
