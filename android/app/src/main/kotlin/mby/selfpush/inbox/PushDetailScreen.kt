@@ -15,9 +15,9 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +60,7 @@ fun PushDetailScreen(
     val resources = LocalResources.current
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text((ui as? PushDetailUiState.Shown)?.let { resources.typeLabel(it.item.push) }.orEmpty()) },
@@ -105,16 +106,24 @@ private fun PushContent(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SelectionContainer {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (push.title.isNotBlank()) {
-                    Text(push.title, style = MaterialTheme.typography.headlineSmall)
-                }
-                push.url?.let {
-                    Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
-                }
-                if (push.body.isNotBlank()) {
-                    Text(push.body, style = MaterialTheme.typography.bodyLarge)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+            SelectionContainer {
+                Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (push.title.isNotBlank()) {
+                        Text(push.title, style = MaterialTheme.typography.headlineSmall)
+                    }
+                    push.url?.let {
+                        Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (push.body.isNotBlank()) {
+                        Text(push.body, style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
             }
         }
@@ -139,27 +148,36 @@ private fun PushContent(
             }
         }
 
-        HorizontalDivider()
-        Text(stringResource(R.string.detail_delivery), style = MaterialTheme.typography.titleMedium)
-        for (recipient in push.recipients) {
-            Column(Modifier.fillMaxWidth()) {
-                Text(
-                    if (recipient.deviceId == myDeviceId) {
-                        stringResource(R.string.detail_this_phone, recipient.deviceName)
-                    } else {
-                        recipient.deviceName
-                    },
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Text(
-                    resources.deliveryLabel(recipient, now),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (recipient.state == DeliveryState.FAILED) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+            Column(
+                Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.detail_delivery), style = MaterialTheme.typography.titleMedium)
+                for (recipient in push.recipients) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(
+                            if (recipient.deviceId == myDeviceId) {
+                                stringResource(R.string.detail_this_phone, recipient.deviceName)
+                            } else {
+                                recipient.deviceName
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            resources.deliveryLabel(recipient, now),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (recipient.state == DeliveryState.FAILED) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -169,7 +187,10 @@ private fun PushContent(
 @Composable
 private fun FileCard(file: PushFile, download: DownloadState, now: Instant, onDownload: () -> Unit) {
     val context = LocalContext.current
-    Card(Modifier.fillMaxWidth()) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(file.name, style = MaterialTheme.typography.titleMedium)
             Text(

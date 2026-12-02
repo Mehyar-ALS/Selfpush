@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -81,6 +80,7 @@ fun InboxScreen(
     val now by rememberNow()
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
@@ -97,7 +97,11 @@ fun InboxScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 if (ui.accountDisabled) {
                     item(key = "disabled") { Banner(stringResource(R.string.home_account_disabled), error = true) }
                 }
@@ -127,11 +131,9 @@ fun InboxScreen(
                 }
                 items(ui.outbox, key = { "outbox-${it.key}" }) { entry ->
                     OutboxRow(entry, onRetry = { viewModel.retry(entry.key) }, onDiscard = { viewModel.discard(entry.key) })
-                    HorizontalDivider()
                 }
                 items(ui.items, key = { it.push.id }) { item ->
                     InboxRow(item, now, onClick = { onOpenPush(item.push.id) })
-                    HorizontalDivider()
                 }
             }
         }
@@ -144,40 +146,47 @@ private fun InboxRow(item: InboxItem, now: Instant, onClick: () -> Unit) {
     val push = item.push
     val preview = push.preview().replace(Regex("\\s*\\n\\s*"), " ")
     val unreadLabel = stringResource(R.string.inbox_unread)
-    ListItem(
-        onClick = onClick,
-        overlineContent = {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 3.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        ListItem(
+            onClick = onClick,
+            overlineContent = {
+                Text(
+                    stringResource(R.string.inbox_overline, resources.typeLabel(push), resources.originLabel(item)),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            supportingContent = if (preview.isBlank()) {
+                null
+            } else {
+                { Text(preview, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            },
+            trailingContent = {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(resources.relativeTime(push.createdAt, now), style = MaterialTheme.typography.labelSmall)
+                    if (item.unread) {
+                        Box(
+                            Modifier
+                                .size(10.dp)
+                                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                                .semantics { contentDescription = unreadLabel },
+                        )
+                    }
+                }
+            },
+        ) {
             Text(
-                stringResource(R.string.inbox_overline, resources.typeLabel(push), resources.originLabel(item)),
+                push.displayTitle(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                fontWeight = if (item.unread) FontWeight.Bold else null,
             )
-        },
-        supportingContent = if (preview.isBlank()) {
-            null
-        } else {
-            { Text(preview, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        },
-        trailingContent = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(resources.relativeTime(push.createdAt, now), style = MaterialTheme.typography.labelSmall)
-                if (item.unread) {
-                    Box(
-                        Modifier
-                            .size(10.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape)
-                            .semantics { contentDescription = unreadLabel },
-                    )
-                }
-            }
-        },
-    ) {
-        Text(
-            push.displayTitle(),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            fontWeight = if (item.unread) FontWeight.Bold else null,
-        )
+        }
     }
 }
 
@@ -188,41 +197,50 @@ private fun OutboxRow(entry: OutboxEntry, onRetry: () -> Unit, onDiscard: () -> 
     val push = entry.push
     val preview = push.preview().replace(Regex("\\s*\\n\\s*"), " ")
     val failed = entry.state == OutboxState.FAILED
-    ListItem(
-        overlineContent = {
-            Text(
-                stringResource(
-                    R.string.inbox_overline,
-                    resources.typeLabel(push.type),
-                    stringResource(R.string.inbox_to, resources.targetLabel(entry.target)),
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        supportingContent = {
-            Column {
-                if (preview.isNotBlank()) Text(preview, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 3.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        ListItem(
+            overlineContent = {
                 Text(
-                    when {
-                        entry.expired -> stringResource(R.string.outbox_expired)
-                        failed -> stringResource(R.string.outbox_failed, entry.error.orEmpty())
-                        else -> stringResource(R.string.outbox_sending)
-                    },
-                    modifier = Modifier.padding(top = 4.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    stringResource(
+                        R.string.inbox_overline,
+                        resources.typeLabel(push.type),
+                        stringResource(R.string.inbox_to, resources.targetLabel(entry.target)),
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                if (failed) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = onDiscard) { Text(stringResource(R.string.outbox_discard)) }
-                        if (!entry.expired) TextButton(onClick = onRetry) { Text(stringResource(R.string.outbox_retry)) }
+            },
+            supportingContent = {
+                Column {
+                    if (preview.isNotBlank()) Text(preview, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        when {
+                            entry.expired -> stringResource(R.string.outbox_expired)
+                            failed -> stringResource(R.string.outbox_failed, entry.error.orEmpty())
+                            else -> stringResource(R.string.outbox_sending)
+                        },
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (failed) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = onDiscard) { Text(stringResource(R.string.outbox_discard)) }
+                            if (!entry.expired) {
+                                TextButton(onClick = onRetry) { Text(stringResource(R.string.outbox_retry)) }
+                            }
+                        }
                     }
                 }
-            }
-        },
-    ) {
-        Text(push.displayTitle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            },
+        ) {
+            Text(push.displayTitle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

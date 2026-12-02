@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +23,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +59,7 @@ fun OnboardingScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { TopAppBar(title = { Text(stringResource(R.string.onboarding_title)) }) },
     ) { innerPadding ->
         Column(
@@ -72,68 +75,95 @@ fun OnboardingScreen(
             if (signOutReason != null) {
                 SignOutNotice(signOutReason, onDismiss = viewModel::dismissSignOutReason)
             }
-            Text(stringResource(R.string.onboarding_intro), style = MaterialTheme.typography.bodyLarge)
-
             val serverUrl = ui.serverUrl
-            val serverInvalid = ui.server.isNotBlank() && serverUrl == null
-            OutlinedTextField(
-                value = ui.server,
-                onValueChange = viewModel::onServerChange,
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !ui.busy,
-                label = { Text(stringResource(R.string.onboarding_server)) },
-                placeholder = { Text(stringResource(R.string.onboarding_server_placeholder)) },
-                supportingText = {
-                    Text(
-                        when {
-                            serverInvalid -> stringResource(R.string.onboarding_server_invalid)
-                            serverUrl != null -> stringResource(R.string.onboarding_server_target, serverUrl.displayHost())
-                            else -> stringResource(R.string.onboarding_server_hint)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Text(
+                    stringResource(R.string.onboarding_intro),
+                    modifier = Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    val serverInvalid = ui.server.isNotBlank() && serverUrl == null
+                    OutlinedTextField(
+                        value = ui.server,
+                        onValueChange = viewModel::onServerChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !ui.busy,
+                        label = { Text(stringResource(R.string.onboarding_server)) },
+                        placeholder = { Text(stringResource(R.string.onboarding_server_placeholder)) },
+                        supportingText = {
+                            Text(
+                                when {
+                                    serverInvalid -> stringResource(R.string.onboarding_server_invalid)
+                                    serverUrl != null -> stringResource(
+                                        R.string.onboarding_server_target,
+                                        serverUrl.displayHost(),
+                                    )
+                                    else -> stringResource(R.string.onboarding_server_hint)
+                                },
+                            )
                         },
+                        isError = serverInvalid,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            autoCorrectEnabled = false,
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Next,
+                        ),
                     )
-                },
-                isError = serverInvalid,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Next,
-                ),
-            )
 
-            val keyInvalid = keyLooksWrong(ui.key)
-            OutlinedTextField(
-                value = ui.key,
-                onValueChange = viewModel::onKeyChange,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !ui.busy,
-                label = { Text(stringResource(R.string.onboarding_key)) },
-                supportingText = {
-                    Text(stringResource(if (keyInvalid) R.string.onboarding_key_invalid else R.string.onboarding_key_hint))
-                },
-                isError = keyInvalid,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Characters,
-                    autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Ascii,
-                    imeAction = ImeAction.Next,
-                ),
-            )
+                    val keyInvalid = keyLooksWrong(ui.key)
+                    OutlinedTextField(
+                        value = ui.key,
+                        onValueChange = viewModel::onKeyChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !ui.busy,
+                        label = { Text(stringResource(R.string.onboarding_key)) },
+                        supportingText = {
+                            Text(stringResource(if (keyInvalid) R.string.onboarding_key_invalid else R.string.onboarding_key_hint))
+                        },
+                        isError = keyInvalid,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Characters,
+                            autoCorrectEnabled = false,
+                            keyboardType = KeyboardType.Ascii,
+                            imeAction = ImeAction.Next,
+                        ),
+                    )
 
-            OutlinedTextField(
-                value = ui.deviceName,
-                onValueChange = viewModel::onNameChange,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !ui.busy,
-                label = { Text(stringResource(R.string.onboarding_name)) },
-                supportingText = {
-                    Text(stringResource(if (ui.nameValid) R.string.onboarding_name_hint else R.string.onboarding_name_invalid))
-                },
-                isError = !ui.nameValid,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            )
+                    OutlinedTextField(
+                        value = ui.deviceName,
+                        onValueChange = viewModel::onNameChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !ui.busy,
+                        label = { Text(stringResource(R.string.onboarding_name)) },
+                        supportingText = {
+                            Text(
+                                stringResource(
+                                    if (ui.nameValid) R.string.onboarding_name_hint
+                                    else R.string.onboarding_name_invalid,
+                                ),
+                            )
+                        },
+                        isError = !ui.nameValid,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    )
+                }
+            }
 
             ui.failure?.let { ErrorText(stringResource(it.message())) }
             if (ui.linkRejected) ErrorText(stringResource(R.string.onboarding_link_rejected))
@@ -141,7 +171,8 @@ fun OnboardingScreen(
             Button(
                 onClick = viewModel::enroll,
                 enabled = ui.canSubmit,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                shape = CircleShape,
             ) {
                 if (ui.busy) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
