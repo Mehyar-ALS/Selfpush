@@ -6,11 +6,22 @@ import mby.selfpush.core.model.Session
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DirectShareTargetsTest {
     private val session = Session("https://example.test", "phone", "Phone", "user")
     private val devices = listOf(AccountDevice("browser", "Browser"))
+
+    @Test
+    fun colorChoicesAreDistinctAndUnknownColorsUseEmerald() {
+        assertEquals(9, ShareTargetColor.entries.size)
+        assertEquals(9, ShareTargetColor.entries.map { it.id }.toSet().size)
+        assertEquals(9, ShareTargetColor.entries.map { it.background }.toSet().size)
+        assertTrue(ShareTargetColor.entries.all { ShareTargetColor.fromId(it.id) == it })
+        assertEquals(ShareTargetColor.EMERALD, ShareTargetColor.fromId(null))
+        assertEquals(ShareTargetColor.EMERALD, ShareTargetColor.fromId("unknown"))
+    }
 
     @Test
     fun resolvesAllAndRenamedDevice() {

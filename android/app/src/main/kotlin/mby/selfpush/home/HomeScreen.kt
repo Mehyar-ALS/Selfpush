@@ -2,14 +2,20 @@ package mby.selfpush.home
 
 import android.text.format.DateUtils
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -21,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -36,9 +43,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -47,7 +58,9 @@ import mby.selfpush.BuildConfig
 import mby.selfpush.R
 import mby.selfpush.core.model.PushProblem
 import mby.selfpush.core.model.PushStatus
+import mby.selfpush.core.model.AccountDevice
 import mby.selfpush.core.push.DistributorState
+import mby.selfpush.share.ShareTargetColor
 import mby.selfpush.ui.rememberNotificationAccess
 
 private const val DISTRIBUTORS_URL = "https://unifiedpush.org/users/distributors/"
@@ -65,6 +78,7 @@ fun HomeScreen(
     val notifications = rememberNotificationAccess()
 
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
+    var colorDevice by remember { mutableStateOf<AccountDevice?>(null) }
 
     LifecycleResumeEffect(activity) {
         activity?.let(viewModel::onResume)
@@ -72,10 +86,28 @@ fun HomeScreen(
     }
 
     val removeFailedText = stringResource(R.string.home_remove_failed)
+    val colorFailedText = stringResource(R.string.home_share_color_failed)
+    val refreshFailedText = stringResource(R.string.home_share_refresh_failed)
+    LaunchedEffect(ui.session?.server, ui.session?.deviceId, ui.accountDisabled) {
+        if (ui.session != null && !ui.accountDisabled) viewModel.loadDevices()
+        else colorDevice = null
+    }
     LaunchedEffect(ui.removeFailed) {
         if (ui.removeFailed) {
             snackbar.showSnackbar(removeFailedText)
             viewModel.dismissRemoveFailure()
+        }
+    }
+    LaunchedEffect(ui.colorSaveFailed) {
+        if (ui.colorSaveFailed) {
+            snackbar.showSnackbar(colorFailedText)
+            viewModel.dismissColorSaveFailure()
+        }
+    }
+    LaunchedEffect(ui.shortcutRefreshFailed) {
+        if (ui.shortcutRefreshFailed) {
+            snackbar.showSnackbar(refreshFailedText)
+            viewModel.dismissShortcutRefreshFailure()
         }
     }
 
@@ -116,6 +148,36 @@ fun HomeScreen(
                 }
             }
 
+            if (ui.session != null && !ui.accountDisabled) {
+                Section(stringResource(R.string.home_share_colors_title)) {
+                    Text(stringResource(R.string.home_share_colors_help))
+                    val devices = ui.devices
+                    when {
+                        ui.devicesFailed -> {
+                            Text(stringResource(R.string.home_share_devices_failed))
+                            TextButton(onClick = viewModel::loadDevices) {
+                                Text(stringResource(R.string.home_push_retry))
+                            }
+                        }
+                        devices == null -> Text(stringResource(R.string.home_share_devices_loading))
+                        devices.isEmpty() -> Text(stringResource(R.string.home_share_no_devices))
+                        else -> devices.forEach { device ->
+                            val color = ShareTargetColor.fromId(ui.shareColors[device.id])
+                            OutlinedButton(
+                                onClick = { colorDevice = device },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                ColorPreview(color)
+                                Text(
+                                    stringResource(R.string.home_share_color_button, device.name, stringResource(color.label)),
+                                    modifier = Modifier.padding(start = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             Section(stringResource(R.string.home_push_title)) {
                 PushContent(
                     push = ui.push,
@@ -123,6 +185,40 @@ fun HomeScreen(
                     onRetry = { activity?.let(viewModel::connect) },
                     onChoose = { activity?.let(viewModel::chooseDistributor) },
                     onShowDistributors = { uriHandler.openUri(DISTRIBUTORS_URL) },
+                )
+            }
+
+            colorDevice?.let { device ->
+                AlertDialog(
+                    onDismissRequest = { colorDevice = null },
+                    title = { Text(stringResource(R.string.home_share_color_title, device.name)) },
+                    text = {
+                        Column(
+                            Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()).selectableGroup(),
+                        ) {
+                            ShareTargetColor.entries.forEach { color ->
+                                val selected = ShareTargetColor.fromId(ui.shareColors[device.id]) == color
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                                        selected = selected,
+                                        role = Role.RadioButton,
+                                        onClick = {
+                                            ui.session?.let { viewModel.setShareColor(it, device.id, color) }
+                                            colorDevice = null
+                                        },
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    RadioButton(selected = selected, onClick = null)
+                                    ColorPreview(color)
+                                    Text(stringResource(color.label), modifier = Modifier.padding(start = 8.dp))
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { colorDevice = null }) { Text(stringResource(R.string.home_remove_cancel)) }
+                    },
                 )
             }
 
@@ -174,6 +270,15 @@ fun HomeScreen(
             },
         )
     }
+}
+
+@Composable
+private fun ColorPreview(color: ShareTargetColor) {
+    Image(
+        painter = painterResource(R.drawable.ic_launcher_foreground),
+        contentDescription = null,
+        modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(color.background)),
+    )
 }
 
 @Composable

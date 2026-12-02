@@ -179,6 +179,7 @@ class SessionRepository @Inject internal constructor(
                     session = null,
                     signOutReason = reason,
                     accountDisabled = false,
+                    shareTargetColors = emptyMap(),
                     push = current.push.copy(serverEndpoint = null, endpointRejected = null),
                 )
             }

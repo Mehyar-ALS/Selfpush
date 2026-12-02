@@ -23,6 +23,7 @@ import mby.selfpush.R
 import mby.selfpush.core.data.OutboxRepository
 import mby.selfpush.core.data.SessionRepository
 import mby.selfpush.core.data.ShareTargets
+import mby.selfpush.core.data.ShareTargetColors
 import mby.selfpush.core.model.AccountDevice
 import mby.selfpush.core.model.SendTarget
 import mby.selfpush.core.model.Session
@@ -51,16 +52,21 @@ class DirectShareTargets @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val sessions: SessionRepository,
     private val outbox: OutboxRepository,
+    private val colors: ShareTargetColors,
 ) : ShareTargets {
     private val mutex = Mutex()
 
-    override suspend fun refresh() = mutex.withLock {
+    override suspend fun refresh() {
+        refreshForColor()
+    }
+
+    suspend fun refreshForColor(): Boolean = mutex.withLock {
         val state = sessions.state.first()
         val signedIn = state as? SessionState.SignedIn
         val current = existing()
         if (signedIn == null || signedIn.accountDisabled) {
             remove(current.map { it.id })
-            return@withLock
+            return@withLock false
         }
         val session = signedIn.session
         val ownerPrefix = targetId(session, SendTarget.AllDevices).removeSuffix("all")
@@ -68,9 +74,11 @@ class DirectShareTargets @Inject constructor(
         val devices = outbox.otherDevices()
         if (devices == null) {
             Log.w("DirectShareTargets", "Could not refresh sharing shortcuts")
-            return@withLock
+            return@withLock false
         }
-        if (sessions.state.first() != signedIn) return@withLock
+        if (sessions.state.first() != signedIn) return@withLock false
+        val chosenColors = colors.colors.first()
+        if (sessions.state.first() != signedIn) return@withLock false
         val max = ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)
         val targets = listOf(SendTarget.AllDevices) +
             devices.sortedBy { it.name.lowercase() }.map { SendTarget.Device(it.id, it.name) }
@@ -79,9 +87,13 @@ class DirectShareTargets @Inject constructor(
                 SendTarget.AllDevices -> context.getString(R.string.share_all_devices)
                 is SendTarget.Device -> target.name
             }
+            val icon = when (target) {
+                SendTarget.AllDevices -> IconCompat.createWithResource(context, R.mipmap.ic_launcher)
+                is SendTarget.Device -> shareTargetIcon(context, ShareTargetColor.fromId(chosenColors[target.id]))
+            }
             ShortcutInfoCompat.Builder(context, targetId(session, target))
                 .setShortLabel(name)
-                .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+                .setIcon(icon)
                 .setActivity(ComponentName(context, MainActivity::class.java))
                 .setIntent(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW))
                 .setCategories(setOf(CATEGORY))
@@ -91,9 +103,11 @@ class DirectShareTargets @Inject constructor(
         }
         val retained = shortcuts.map { it.id }.toSet()
         remove(existing().map { it.id }.filterNot { it in retained })
-        if (!ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)) {
+        val published = ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
+        if (!published) {
             Log.w("DirectShareTargets", "Could not publish sharing shortcuts")
         }
+        published
     }
 
     private fun existing(): List<ShortcutInfoCompat> = ShortcutManagerCompat.getShortcuts(

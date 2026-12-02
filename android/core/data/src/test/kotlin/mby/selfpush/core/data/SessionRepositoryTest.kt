@@ -110,6 +110,7 @@ class SessionRepositoryTest {
     @Test
     fun aRevokedCredentialSignsOutAndForgetsTheKey() = runTest {
         enroll()
+        store.updateData { it.copy(shareTargetColors = mapOf("tablet" to "blue")) }
         inbox.replaceAll(listOf(note("p1")), cursor = 3)
         respond(401, error("DEVICE_REVOKED"))
 
@@ -117,6 +118,7 @@ class SessionRepositoryTest {
 
         assertEquals(SessionState.SignedOut(SignOutReason.REVOKED), state())
         assertNull(store.data.first().session)
+        assertTrue(store.data.first().shareTargetColors.isEmpty())
         assertTrue(cipher.forgotten)
         assertEquals("Bearer $token", server.takeRequest().headers["Authorization"])
         assertEquals(emptyList<Any>(), inbox.observeAll().first())

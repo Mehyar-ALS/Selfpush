@@ -4,23 +4,31 @@ import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mby.selfpush.core.data.PushRepository
+import mby.selfpush.core.data.OutboxRepository
 import mby.selfpush.core.data.RemoveResult
 import mby.selfpush.core.data.SessionRepository
+import mby.selfpush.core.data.ShareTargetColors
+import mby.selfpush.core.model.AccountDevice
 import mby.selfpush.core.model.PushStatus
 import mby.selfpush.core.model.Session
 import mby.selfpush.core.model.SessionState
 import mby.selfpush.core.push.DistributorState
 import mby.selfpush.core.push.PushRegistrar
 import mby.selfpush.push.PushSetup
+import mby.selfpush.share.DirectShareTargets
+import mby.selfpush.share.ShareTargetColor
 
 data class HomeUiState(
     val session: Session? = null,
@@ -30,12 +38,22 @@ data class HomeUiState(
     val distributor: DistributorState? = null,
     val removing: Boolean = false,
     val removeFailed: Boolean = false,
+    val devices: List<AccountDevice>? = null,
+    val devicesFailed: Boolean = false,
+    val shareColors: Map<String, String> = emptyMap(),
+    val colorSaveFailed: Boolean = false,
+    val shortcutRefreshFailed: Boolean = false,
 )
 
 private data class HomeLocal(
     val distributor: DistributorState? = null,
     val removing: Boolean = false,
     val removeFailed: Boolean = false,
+    val devices: List<AccountDevice>? = null,
+    val devicesFailed: Boolean = false,
+    val colorSaveFailed: Boolean = false,
+    val shortcutRefreshFailed: Boolean = false,
+    val devicesOwner: Session? = null,
 )
 
 @HiltViewModel
@@ -44,10 +62,14 @@ class HomeViewModel @Inject constructor(
     push: PushRepository,
     private val registrar: PushRegistrar,
     private val pushSetup: PushSetup,
+    private val outbox: OutboxRepository,
+    private val shareColors: ShareTargetColors,
+    private val shareTargets: DirectShareTargets,
 ) : ViewModel() {
     private val local = MutableStateFlow(HomeLocal())
+    private var deviceLoad: Job? = null
 
-    val ui: StateFlow<HomeUiState> = combine(sessions.state, push.status, local) { session, status, local ->
+    val ui: StateFlow<HomeUiState> = combine(sessions.state, push.status, local, shareColors.colors) { session, status, local, colors ->
         val signedIn = session as? SessionState.SignedIn
         HomeUiState(
             session = signedIn?.session,
@@ -56,6 +78,11 @@ class HomeViewModel @Inject constructor(
             distributor = local.distributor,
             removing = local.removing,
             removeFailed = local.removeFailed,
+            devices = local.devices.takeIf { local.devicesOwner.sameEnrollment(signedIn?.session) },
+            devicesFailed = local.devicesFailed && local.devicesOwner.sameEnrollment(signedIn?.session),
+            shareColors = colors,
+            colorSaveFailed = local.colorSaveFailed,
+            shortcutRefreshFailed = local.shortcutRefreshFailed,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -66,6 +93,7 @@ class HomeViewModel @Inject constructor(
      */
     fun onResume(activity: Activity) {
         viewModelScope.launch { sessions.refresh() }
+        loadDevices()
         viewModelScope.launch {
             val state = pushSetup.connectIfNeeded(activity) { refreshDistributor() }
             local.update { it.copy(distributor = state) }
@@ -93,5 +121,47 @@ class HomeViewModel @Inject constructor(
 
     fun dismissRemoveFailure() = local.update { it.copy(removeFailed = false) }
 
+    fun loadDevices() {
+        deviceLoad?.cancel()
+        deviceLoad = viewModelScope.launch {
+            val session = sessions.state.first() as? SessionState.SignedIn ?: return@launch
+            if (session.accountDisabled) return@launch
+            local.update { it.copy(devices = null, devicesFailed = false, devicesOwner = session.session) }
+            val devices = outbox.otherDevices()
+            val current = sessions.state.first() as? SessionState.SignedIn
+            if (current == null || current.accountDisabled || !session.session.sameEnrollment(current.session)) return@launch
+            local.update { it.copy(devices = devices, devicesFailed = devices == null) }
+        }
+
+    }
+
+    fun setShareColor(session: Session, deviceId: String, color: ShareTargetColor) {
+        viewModelScope.launch {
+            val saved = try {
+                shareColors.set(session, deviceId, color.id)
+            } catch (_: IOException) {
+                false
+            }
+            if (!saved) {
+                local.update { it.copy(colorSaveFailed = true) }
+                return@launch
+            }
+            val refreshed = try {
+                shareTargets.refreshForColor()
+            } catch (_: IOException) {
+                false
+            }
+            if (!refreshed) {
+                local.update { it.copy(shortcutRefreshFailed = true) }
+            }
+        }
+    }
+
+    fun dismissColorSaveFailure() = local.update { it.copy(colorSaveFailed = false) }
+    fun dismissShortcutRefreshFailure() = local.update { it.copy(shortcutRefreshFailed = false) }
+
     private fun refreshDistributor() = local.update { it.copy(distributor = registrar.distributorState()) }
 }
+
+private fun Session?.sameEnrollment(other: Session?): Boolean =
+    this != null && other != null && server == other.server && deviceId == other.deviceId

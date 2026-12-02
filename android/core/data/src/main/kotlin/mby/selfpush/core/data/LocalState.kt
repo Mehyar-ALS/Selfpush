@@ -16,6 +16,7 @@ internal data class LocalState(
     val signOutReason: SignOutReason? = null,
     val accountDisabled: Boolean = false,
     val push: StoredPush = StoredPush(),
+    val shareTargetColors: Map<String, String> = emptyMap(),
     /** SHA-256 of the last enrollment key that worked, so a replayed link doesn't refill a spent key. */
     val usedKeyHash: String? = null,
 )
