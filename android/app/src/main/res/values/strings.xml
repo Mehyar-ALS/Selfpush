@@ -47,6 +47,19 @@
     <string name="home_encryption_keystore">Android couldn\'t open the secure storage for this phone\'s encryption keys. Selfpush will try again on the next sync.</string>
     <string name="home_encryption_lost">This phone lost its encryption keys. To make new ones, remove this device below and sign in again with a new key from the website.</string>
     <string name="home_encryption_pair">Pair devices</string>
+    <string name="encrypted_test_heading">Test message</string>
+    <string name="encrypted_test_intro">Send a short end-to-end encrypted message to your paired devices. The server only relays it and can\'t read it.</string>
+    <string name="encrypted_test_label">Message</string>
+    <string name="encrypted_test_send">Send to paired devices</string>
+    <string name="encrypted_test_sent">Sent to %1$s.</string>
+    <string name="encrypted_test_no_recipients">No paired device can receive it. Pair a device first, and check that it is still signed in.</string>
+    <string name="encrypted_test_received">Received</string>
+    <plurals name="encrypted_test_rejected">
+        <item quantity="one">%1$d message failed its checks and was discarded.</item>
+        <item quantity="other">%1$d messages failed their checks and were discarded.</item>
+    </plurals>
+    <string name="encrypted_test_clear">Clear</string>
+    <string name="encrypted_test_title">Encrypted message from %1$s</string>
     <string name="pairing_title">Pair devices</string>
     <string name="channel_paired_devices_description">Tells you when a device joins your paired devices.</string>
     <string name="channel_paired_devices">Paired devices</string>

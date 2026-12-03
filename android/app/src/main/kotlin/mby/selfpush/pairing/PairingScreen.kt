@@ -19,15 +19,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -68,7 +73,10 @@ fun PairingScreen(onBack: () -> Unit, viewModel: PairingViewModel = hiltViewMode
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             when (val step = ui.step) {
-                PairingStep.Overview -> Overview(ui, viewModel)
+                PairingStep.Overview -> {
+                    Overview(ui, viewModel)
+                    TestMessages(ui, viewModel)
+                }
                 is PairingStep.ShowCode -> {
                     Text(stringResource(R.string.pairing_code_body))
                     QrCode(
@@ -153,6 +161,57 @@ private fun ColumnScope.Overview(ui: PairingUiState, viewModel: PairingViewModel
 }
 
 @Composable
+private fun ColumnScope.TestMessages(ui: PairingUiState, viewModel: PairingViewModel) {
+    val inbox by viewModel.inbox.collectAsStateWithLifecycle()
+    var text by rememberSaveable { mutableStateOf("") }
+    Text(
+        stringResource(R.string.encrypted_test_heading),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.semantics { heading() },
+    )
+    Text(stringResource(R.string.encrypted_test_intro))
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it.take(MAX_TEST_LENGTH) },
+        label = { Text(stringResource(R.string.encrypted_test_label)) },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Button(
+        onClick = { viewModel.sendTest(text) },
+        enabled = !ui.busy && text.isNotBlank(),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.encrypted_test_send))
+    }
+    when (val sent = ui.testSend) {
+        null -> Unit
+        is TestSend.Sent -> Text(stringResource(R.string.encrypted_test_sent, sent.to.joinToString(", ")))
+        is TestSend.Failed -> Text(stringResource(sent.error.message()))
+    }
+    if (inbox.messages.isNotEmpty() || inbox.rejected > 0) {
+        Text(
+            stringResource(R.string.encrypted_test_received),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.semantics { heading() },
+        )
+        inbox.messages.forEach { message ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(message.senderName, style = MaterialTheme.typography.labelLarge)
+                    Text(message.text)
+                }
+            }
+        }
+        if (inbox.rejected > 0) {
+            Text(pluralStringResource(R.plurals.encrypted_test_rejected, inbox.rejected, inbox.rejected))
+        }
+        TextButton(onClick = viewModel::clearMessages) { Text(stringResource(R.string.encrypted_test_clear)) }
+    }
+}
+
+private const val MAX_TEST_LENGTH = 500
+
+@Composable
 private fun PeerCard(peer: EncryptionPeer, busy: Boolean, viewModel: PairingViewModel) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -212,6 +271,7 @@ private fun PairingError.message() = when (this) {
     PairingError.PEER_UNAVAILABLE -> R.string.pairing_error_peer_unavailable
     PairingError.KEYS_CHANGED -> R.string.pairing_state_keys_changed
     PairingError.OWN_KEYS_DIFFER -> R.string.pairing_error_own_keys
+    PairingError.NO_RECIPIENTS -> R.string.encrypted_test_no_recipients
     PairingError.NOT_A_PAIRING_CODE -> R.string.pairing_error_not_a_code
     PairingError.WRONG_STEP -> R.string.pairing_error_wrong_step
     PairingError.WRONG_SERVER -> R.string.pairing_error_wrong_server

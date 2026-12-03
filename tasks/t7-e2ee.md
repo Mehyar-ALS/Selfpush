@@ -209,6 +209,53 @@ vouch for every device it accepted. A device accepted earlier with other
 keys is never replaced, and a revoked voucher leaves the devices it vouched
 for accepted.
 
+## Envelope format (version 1)
+
+Implemented in `android/core/crypto/.../Envelopes.kt` and relayed by
+`internal/app/envelopes.go`. Owner decisions (2026-12-03): every send is
+all-or-nothing, envelopes wait at most 7 days (`APP_ENVELOPE_RETENTION_DAYS`),
+ciphertext is not padded, and an involuntary sign-out deletes decrypted
+content with the keys, like a normal sign-out. The first payload is a test
+message from the Pair devices screen.
+
+For each recipient R, sender S builds the header
+`H = fields(I, U, S, SHA256(Ss), R, SHA256(Re), id, issued, expires)` with a
+random 16-byte message ID shared by every recipient of one send, and 8-byte
+big-endian Unix times. The payload `fields(type, body)` (type a short
+lowercase word, body at most 16 KiB) is HPKE-sealed to `Re` with the
+`MESSAGE_PAYLOAD` context and `H` as info. S signs
+`fields("selfpush/e2ee/v1/envelope", H, ciphertext)` in the
+`MESSAGE_ENVELOPE` domain. The envelope is `0x01 || fields(H's nine values,
+ciphertext, signature)`.
+
+R accepts an envelope only if: the header names this server, account,
+device and encryption key; the sender and message ID match what the server
+listed; the sender is a device R accepted, still active with the same keys,
+and its signing key ID matches; the signature verifies; `now <= expires +
+120` and `issued <= now + 120`; and the plaintext opens. A repeat of
+`(sender, message ID)` is acknowledged without being shown again; R keeps
+that record until `expires + 120`. An envelope from a device R has not
+accepted yet stays on the server until vouching accepts it or it expires;
+any other failure is counted on screen, discarded and acknowledged.
+
+Server API, device credential only:
+
+- `POST /api/v1/crypto/envelopes` with `message_id`, `expires_at` (within the
+  retention period) and `envelopes[]` of `to` and `body` (1 to 64 distinct
+  other devices, each body at most 32 KiB). Every recipient must be an
+  active device of the account with registered keys, or nothing is stored
+  (`409 RECIPIENT_UNAVAILABLE`). Repeating the exact same send returns `204`
+  without storing it again, even after delivery; the same message ID with
+  other bytes is `409 ENVELOPE_CONFLICT`. Recipients get a push with no
+  content and a live-stream signal; a lost push only delays delivery until
+  their next sync.
+- `GET /api/v1/crypto/envelopes` lists the device's unexpired envelopes,
+  oldest first; `DELETE /api/v1/crypto/envelopes/{id}` acknowledges one after
+  the device stored or rejected it.
+- Revoking a device deletes envelopes it sent or would receive; disabling an
+  account deletes its devices' pending envelopes, which re-enabling does not
+  restore. Expired envelopes are hidden at once and deleted hourly.
+
 ## Message contract
 
 - Encrypt separately to every active, locally verified recipient; do not use

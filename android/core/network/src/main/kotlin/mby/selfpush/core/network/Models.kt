@@ -52,6 +52,31 @@ data class RosterVouch(val by: String, val signature: String)
 /** A pairing message another device of the account sent to this one. */
 class PairingMessage(val from: String, val body: ByteArray)
 
+/** An encrypted envelope waiting for this device; [body] is opaque to the server. */
+class WaitingEnvelope(val id: Long, val from: String, val messageId: ByteArray, val expiresAt: Long, val body: ByteArray)
+
+@Serializable
+internal data class EnvelopeItemJson(val to: String, val body: String)
+
+@Serializable
+internal data class EnvelopeSendRequest(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("expires_at") val expiresAt: Long,
+    val envelopes: List<EnvelopeItemJson>,
+)
+
+@Serializable
+internal data class EnvelopeJson(
+    val id: Long,
+    val from: String,
+    @SerialName("message_id") val messageId: String,
+    @SerialName("expires_at") val expiresAt: Long,
+    val body: String,
+)
+
+@Serializable
+internal data class EnvelopesResponse(val envelopes: List<EnvelopeJson>)
+
 @Serializable
 internal data class VouchJson(val by: String, val signature: String)
 
