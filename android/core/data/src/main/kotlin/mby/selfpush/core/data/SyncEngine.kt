@@ -35,6 +35,8 @@ class SyncEngine @Inject internal constructor(
     private val inbox: InboxStore,
     private val notifier: IncomingNotifier,
     private val shareTargets: ShareTargets,
+    private val keys: KeyRegistration,
+    private val trust: DeviceTrust,
 ) {
     private val mutex = Mutex()
 
@@ -50,6 +52,9 @@ class SyncEngine @Inject internal constructor(
             if (push != null) inbox.upsert(push) else inbox.delete(id)
         }
         shareTargets.refresh()
+        // Its own failures only delay the keys; they don't fail the inbox sync.
+        keys.ensureRegistered()
+        trust.refresh()
         SyncOutcome.DONE
     }
 

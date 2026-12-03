@@ -21,6 +21,7 @@ rootProject.name = "selfpush-android"
 
 include(":app")
 include(":core:model")
+include(":core:crypto")
 include(":core:network")
 include(":core:database")
 include(":core:data")

@@ -13,6 +13,48 @@ split it before starting if generated scaffolding or the chosen framework
 would make it larger. Select real test/build commands when the stack is approved.
 For each task, run the focused tests described below and build affected clients.
 
+## Product decisions (owner, 2026-12-03)
+
+Terms are defined in `../GLOSSARY.md`; the encryption decisions are in
+`../docs/adr/`.
+
+- Selfpush is a small multi-user server for a trusted circle. Accounts are
+  created by the admin or allowed through Authelia; there is no open sign-up.
+  Accounts are fully separate and never send to each other. Users trust the
+  server and its operator.
+- Clients: the Android app and the website. The website is the account's view,
+  never a device. A Chromium and Firefox extension comes later as a full
+  device (T10).
+- Admin pages show accounts only (name, status, linked logins, device count,
+  device revocation), never items or content. Disabling an account stops
+  sign-in and every device and keeps the data; deleting it revokes the
+  devices and wipes its items and files. A per-account total-storage cap is
+  set in Docker Compose, off by default.
+- Notes, links and files stay readable by the server, and the website says so
+  plainly. Their retention is set in Docker Compose only (no admin settings
+  page). Expiry or deletion removes an item from the server only: each device
+  keeps its local history, marked as expired, until the user clears it on that
+  device (per item, or all with **Clear history**). Sign-out still wipes the
+  device.
+- Encryption (T7) works for every account (ADR 0001). Pairing scans once: the
+  new device's code is scanned and the reply travels through the server, then
+  both devices show the six words. A device pairs once and is vouched for to
+  all other paired devices (ADR 0002). T9 actions may come from any paired
+  device.
+- Delivery: use a UnifiedPush distributor when one is installed, otherwise a
+  connection built into Selfpush (no separate app needed); T1 checks battery
+  use and reliability on real phones. Later, a second APK delivers through
+  Firebase instead.
+- Distribution: signed APKs on GitHub Releases only.
+
+Milestones:
+1. **1.0**: T3-T6b and T11 (including automation tokens), sharing several
+   files at once, and T1 proven on real phones.
+2. **1.1**: T7 (one-scan pairing and vouching) and T8, with T2 before T8.
+3. **1.2**: T12 (feasibility research first) and T9.
+4. **Later**: T10 (browser extension: sends, receives, opens arriving links
+   automatically, Web Push, pairing, mirrored content) and the Firebase APK.
+
 ## Known bugs
 
 - [x] Fixed the unreadable **Sign in with Authelia** and **Try again** link
@@ -604,7 +646,10 @@ Scope: Medium.
 
 ## T6b: Show devices as direct share targets
 
-- [ ] Complete
+- [x] Complete
+
+Verified 2026-12-03: the owner confirmed on a physical phone that the device
+targets appear in the share sheet and send to the chosen device.
 
 Requested by the owner on 2026-11-30, modelled on Pushbullet. Today
 Android's share sheet shows one "Selfpush" entry, and the device is chosen
@@ -657,18 +702,68 @@ Scope: Small to medium.
 
 - [ ] Complete
 
+Progress:
+- T7a (server, d5467f6): device public-key registration and the crypto
+  roster.
+- T7b (Android device keys): a JVM module `core:crypto` uses Tink 1.24.0
+  (`tink`, shared with the UnifiedPush connector) for X25519 HPKE (`DHKEM_X25519_HKDF_SHA256`, HKDF-SHA256,
+  AES-256-GCM, raw RFC 9180 output with no Tink prefix) and Ed25519 signatures.
+  Signatures and HPKE info carry fixed, distinct domain labels, so a pairing
+  signature or challenge can't be used as a message, or the reverse. Tests
+  run locally and cover the RFC 7748 and RFC 8032 vectors, key IDs that match
+  the server, and wrong-key, wrong-context and tamper failures. The app makes
+  the keys once for each enrollment. It seals the private keys with a separate
+  Keystore AES-GCM key (alias `selfpush_e2ee_keys`), binding the purpose,
+  device ID and key IDs as associated data, and registers the public keys
+  during sync. If the server holds other keys for the device, or registered
+  keys no longer open, the keys are marked lost for good, and the home screen
+  says to remove the device and enroll again. A temporary Keystore failure is
+  retried. Removing the device or signing out deletes the sealed keys.
+  Deviation: an involuntary sign-out (revoked credential) also deletes them.
+  Nothing has been decrypted yet, so there is no history to keep; revisit
+  this with T8.
+- T7c (Android QR pairing): the protocol in `tasks/t7-e2ee.md` ("Pairing
+  protocol"), with JVM tests for the full exchange, expiry and clock skew,
+  wrong server, account and device, roster mismatch, substituted keys,
+  damaged codes, replay and reuse, and a fixed word vector computed in
+  Python. The app adds a Pair phones screen (from the device screen once
+  keys are ready). It lists the account's other phones (paired, not paired,
+  not ready, keys changed, unavailable), shows the offer and reply QR codes
+  (ZXing 3.5.4), and scans with CameraX 1.7.0; the camera permission is
+  asked for only when scanning. Pins live in app state, are cleared with the
+  session, and can be forgotten. The comparison words come from the EFF
+  short word list 1 (CC BY 3.0 US), credited in the source and on the screen.
+  Not yet run on phones: verify by pairing two physical phones, then check
+  that the words match, that a code from a third phone or an old screenshot
+  fails, and that revoking one phone on the website shows it as
+  unavailable.
+- T7c revised (owner decisions 2026-12-03): pairing now takes one scan.
+  One device shows a code, the other scans it, and the two exchange a hello
+  and an answer through a short-lived server mailbox before both show the
+  six words (protocol version 2). A device pairs once and is then vouched
+  for: every device publishes a signed vouch for each device it accepted,
+  and accepts devices vouched for by devices it accepted, announcing each
+  with a notification (ADR 0002). The single-account rule is removed from
+  the server (ADR 0001). Go, JVM crypto and Robolectric repository tests
+  cover the exchange, leftover messages, vouch chains, forged vouches and
+  changed keys. Not yet run on phones: pair two phones, then enroll a third
+  and pair it with one of them; the other should accept it on its next sync
+  and show the notification. A new vouch reaches other devices only when
+  they next sync; a wake signal for it is not built yet.
+- Next: T7d, the encrypted-envelope relay.
+
 Description: Choose a maintained cryptographic implementation and define the
 key lifecycle for sensitive device-to-device content.
 
-Threat model (owner decision, 2026-12-02): the deployment has one user, who
-also runs the server. Protect content against a breached server: a stolen
+Threat model (owner decision, 2026-12-02, revised 2026-12-03 in
+`docs/adr/0001-e2ee-for-every-account.md`): a small multi-user server whose
+users trust the server and its operator. Protect content against a breached server: a stolen
 database or disk, read access to logs, or a hosting provider. A
 breached server must never hold plaintext or content keys. Device keys are
 verified by QR code during pairing, so the server cannot add an unverified
 recipient. Out of scope: an attacker with live control of the server who
-serves modified web JavaScript, and a hostile operator. A multi-user
-deployment must revisit this decision before sensitive content is shared
-with anyone other than the operator.
+serves modified web JavaScript, and a hostile operator. Encryption works for
+every account; each account pairs only its own devices.
 
 Encrypted scope (owner decision, 2026-12-02): only mirrored notifications
 (T8/T9) and shared SMS (T12), Android to Android. Shared files, links, and notes

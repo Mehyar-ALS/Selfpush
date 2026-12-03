@@ -23,6 +23,15 @@ internal abstract class DataModule {
     abstract fun tokenCipher(impl: KeystoreTokenCipher): TokenCipher
 
     @Binds
+    abstract fun keyCipher(impl: KeystoreKeyCipher): KeyCipher
+
+    @Binds
+    abstract fun keyRegistration(impl: DeviceKeysRepository): KeyRegistration
+
+    @Binds
+    abstract fun deviceTrust(impl: PairingRepository): DeviceTrust
+
+    @Binds
     abstract fun pushEndpointScheduler(impl: WorkManagerPushEndpointScheduler): PushEndpointScheduler
 
     @Binds

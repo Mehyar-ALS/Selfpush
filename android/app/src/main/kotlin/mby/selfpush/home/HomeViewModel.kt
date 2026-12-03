@@ -15,12 +15,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import mby.selfpush.core.data.DeviceKeysRepository
 import mby.selfpush.core.data.PushRepository
 import mby.selfpush.core.data.OutboxRepository
 import mby.selfpush.core.data.RemoveResult
 import mby.selfpush.core.data.SessionRepository
 import mby.selfpush.core.data.ShareTargetColors
 import mby.selfpush.core.model.AccountDevice
+import mby.selfpush.core.model.EncryptionStatus
 import mby.selfpush.core.model.PushStatus
 import mby.selfpush.core.model.Session
 import mby.selfpush.core.model.SessionState
@@ -43,6 +45,7 @@ data class HomeUiState(
     val shareColors: Map<String, String> = emptyMap(),
     val colorSaveFailed: Boolean = false,
     val shortcutRefreshFailed: Boolean = false,
+    val encryption: EncryptionStatus? = null,
 )
 
 private data class HomeLocal(
@@ -65,11 +68,18 @@ class HomeViewModel @Inject constructor(
     private val outbox: OutboxRepository,
     private val shareColors: ShareTargetColors,
     private val shareTargets: DirectShareTargets,
+    deviceKeys: DeviceKeysRepository,
 ) : ViewModel() {
     private val local = MutableStateFlow(HomeLocal())
     private var deviceLoad: Job? = null
 
-    val ui: StateFlow<HomeUiState> = combine(sessions.state, push.status, local, shareColors.colors) { session, status, local, colors ->
+    val ui: StateFlow<HomeUiState> = combine(
+        sessions.state,
+        push.status,
+        local,
+        shareColors.colors,
+        deviceKeys.status,
+    ) { session, status, local, colors, encryption ->
         val signedIn = session as? SessionState.SignedIn
         HomeUiState(
             session = signedIn?.session,
@@ -83,6 +93,7 @@ class HomeViewModel @Inject constructor(
             shareColors = colors,
             colorSaveFailed = local.colorSaveFailed,
             shortcutRefreshFailed = local.shortcutRefreshFailed,
+            encryption = encryption,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 

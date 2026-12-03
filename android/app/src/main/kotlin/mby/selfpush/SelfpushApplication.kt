@@ -20,6 +20,7 @@ import mby.selfpush.core.data.SessionRepository
 import mby.selfpush.core.model.SessionState
 import mby.selfpush.core.push.PushRegistrar
 import mby.selfpush.inbox.SystemIncomingNotifier
+import mby.selfpush.pairing.JoinedDeviceNotifications
 import mby.selfpush.share.DirectShareTargets
 
 @HiltAndroidApp
@@ -42,12 +43,16 @@ class SelfpushApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var shareTargets: DirectShareTargets
 
+    @Inject
+    lateinit var joinedDevices: JoinedDeviceNotifications
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
     override fun onCreate() {
         super.onCreate()
         notifier.createChannel()
+        joinedDevices.createChannel()
         MainScope().launch {
             sessions.state.filterNot { it is SessionState.Loading }
                 .collect { shareTargets.refresh() }

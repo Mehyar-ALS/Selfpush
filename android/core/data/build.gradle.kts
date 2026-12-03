@@ -12,6 +12,8 @@ dependencies {
     api(projects.core.model)
     api(libs.kotlinx.coroutines.core)
     implementation(projects.core.network)
+    // Pairing types hold crypto objects; callers only pass them back.
+    api(projects.core.crypto)
     implementation(projects.core.database)
     implementation(libs.androidx.datastore)
     implementation(libs.androidx.work.runtime)

@@ -531,65 +531,6 @@ func TestCryptoKeysRegisterOnceAndClearOnRevoke(t *testing.T) {
 	}
 }
 
-func TestCryptoDisabledForMultipleEnabledAccounts(t *testing.T) {
-	f := mustFixture(t, t.TempDir(), "")
-	session := f.signIn("alice")
-	device := f.enroll(session, "Phone")
-	bobSession := f.signIn("bob")
-	bobDevice := f.enroll(bobSession, "Bob phone")
-
-	w := f.api("GET", "/api/v1/crypto/roster", nil, "", device.Token)
-	if w.Code != http.StatusConflict || errorCode(t, w) != "CRYPTO_SINGLE_ACCOUNT_REQUIRED" {
-		t.Fatalf("multi-account roster = %d %s", w.Code, w.Body)
-	}
-	w = f.api("PUT", "/api/v1/devices/"+device.Device.ID+"/crypto-keys", cryptoKeyRequest{
-		EncryptionPublicKey: base64.RawURLEncoding.EncodeToString(append([]byte{1}, make([]byte, cryptoKeySize-1)...)),
-		SigningPublicKey:    base64.RawURLEncoding.EncodeToString(append([]byte{2}, make([]byte, cryptoKeySize-1)...)),
-	}, "", device.Token)
-	if w.Code != http.StatusConflict || errorCode(t, w) != "CRYPTO_SINGLE_ACCOUNT_REQUIRED" {
-		t.Fatalf("multi-account key registration = %d %s", w.Code, w.Body)
-	}
-	if _, err := f.auth.db.Exec("UPDATE users SET disabled_at = ? WHERE username = 'bob'", f.clock.Unix()); err != nil {
-		t.Fatal(err)
-	}
-	w = f.api("GET", "/api/v1/crypto/roster", nil, "", device.Token)
-	if w.Code != http.StatusOK {
-		t.Fatalf("roster with disabled second account = %d %s", w.Code, w.Body)
-	}
-	roster := decode[struct {
-		Devices []cryptoDeviceJSON `json:"devices"`
-	}](t, w)
-	if len(roster.Devices) != 1 || roster.Devices[0].ID != device.Device.ID ||
-		roster.Devices[0].ID == bobDevice.Device.ID {
-		t.Fatalf("roster contains devices outside the active account: %+v", roster.Devices)
-	}
-	w = f.api("PUT", "/api/v1/devices/"+device.Device.ID+"/crypto-keys", cryptoKeyRequest{
-		EncryptionPublicKey: base64.RawURLEncoding.EncodeToString(append([]byte{1}, make([]byte, cryptoKeySize-1)...)),
-		SigningPublicKey:    base64.RawURLEncoding.EncodeToString(append([]byte{2}, make([]byte, cryptoKeySize-1)...)),
-	}, "", device.Token)
-	if w.Code != http.StatusNoContent {
-		t.Fatalf("key registration with one enabled account = %d %s", w.Code, w.Body)
-	}
-	if _, err := f.auth.db.Exec("UPDATE users SET disabled_at = NULL WHERE username = 'bob'"); err != nil {
-		t.Fatal(err)
-	}
-	for _, action := range []struct {
-		method, path string
-		body         any
-	}{
-		{method: "GET", path: "/api/v1/crypto/roster"},
-		{method: "PUT", path: "/api/v1/devices/" + device.Device.ID + "/crypto-keys", body: cryptoKeyRequest{
-			EncryptionPublicKey: base64.RawURLEncoding.EncodeToString(append([]byte{3}, make([]byte, cryptoKeySize-1)...)),
-			SigningPublicKey:    base64.RawURLEncoding.EncodeToString(append([]byte{4}, make([]byte, cryptoKeySize-1)...)),
-		}},
-	} {
-		w := f.api(action.method, action.path, action.body, "", device.Token)
-		if w.Code != http.StatusConflict || errorCode(t, w) != "CRYPTO_SINGLE_ACCOUNT_REQUIRED" {
-			t.Fatalf("crypto endpoint after second account re-enabled = %d %s", w.Code, w.Body)
-		}
-	}
-}
-
 func TestCryptoPublicKeysRequireCanonicalUnpaddedBase64URL(t *testing.T) {
 	f := mustFixture(t, t.TempDir(), "")
 	session := f.signIn("alice")

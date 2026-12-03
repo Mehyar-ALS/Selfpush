@@ -210,6 +210,25 @@ var migrations = []string{
 	) STRICT;
 	CREATE UNIQUE INDEX device_crypto_encryption_key ON device_crypto_keys(encryption_public_key);
 	CREATE UNIQUE INDEX device_crypto_signing_key ON device_crypto_keys(signing_public_key);`,
+	`CREATE TABLE device_vouches (
+		subject_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		voucher_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		signature BLOB NOT NULL CHECK (length(signature) = 64),
+		created_at INTEGER NOT NULL,
+		PRIMARY KEY (subject_device_id, voucher_device_id),
+		CHECK (subject_device_id <> voucher_device_id)
+	) STRICT;
+	CREATE INDEX device_vouches_voucher ON device_vouches(voucher_device_id);
+	CREATE TABLE pairing_messages (
+		id INTEGER PRIMARY KEY,
+		sender_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		recipient_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		body BLOB NOT NULL,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL
+	) STRICT;
+	CREATE INDEX pairing_messages_recipient ON pairing_messages(recipient_device_id, id);
+	CREATE INDEX pairing_messages_sender ON pairing_messages(sender_device_id);`,
 }
 
 var schemaVersion = len(migrations)
