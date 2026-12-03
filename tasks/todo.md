@@ -13,6 +13,48 @@ split it before starting if generated scaffolding or the chosen framework
 would make it larger. Select real test/build commands when the stack is approved.
 For each task, run the focused tests described below and build affected clients.
 
+## Product decisions (owner, 2026-12-03)
+
+Terms are defined in `../GLOSSARY.md`; the encryption decisions are in
+`../docs/adr/`.
+
+- Selfpush is a small multi-user server for a trusted circle. Accounts are
+  created by the admin or allowed through Authelia; there is no open sign-up.
+  Accounts are fully separate and never send to each other. Users trust the
+  server and its operator.
+- Clients: the Android app and the website. The website is the account's view,
+  never a device. A Chromium and Firefox extension comes later as a full
+  device (T10).
+- Admin pages show accounts only (name, status, linked logins, device count,
+  device revocation), never items or content. Disabling an account stops
+  sign-in and every device and keeps the data; deleting it revokes the
+  devices and wipes its items and files. A per-account total-storage cap is
+  set in Docker Compose, off by default.
+- Notes, links and files stay readable by the server, and the website says so
+  plainly. Their retention is set in Docker Compose only (no admin settings
+  page). Expiry or deletion removes an item from the server only: each device
+  keeps its local history, marked as expired, until the user clears it on that
+  device (per item, or all with **Clear history**). Sign-out still wipes the
+  device.
+- Encryption (T7) works for every account (ADR 0001). Pairing scans once: the
+  new device's code is scanned and the reply travels through the server, then
+  both devices show the six words. A device pairs once and is vouched for to
+  all other paired devices (ADR 0002). T9 actions may come from any paired
+  device.
+- Delivery: use a UnifiedPush distributor when one is installed, otherwise a
+  connection built into Selfpush (no separate app needed); T1 checks battery
+  use and reliability on real phones. Later, a second APK delivers through
+  Firebase instead.
+- Distribution: signed APKs on GitHub Releases only.
+
+Milestones:
+1. **1.0**: T3-T6b and T11 (including automation tokens), sharing several
+   files at once, and T1 proven on real phones.
+2. **1.1**: T7 (one-scan pairing and vouching) and T8, with T2 before T8.
+3. **1.2**: T12 (feasibility research first) and T9.
+4. **Later**: T10 (browser extension: sends, receives, opens arriving links
+   automatically, Web Push, pairing, mirrored content) and the Firebase APK.
+
 ## Known bugs
 
 - [x] Fixed the unreadable **Sign in with Authelia** and **Try again** link
@@ -695,20 +737,22 @@ Progress:
   that the words match, that a code from a third phone or an old screenshot
   fails, and that revoking one phone on the website shows it as
   unavailable.
-- Next: T7d, the encrypted-envelope relay.
+- Next (owner decisions 2026-12-03): replace two-way scanning with one-scan
+  pairing and add vouching (ADR 0002), and remove the single-account gate
+  (ADR 0001). Then T7d, the encrypted-envelope relay.
 
 Description: Choose a maintained cryptographic implementation and define the
 key lifecycle for sensitive device-to-device content.
 
-Threat model (owner decision, 2026-12-02): the deployment has one user, who
-also runs the server. Protect content against a breached server: a stolen
+Threat model (owner decision, 2026-12-02, revised 2026-12-03 in
+`docs/adr/0001-e2ee-for-every-account.md`): a small multi-user server whose
+users trust the server and its operator. Protect content against a breached server: a stolen
 database or disk, read access to logs, or a hosting provider. A
 breached server must never hold plaintext or content keys. Device keys are
 verified by QR code during pairing, so the server cannot add an unverified
 recipient. Out of scope: an attacker with live control of the server who
-serves modified web JavaScript, and a hostile operator. A multi-user
-deployment must revisit this decision before sensitive content is shared
-with anyone other than the operator.
+serves modified web JavaScript, and a hostile operator. Encryption works for
+every account; each account pairs only its own devices.
 
 Encrypted scope (owner decision, 2026-12-02): only mirrored notifications
 (T8/T9) and shared SMS (T12), Android to Android. Shared files, links, and notes

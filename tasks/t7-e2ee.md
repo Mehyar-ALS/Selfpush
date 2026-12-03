@@ -6,8 +6,9 @@ encryption, relay, and acceptance tests pass.
 
 ## Scope and threat model
 
-T7 is initially supported only for the server operator's own account. The
-operator also owns that account. It protects only mirrored notifications and
+T7 is supported for every account on the server (owner decision,
+2026-12-03, `docs/adr/0001-e2ee-for-every-account.md`). Users trust the
+server and its operator. It protects only mirrored notifications and
 notification actions (T8/T9) and shared SMS messages (T12) against read access
 to a database, log, or storage-disk copy, including access by a hosting
 provider.
@@ -24,10 +25,11 @@ guarantee for server state: a party able to roll back or rewrite the live
 database is outside the threat model. Plaintext and decryption keys must never
 be sent to or stored by the server.
 
-Because the current server supports multiple accounts, encrypted endpoints
-must remain unavailable unless exactly one account is enabled. If another
-account becomes enabled, disable T7 for all accounts; an administrator flag
-alone does not establish ownership.
+Each account pairs only its own devices, and accounts never send to each
+other. The earlier rule that disabled encrypted endpoints unless exactly one
+account was enabled is withdrawn: QR pairing does not rely on the server, so
+the rule only kept other users from the same protection. Removing it from the
+server and app is still to be done.
 
 TLS remains required. A live server can still observe routing metadata,
 withhold, reorder, or replay ciphertext, and deny service. The Android app must
@@ -75,10 +77,15 @@ browser-crypto design exists. They must not fall back to plaintext.
    locally. Pairing checks that the QR's server instance and account match the
    scanning device's enrollment. A server-provided device list is not proof of
    identity.
-5. Trust is pairwise, not transitive. A third device must be paired with each
-   intended recipient. The app must show active but unpaired devices and the
-   exact verified recipients before sending; it must never imply that an
-   unpaired device received a message.
+5. A new device pairs once, with any paired device, which then vouches for
+   it: it signs a statement of the new device's ID and keys, and the other
+   devices accept the new device after checking that signature against the
+   voucher's accepted key (owner decision 2026-12-03,
+   `docs/adr/0002-vouching-for-paired-devices.md`; the statement format is
+   still to be specified). Every device announces each newly accepted device
+   and who paired it. The app must show active devices that are not yet
+   paired and the exact recipients before sending; it must never imply that
+   an unpaired device received a message.
 6. Unknown, changed, or mismatched keys fail closed. Key IDs are the full
    SHA-256 digest of canonical public-key bytes, not library keyset IDs. A key
    change under an existing device ID is a hard error; rotation means revoke,
@@ -102,8 +109,9 @@ changing either key returns a conflict. The server deletes the keys in the
 same transaction that revokes the device.
 
 `GET /api/v1/crypto/roster` returns the stable server-instance ID and all
-active devices for the account. It requires a device bearer credential and
-exactly one enabled account. Android is the only supported client in this
+active devices for the account. It requires a device bearer credential. (The first server slice also
+required exactly one enabled account; that rule is withdrawn, see the threat
+model.) Android is the only supported client in this
 phase; the server does not identify the client's platform. Devices without
 registered keys remain in the roster as not ready. Key IDs are the full
 SHA-256 digest of the corresponding 32 raw bytes, encoded as lowercase
@@ -312,8 +320,8 @@ paired devices missing from the roster as unavailable.
 - Hide payload type consistently: use one server-wide maximum envelope
   lifetime, with stricter payload-specific checks only after client
   decryption. Keep payload type out of visible metadata.
-- Keep the single-enabled-account gate on every E2EE endpoint. The identity
-  registration and roster endpoints now enforce it.
+- Remove the single-enabled-account gate from the identity registration and
+  roster endpoints and from the app (ADR 0001).
 - Keep public-key registration write-once per device ID and clear it only
   while revoking the device. Fail closed if Keystore wrapping is unavailable, and
   define key accessibility before and after the first device unlock.

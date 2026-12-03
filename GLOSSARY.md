@@ -34,9 +34,62 @@ A separately revocable credential granting selected operations to an
 automation rather than registering a device.
 _Avoid_: Enrollment key, device credential
 
+**Website**:
+The account's own view of all its shared items, reached by signing in; it can
+send to devices but is never a device or a recipient.
+_Avoid_: Web device, web client as a recipient
+
 ## Sharing
 
 **Own device**:
 A device registered to the same application account as the sender; the only
-possible recipient of shared content.
+possible recipient of shared content. Accounts never send to each other.
 _Avoid_: Friend, contact, channel, subscriber
+
+**Shared item**:
+Something one sends to own devices for them to open: a note, a link, or a file.
+_Avoid_: Push, message, event
+
+**Note**:
+A shared item carrying plain text.
+_Avoid_: Message, text push
+
+**Link**:
+A shared item carrying a single web address.
+_Avoid_: URL push, bookmark
+
+**File**:
+A shared item carrying uploaded bytes, available until it expires.
+_Avoid_: Attachment, upload
+
+**Expired item**:
+A shared item the server no longer holds; any copy still on a device exists
+only there and is marked as expired.
+_Avoid_: Deleted item, missing item
+
+**Local history**:
+The shared items a device keeps for offline use, which stay until the user
+clears them on that device, even after they expire on the server.
+_Avoid_: Cache, backup
+
+**Pairing**:
+Confirming in person, by QR code and matching words, that a new own device
+holds the keys it claims, so it can exchange mirrored content.
+_Avoid_: Linking, trusting, verification
+
+**Vouching**:
+A paired device's signed statement that it paired a new device, which lets
+every other paired device on the account accept the new one without pairing
+with it directly.
+_Avoid_: Certifying, transitive pairing
+
+**Paired device**:
+An own device whose keys this device has accepted, either by pairing with it
+or through vouching by another paired device.
+_Avoid_: Peer, trusted device, verified recipient
+
+**Mirrored content**:
+Content copied from one Android device to its paired devices, such as
+notifications and SMS; always end-to-end encrypted and never shown on the
+website.
+_Avoid_: Shared item, push
