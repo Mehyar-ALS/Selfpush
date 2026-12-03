@@ -6,7 +6,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 
 class PairingTest {
@@ -22,7 +21,7 @@ class PairingTest {
 
     private fun <T> PairingResult<T>.value(): T = when (this) {
         is PairingResult.Success -> value
-        is PairingResult.Failure -> fail("pairing failed: $reason") as Nothing
+        is PairingResult.Failure -> throw AssertionError("pairing failed: $reason")
     }
 
     private fun PairingResult<*>.reason() = (this as? PairingResult.Failure)?.reason

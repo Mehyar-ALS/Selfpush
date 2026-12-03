@@ -26,7 +26,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -123,7 +122,7 @@ class PairingRepositoryTest {
 
     private fun <T> PairingOutcome<T>.value(): T = when (this) {
         is PairingOutcome.Success -> value
-        is PairingOutcome.Failed -> fail("failed: $error") as Nothing
+        is PairingOutcome.Failed -> throw AssertionError("failed: $error")
     }
 
     private fun PairingOutcome<*>.error() = (this as? PairingOutcome.Failed)?.error
@@ -154,7 +153,7 @@ class PairingRepositoryTest {
 
         val answer = when (val r = Pairing.answer(peer, offer.qrText, ::rosterKeysFor, now.epochSecond)) {
             is PairingResult.Success -> r.value
-            is PairingResult.Failure -> fail("answer failed: ${r.reason}") as Nothing
+            is PairingResult.Failure -> throw AssertionError("answer failed: ${r.reason}")
         }
         val check = pairing.finish(offer, answer.qrText).value()
         assertEquals(answer.words, check.words)
@@ -174,7 +173,7 @@ class PairingRepositoryTest {
         val reply = check.replyQrText!!
         val done = when (val r = Pairing.finish(offer, reply, now.epochSecond)) {
             is PairingResult.Success -> r.value
-            is PairingResult.Failure -> fail("finish failed: ${r.reason}") as Nothing
+            is PairingResult.Failure -> throw AssertionError("finish failed: ${r.reason}")
         }
         assertEquals(done.words, check.words)
         assertEquals("Tablet", check.peerName)

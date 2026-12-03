@@ -79,6 +79,8 @@ class DeviceKeysRepository @Inject internal constructor(
                 EncryptionStatus.READY
             }
             result !is ApiResult.HttpError -> EncryptionStatus.PREPARING
+            // The credential was rejected, which signed this phone out.
+            result.credentialRejected -> null
             // The server holds other keys for this device: the ones it accepted are gone from here.
             result.code == "CRYPTO_KEYS_ALREADY_REGISTERED" -> setProblem(deviceId, EncryptionStatus.KEYS_LOST)
             result.code == "CRYPTO_SINGLE_ACCOUNT_REQUIRED" -> setProblem(deviceId, EncryptionStatus.NEEDS_ONE_ACCOUNT)
