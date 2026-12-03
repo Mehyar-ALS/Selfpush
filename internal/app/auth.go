@@ -63,15 +63,16 @@ type Auth struct {
 	pushClient   *http.Client
 	allowPrivate bool
 	// Attachment content lives in attachDir, named by upload ID.
-	attachDir       string
-	uploadMaxBytes  int64
-	uploadRetention time.Duration
-	uploadSlots     chan struct{}
-	downloadSlots   chan struct{}
-	uploadMu        sync.Mutex
-	activeUploads   map[string]bool
-	now             func() time.Time
-	mode            string
+	attachDir         string
+	uploadMaxBytes    int64
+	uploadRetention   time.Duration
+	envelopeRetention time.Duration
+	uploadSlots       chan struct{}
+	downloadSlots     chan struct{}
+	uploadMu          sync.Mutex
+	activeUploads     map[string]bool
+	now               func() time.Time
+	mode              string
 	// settings are the startup settings shown read-only to administrators.
 	settings []settingView
 	// oidc is nil unless a provider is configured.
@@ -95,31 +96,32 @@ func NewAuth(ctx context.Context, db *sql.DB, cfg Config, logger *slog.Logger) (
 func newAuth(ctx context.Context, db *sql.DB, cfg Config, logger *slog.Logger, params argonParams) (*Auth, error) {
 	secure := strings.HasPrefix(cfg.PublicURL, "https://")
 	a := &Auth{
-		db:              db,
-		logger:          logger,
-		publicURL:       cfg.PublicURL,
-		cookieName:      "selfpush_session",
-		secure:          secure,
-		params:          params,
-		hashSlots:       make(chan struct{}, maxConcurrentHashes),
-		ipLimit:         newKeyedLimiter(6*time.Second, 20, 10000),
-		userLimit:       newKeyedLimiter(time.Minute, 5, 10000),
-		enrollLimit:     newKeyedLimiter(30*time.Second, 5, 10000),
-		exchangeLimit:   newKeyedLimiter(6*time.Second, 10, 10000),
-		sendLimit:       newKeyedLimiter(2*time.Second, 30, 10000),
-		live:            newLiveHub(),
-		outboxWake:      make(chan struct{}, 1),
-		pushClient:      newPushClient(cfg.PushAllowPrivateNetworks),
-		allowPrivate:    cfg.PushAllowPrivateNetworks,
-		attachDir:       filepath.Join(cfg.DataDir, "attachments"),
-		uploadMaxBytes:  cmp.Or(cfg.UploadMaxBytes, defaultUploadMaxBytes),
-		uploadRetention: cmp.Or(cfg.UploadRetention, defaultUploadRetention),
-		uploadSlots:     make(chan struct{}, maxUploadSlots),
-		downloadSlots:   make(chan struct{}, maxDownloadSlots),
-		activeUploads:   map[string]bool{},
-		now:             time.Now,
-		mode:            cfg.LoginMode,
-		settings:        configSettings(cfg),
+		db:                db,
+		logger:            logger,
+		publicURL:         cfg.PublicURL,
+		cookieName:        "selfpush_session",
+		secure:            secure,
+		params:            params,
+		hashSlots:         make(chan struct{}, maxConcurrentHashes),
+		ipLimit:           newKeyedLimiter(6*time.Second, 20, 10000),
+		userLimit:         newKeyedLimiter(time.Minute, 5, 10000),
+		enrollLimit:       newKeyedLimiter(30*time.Second, 5, 10000),
+		exchangeLimit:     newKeyedLimiter(6*time.Second, 10, 10000),
+		sendLimit:         newKeyedLimiter(2*time.Second, 30, 10000),
+		live:              newLiveHub(),
+		outboxWake:        make(chan struct{}, 1),
+		pushClient:        newPushClient(cfg.PushAllowPrivateNetworks),
+		allowPrivate:      cfg.PushAllowPrivateNetworks,
+		attachDir:         filepath.Join(cfg.DataDir, "attachments"),
+		uploadMaxBytes:    cmp.Or(cfg.UploadMaxBytes, defaultUploadMaxBytes),
+		uploadRetention:   cmp.Or(cfg.UploadRetention, defaultUploadRetention),
+		envelopeRetention: cmp.Or(cfg.EnvelopeRetention, defaultEnvelopeRetention),
+		uploadSlots:       make(chan struct{}, maxUploadSlots),
+		downloadSlots:     make(chan struct{}, maxDownloadSlots),
+		activeUploads:     map[string]bool{},
+		now:               time.Now,
+		mode:              cfg.LoginMode,
+		settings:          configSettings(cfg),
 	}
 	if secure {
 		a.cookieName = "__Host-selfpush_session"

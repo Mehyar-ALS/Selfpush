@@ -111,6 +111,7 @@ Edit `.env` before starting:
 | `APP_PUSH_ALLOW_PRIVATE_NETWORKS` | `false` | `true` lets devices register `http://` and private-address push endpoints, for a LAN-only distributor; leave off otherwise |
 | `APP_UPLOAD_MAX_MB` | `100` | Largest file a user can send, in MiB (1–10240) |
 | `APP_UPLOAD_RETENTION_DAYS` | `30` | Days a sent file stays downloadable before its content is deleted (1–3650) |
+| `APP_ENVELOPE_RETENTION_DAYS` | `7` | Longest an encrypted envelope waits for its recipient device before it is deleted (1–30) |
 
 Use a unique `DATA_VOLUME` for each installation. Changing `APP_NAME` or
 `APP_IMAGE` does not replace the data volume. Changing `DATA_VOLUME` points

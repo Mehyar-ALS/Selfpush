@@ -450,6 +450,9 @@ func (a *Auth) setDisabled(ctx context.Context, who actor, targetID string, disa
 				WHERE user_id = ? AND consumed_at IS NULL AND cancelled_at IS NULL`, []any{now, acct.ID}},
 			{`UPDATE invites SET cancelled_at = ?
 				WHERE user_id = ? AND used_at IS NULL AND cancelled_at IS NULL`, []any{now, acct.ID}},
+			// Pending encrypted envelopes are cancelled, not restored on re-enable.
+			{`DELETE FROM envelopes WHERE recipient_device_id IN (SELECT id FROM devices WHERE user_id = ?)`, []any{acct.ID}},
+			{`DELETE FROM pairing_messages WHERE recipient_device_id IN (SELECT id FROM devices WHERE user_id = ?)`, []any{acct.ID}},
 		}
 		for _, s := range steps {
 			if _, err := tx.ExecContext(ctx, s.query, s.args...); err != nil {

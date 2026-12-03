@@ -37,6 +37,9 @@ type Config struct {
 	// file's content is kept before it is deleted.
 	UploadMaxBytes  int64
 	UploadRetention time.Duration
+	// EnvelopeRetention is the longest an encrypted envelope waits for its
+	// recipient before it is deleted.
+	EnvelopeRetention time.Duration
 }
 
 type OIDCConfig struct {
@@ -92,6 +95,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	cfg.UploadMaxBytes, cfg.UploadRetention = int64(maxMB)<<20, time.Duration(days)*24*time.Hour
+	envelopeDays, err := intSetting(getenv, "APP_ENVELOPE_RETENTION_DAYS", 7, 1, 30)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.EnvelopeRetention = time.Duration(envelopeDays) * 24 * time.Hour
 	if err := ValidateListenAddr(cfg.ListenAddr); err != nil {
 		return Config{}, err
 	}

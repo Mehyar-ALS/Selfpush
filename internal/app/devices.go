@@ -330,6 +330,8 @@ func (a *Auth) revokeDevicesTx(ctx context.Context, tx *sql.Tx, userID, id strin
 			"DELETE FROM device_crypto_keys WHERE device_id = ?",
 			"DELETE FROM device_vouches WHERE subject_device_id = ?1 OR voucher_device_id = ?1",
 			"DELETE FROM pairing_messages WHERE sender_device_id = ?1 OR recipient_device_id = ?1",
+			"DELETE FROM envelopes WHERE sender_device_id = ?1 OR recipient_device_id = ?1",
+			"DELETE FROM envelope_sends WHERE sender_device_id = ?1",
 		} {
 			if _, err := tx.ExecContext(ctx, query, deviceID); err != nil {
 				return nil, false, err

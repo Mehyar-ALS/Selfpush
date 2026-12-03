@@ -229,6 +229,26 @@ var migrations = []string{
 	) STRICT;
 	CREATE INDEX pairing_messages_recipient ON pairing_messages(recipient_device_id, id);
 	CREATE INDEX pairing_messages_sender ON pairing_messages(sender_device_id);`,
+	`CREATE TABLE envelope_sends (
+		sender_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		message_id BLOB NOT NULL CHECK (length(message_id) = 16),
+		request_sha256 BLOB NOT NULL,
+		expires_at INTEGER NOT NULL,
+		PRIMARY KEY (sender_device_id, message_id)
+	) STRICT;
+	CREATE INDEX envelope_sends_expiry ON envelope_sends(expires_at);
+	CREATE TABLE envelopes (
+		id INTEGER PRIMARY KEY,
+		sender_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		recipient_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		message_id BLOB NOT NULL,
+		body BLOB NOT NULL,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		UNIQUE (sender_device_id, recipient_device_id, message_id)
+	) STRICT;
+	CREATE INDEX envelopes_recipient ON envelopes(recipient_device_id, id);
+	CREATE INDEX envelopes_expiry ON envelopes(expires_at);`,
 }
 
 var schemaVersion = len(migrations)

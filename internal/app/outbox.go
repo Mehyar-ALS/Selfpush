@@ -147,6 +147,9 @@ func (a *Auth) RunOutbox(ctx context.Context) {
 			if err := a.pruneUploads(ctx); err != nil && ctx.Err() == nil {
 				a.logger.Error("prune uploads", "error", err)
 			}
+			if err := a.pruneEnvelopes(ctx); err != nil && ctx.Err() == nil {
+				a.logger.Error("prune envelopes", "error", err)
+			}
 			lastPrune = now
 		}
 		wait, err := a.deliverDue(ctx)
