@@ -184,6 +184,9 @@ class SessionRepository @Inject internal constructor(
                     crypto = null,
                     cryptoProblem = null,
                     pairedDevices = emptyList(),
+                    receivedMessages = emptyList(),
+                    seenEnvelopes = emptyList(),
+                    rejectedEnvelopes = 0,
                     push = current.push.copy(serverEndpoint = null, endpointRejected = null),
                 )
             }

@@ -155,6 +155,48 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
         }
     }
 
+    /**
+     * Stores one send: an envelope for each recipient, all or none. Repeating
+     * the same send succeeds without storing it twice; 409
+     * RECIPIENT_UNAVAILABLE means a recipient is gone and nothing was stored.
+     */
+    suspend fun sendEnvelopes(
+        credential: DeviceCredential,
+        messageId: ByteArray,
+        expiresAt: Long,
+        envelopes: List<Pair<String, ByteArray>>,
+    ): ApiResult<Unit> {
+        val url = apiUrl(credential.server, "crypto", "envelopes") ?: return invalidServer(credential.server)
+        val request = EnvelopeSendRequest(
+            base64Url.encodeToString(messageId),
+            expiresAt,
+            envelopes.map { (to, body) -> EnvelopeItemJson(to, base64Url.encodeToString(body)) },
+        )
+        return callNoContent(authorized(url, credential).post(jsonBody(EnvelopeSendRequest.serializer(), request)).build())
+    }
+
+    /** The envelopes waiting for this device, oldest first. Damaged entries are dropped. */
+    suspend fun waitingEnvelopes(credential: DeviceCredential): ApiResult<List<WaitingEnvelope>> {
+        val url = apiUrl(credential.server, "crypto", "envelopes") ?: return invalidServer(credential.server)
+        return call(authorized(url, credential).get().build(), EnvelopesResponse.serializer()) { r ->
+            r.envelopes.mapNotNull { e ->
+                if (!DEVICE_ID.matches(e.from)) return@mapNotNull null
+                try {
+                    val decoder = java.util.Base64.getUrlDecoder()
+                    WaitingEnvelope(e.id, e.from, decoder.decode(e.messageId), e.expiresAt, decoder.decode(e.body))
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+            }
+        }
+    }
+
+    /** Deletes an envelope this device stored or rejected. */
+    suspend fun ackEnvelope(credential: DeviceCredential, id: Long): ApiResult<Unit> {
+        val url = apiUrl(credential.server, "crypto", "envelopes", id.toString()) ?: return invalidServer(credential.server)
+        return callNoContent(authorized(url, credential).delete().build())
+    }
+
     /** Revokes this device on the server; the credential stops working immediately. */
     suspend fun revokeSelf(credential: DeviceCredential): ApiResult<Unit> {
         val url = apiUrl(credential.server, "devices", credential.deviceId) ?: return invalidServer(credential.server)

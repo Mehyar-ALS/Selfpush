@@ -32,6 +32,9 @@ internal abstract class DataModule {
     abstract fun deviceTrust(impl: PairingRepository): DeviceTrust
 
     @Binds
+    abstract fun envelopeReceiver(impl: EncryptedMessages): EnvelopeReceiver
+
+    @Binds
     abstract fun pushEndpointScheduler(impl: WorkManagerPushEndpointScheduler): PushEndpointScheduler
 
     @Binds

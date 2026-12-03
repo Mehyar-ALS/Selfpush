@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -67,6 +68,13 @@ class PairingRepositoryTest {
     private val sent = CopyOnWriteArrayList<Pair<String, ByteArray>>()
     private val joined = CopyOnWriteArrayList<Pair<String, String>>()
 
+    /** Envelope sends this device made, envelopes waiting for it, and the IDs it acknowledged. */
+    private val envelopeSends = CopyOnWriteArrayList<kotlinx.serialization.json.JsonObject>()
+    private val waiting = CopyOnWriteArrayList<String>()
+    private val acked = CopyOnWriteArrayList<Long>()
+    private val shown = CopyOnWriteArrayList<Pair<String, String>>()
+    private lateinit var messages: EncryptedMessages
+
     private lateinit var store: InMemoryStore
     private lateinit var sessions: SessionRepository
     private lateinit var deviceKeys: DeviceKeysRepository
@@ -85,6 +93,7 @@ class PairingRepositoryTest {
         sessions = SessionRepository(store, FakeCipher(), api, {}, inbox)
         deviceKeys = DeviceKeysRepository(store, FakeKeyCipher(), sessions, api)
         pairing = PairingRepository(store, sessions, api, deviceKeys, clock) { name, by -> joined += name to by }
+        messages = EncryptedMessages(store, sessions, api, pairing, clock) { from, text -> shown += from to text }
     }
 
     @After
@@ -130,6 +139,15 @@ class PairingRepositoryTest {
                 val messages = mailbox.toList().also { mailbox.clear() }
                 val items = messages.joinToString(",") { (from, b) -> """{"from":"$from","body":"${encoder.encodeToString(b)}"}""" }
                 reply(200, """{"messages":[$items]}""")
+            }
+            path == "/api/v1/crypto/envelopes" && request.method == "POST" -> {
+                envelopeSends += Json.parseToJsonElement(body).jsonObject
+                reply(204, "")
+            }
+            path == "/api/v1/crypto/envelopes" -> reply(200, """{"envelopes":[${waiting.joinToString(",")}]}""")
+            path.startsWith("/api/v1/crypto/envelopes/") -> {
+                acked += path.substringAfterLast('/').toLong()
+                reply(204, "")
             }
             path == "/api/v1/devices/dev_a" -> reply(204, "")
             else -> reply(404, "")
@@ -374,5 +392,69 @@ class PairingRepositoryTest {
         pairing.confirm(pairByShowingCode().first).value()
         assertEquals(RemoveResult.REMOVED, sessions.removeDevice())
         assertFalse(store.raw().contains("pairedDevices"))
+    }
+
+    private fun waitingEnvelope(id: Long, from: String, messageId: ByteArray, body: ByteArray) =
+        """{"id":$id,"from":"$from","message_id":"${encoder.encodeToString(messageId)}","expires_at":${now.epochSecond + 3600},"body":"${encoder.encodeToString(body)}"}"""
+
+    @Test
+    fun aTestMessageIsEncryptedToEveryPairedDevice() = runTest {
+        enrollAndRegister()
+        assertEquals(PairingError.NO_RECIPIENTS, messages.sendTest("hi").error())
+        pairing.confirm(pairByShowingCode().first).value()
+
+        assertEquals(listOf("Tablet"), messages.sendTest("hi").value())
+        val send = envelopeSends.single()
+        val messageId = decoder.decode(send.getValue("message_id").jsonPrimitive.content)
+        val item = send.getValue("envelopes").let { it as kotlinx.serialization.json.JsonArray }.single().jsonObject
+        assertEquals("dev_b", item.getValue("to").jsonPrimitive.content)
+        val opened = mby.selfpush.core.crypto.Envelopes.open(
+            tablet, "dev_a", messageId, decoder.decode(item.getValue("body").jsonPrimitive.content),
+            { if (it == "dev_a") myKeys else null }, now.epochSecond,
+        )
+        val envelope = (opened as mby.selfpush.core.crypto.EnvelopeResult.Opened).envelope
+        assertEquals("hi", envelope.payload.body.decodeToString())
+        assertEquals("test", envelope.payload.type)
+    }
+
+    @Test
+    fun receivedEnvelopesAreCheckedStoredOnceAndAcknowledged() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
+        roster["dev_c"] = "Laptop" to laptop.keys.publicKeys
+        val me = mby.selfpush.core.crypto.PairedPeer("dev_a", myKeys!!)
+        val id = mby.selfpush.core.crypto.Envelopes.newMessageId()
+        val payload = mby.selfpush.core.crypto.Payload("test", "hello".encodeToByteArray())
+        val good = mby.selfpush.core.crypto.Envelopes.seal(tablet, me, id, now.epochSecond, now.epochSecond + 3600, payload)
+        val tampered = good.copyOf().also { it[it.size - 1] = (it[it.size - 1].toInt() xor 1).toByte() }
+        val otherId = mby.selfpush.core.crypto.Envelopes.newMessageId()
+        val fromLaptop = mby.selfpush.core.crypto.Envelopes.seal(laptop, me, otherId, now.epochSecond, now.epochSecond + 3600, payload)
+        waiting += waitingEnvelope(1, "dev_b", id, good)
+        // The same message again, as a retried send would deliver it.
+        waiting += waitingEnvelope(2, "dev_b", id, good)
+        waiting += waitingEnvelope(3, "dev_b", mby.selfpush.core.crypto.Envelopes.newMessageId(), tampered)
+        // From a device this one hasn't accepted yet: left on the server.
+        waiting += waitingEnvelope(4, "dev_c", otherId, fromLaptop)
+
+        messages.receive()
+        val inbox = messages.inbox.first()
+        assertEquals(listOf("Tablet" to "hello"), inbox.messages.map { it.senderName to it.text })
+        assertEquals(1, inbox.rejected)
+        assertEquals(listOf("Tablet" to "hello"), shown.toList())
+        assertEquals(listOf(1L, 2L, 3L), acked.toList())
+
+        // Once vouching accepts the laptop, its envelope opens on the next sync.
+        vouches["dev_c"] = mutableListOf("dev_b" to encoder.encodeToString(Vouching.vouch(tablet, PairedPeer("dev_c", laptop.keys.publicKeys))))
+        waiting.removeAll { !it.contains("\"id\":4") }
+        pairing.refresh()
+        messages.receive()
+        assertEquals(listOf("Laptop", "Tablet"), messages.inbox.first().messages.map { it.senderName })
+
+        messages.clear()
+        assertTrue(messages.inbox.first().messages.isEmpty())
+        // Signing out removes received messages too.
+        messages.receive()
+        assertEquals(RemoveResult.REMOVED, sessions.removeDevice())
+        assertFalse(store.raw().contains("hello"))
     }
 }

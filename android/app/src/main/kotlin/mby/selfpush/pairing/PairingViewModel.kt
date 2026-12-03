@@ -9,11 +9,15 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import mby.selfpush.core.data.EncryptedInbox
+import mby.selfpush.core.data.EncryptedMessages
 import mby.selfpush.core.data.PairingCheck
 import mby.selfpush.core.data.PairingError
 import mby.selfpush.core.data.PairingOutcome
@@ -45,17 +49,31 @@ sealed interface PairingStep {
     data object Mismatch : PairingStep
 }
 
+/** The result of the last test message: who it went to, or why it wasn't sent. */
+sealed interface TestSend {
+    data class Sent(val to: List<String>) : TestSend
+
+    data class Failed(val error: PairingError) : TestSend
+}
+
 data class PairingUiState(
     val step: PairingStep = PairingStep.Overview,
     val peers: List<EncryptionPeer>? = null,
     val peersError: PairingError? = null,
     val busy: Boolean = false,
+    val testSend: TestSend? = null,
 )
 
 @HiltViewModel
-class PairingViewModel @Inject constructor(private val pairing: PairingRepository) : ViewModel() {
+class PairingViewModel @Inject constructor(
+    private val pairing: PairingRepository,
+    private val messages: EncryptedMessages,
+) : ViewModel() {
     private val state = MutableStateFlow(PairingUiState())
     val ui: StateFlow<PairingUiState> = state.asStateFlow()
+
+    val inbox: StateFlow<EncryptedInbox> =
+        messages.inbox.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EncryptedInbox(emptyList(), 0))
 
     private var work: Job? = null
 
@@ -111,6 +129,23 @@ class PairingViewModel @Inject constructor(private val pairing: PairingRepositor
     }
 
     fun wordsDiffer() = step(PairingStep.Mismatch)
+
+    /** Encrypts [text] to every paired device. */
+    fun sendTest(text: String) {
+        if (text.isBlank()) return
+        launch {
+            val result = when (val r = messages.sendTest(text.trim())) {
+                is PairingOutcome.Success -> TestSend.Sent(r.value)
+                is PairingOutcome.Failed -> TestSend.Failed(r.error)
+            }
+            state.update { it.copy(testSend = result) }
+            refreshPeers()
+        }
+    }
+
+    fun clearMessages() {
+        viewModelScope.launch { messages.clear() }
+    }
 
     fun forget(peerId: String) = launch {
         pairing.forget(peerId)

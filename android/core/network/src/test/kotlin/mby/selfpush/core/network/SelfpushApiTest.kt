@@ -217,4 +217,34 @@ class SelfpushApiTest {
         assertEquals("dev_2", taken[0].from)
         assertTrue(taken[0].body.contentEquals(byteArrayOf(-1, 0, 1)))
     }
+
+    @Test
+    fun envelopesAreSentListedAndAcknowledged() = runTest {
+        respond(204)
+        val id = ByteArray(16) { it.toByte() }
+        assertEquals(ApiResult.Success(Unit), api.sendEnvelopes(credential(), id, 1_800_000_000L, listOf("dev_2" to byteArrayOf(-1, 0, 1))))
+        val sent = server.takeRequest()
+        assertEquals("POST /api/v1/crypto/envelopes", "${sent.method} ${sent.url.encodedPath}")
+        assertEquals(
+            """{"message_id":"AAECAwQFBgcICQoLDA0ODw","expires_at":1800000000,"envelopes":[{"to":"dev_2","body":"_wAB"}]}""",
+            sent.body?.utf8(),
+        )
+
+        respond(
+            200,
+            """{"envelopes":[{"id":7,"from":"dev_2","message_id":"AAECAwQFBgcICQoLDA0ODw","expires_at":5,"body":"_wAB"},
+                {"id":8,"from":"dev_3","message_id":"!!","expires_at":5,"body":"AA"}]}""",
+        )
+        val waiting = (api.waitingEnvelopes(credential()) as ApiResult.Success).value
+        assertEquals(1, waiting.size)
+        assertEquals(7L, waiting[0].id)
+        assertTrue(waiting[0].messageId.contentEquals(id))
+        assertTrue(waiting[0].body.contentEquals(byteArrayOf(-1, 0, 1)))
+        server.takeRequest()
+
+        respond(204)
+        assertEquals(ApiResult.Success(Unit), api.ackEnvelope(credential(), 7))
+        val ack = server.takeRequest()
+        assertEquals("DELETE /api/v1/crypto/envelopes/7", "${ack.method} ${ack.url.encodedPath}")
+    }
 }

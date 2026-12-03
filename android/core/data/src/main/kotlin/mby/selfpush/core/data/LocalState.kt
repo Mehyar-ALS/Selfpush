@@ -26,7 +26,24 @@ internal data class LocalState(
     val cryptoProblem: EncryptionStatus? = null,
     /** Phones paired with this one; their keys are pinned. Cleared with the session. */
     val pairedDevices: List<StoredPeer> = emptyList(),
+    /** Decrypted test messages, newest first. Cleared with the session, also when signed out by the server. */
+    val receivedMessages: List<StoredMessage> = emptyList(),
+    /** Envelopes already stored here, kept until they could no longer arrive, so a repeat shows nothing twice. */
+    val seenEnvelopes: List<SeenEnvelope> = emptyList(),
+    /** Envelopes that failed their checks and were discarded. */
+    val rejectedEnvelopes: Int = 0,
 )
+
+@Serializable
+internal data class StoredMessage(
+    val senderId: String,
+    val senderName: String,
+    val text: String,
+    val receivedAtMillis: Long,
+)
+
+@Serializable
+internal data class SeenEnvelope(val senderId: String, val messageId: String, val keepUntilSeconds: Long)
 
 @Serializable
 internal data class StoredPeer(

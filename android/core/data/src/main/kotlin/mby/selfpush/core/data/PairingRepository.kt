@@ -43,6 +43,9 @@ enum class PairingError {
 
     /** The server lists other keys for this device than the ones it holds. */
     OWN_KEYS_DIFFER,
+
+    /** No paired device can receive a message right now. */
+    NO_RECIPIENTS,
     NOT_A_PAIRING_CODE,
     WRONG_STEP,
     WRONG_SERVER,
@@ -78,6 +81,10 @@ class PairingCheck internal constructor(
     internal val peer: PairedPeer,
 ) {
     val peerId: String get() = peer.deviceId
+}
+
+internal class Trust(val identity: PairingIdentity, val roster: CryptoRoster, val accepted: Map<String, PublicKeys>) {
+    fun name(deviceId: String): String = roster.devices.firstOrNull { it.id == deviceId }?.name ?: deviceId
 }
 
 /** Runs during sync: accepts vouched devices and publishes this device's own vouches. */
@@ -267,6 +274,19 @@ class PairingRepository @Inject internal constructor(
             val signature = Vouching.vouch(identity, PairedPeer(id, keys))
             sessions.authenticated { api.putVouch(it, id, encoder.encodeToString(signature)) }
         }
+    }
+
+    /**
+     * This device's identity, a fresh roster, and the devices it accepted that
+     * the roster still lists as active with the same keys.
+     */
+    internal suspend fun trust(): PairingOutcome<Trust> {
+        val (identity, roster) = identity().valueOr { return it }
+        val pins = store.data.first().pairedDevices.associateBy { it.deviceId }
+        val accepted = roster.devices
+            .filter { it.id != identity.deviceId && it.publicKeys() != null && pins[it.id]?.publicKeys() == it.publicKeys() }
+            .associate { it.id to it.publicKeys()!! }
+        return PairingOutcome.Success(Trust(identity, roster, accepted))
     }
 
     private enum class Pinned { ADDED, ALREADY, CONFLICT }

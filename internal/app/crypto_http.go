@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -53,6 +54,9 @@ func (a *Auth) registerCrypto(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/crypto/vouches/{subject}", a.handleVouch)
 	mux.HandleFunc("POST /api/v1/crypto/pairing-messages", a.handleSendPairingMessage)
 	mux.HandleFunc("GET /api/v1/crypto/pairing-messages", a.handleTakePairingMessages)
+	mux.HandleFunc("POST /api/v1/crypto/envelopes", a.handleSendEnvelopes)
+	mux.HandleFunc("GET /api/v1/crypto/envelopes", a.handleListEnvelopes)
+	mux.HandleFunc("DELETE /api/v1/crypto/envelopes/{id}", a.handleAckEnvelope)
 }
 
 func (a *Auth) cryptoDevicePrincipal(w http.ResponseWriter, r *http.Request) *principal {
@@ -243,4 +247,114 @@ func (a *Auth) handleTakePairingMessages(w http.ResponseWriter, r *http.Request)
 		out = append(out, pairingMessageJSON{From: m.SenderID, Body: base64.RawURLEncoding.EncodeToString(m.Body)})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"messages": out})
+}
+
+type envelopeSendRequest struct {
+	MessageID string                 `json:"message_id"`
+	ExpiresAt int64                  `json:"expires_at"`
+	Envelopes []envelopeSendItemJSON `json:"envelopes"`
+}
+
+type envelopeSendItemJSON struct {
+	To   string `json:"to"`
+	Body string `json:"body"`
+}
+
+type envelopeJSON struct {
+	ID        int64  `json:"id"`
+	From      string `json:"from"`
+	MessageID string `json:"message_id"`
+	ExpiresAt int64  `json:"expires_at"`
+	Body      string `json:"body"`
+}
+
+func (a *Auth) handleSendEnvelopes(w http.ResponseWriter, r *http.Request) {
+	p := a.cryptoDevicePrincipal(w, r)
+	if p == nil {
+		return
+	}
+	var req envelopeSendRequest
+	r.Body = http.MaxBytesReader(w, r.Body, envelopeRequestMaxBytes)
+	decoder := json.NewDecoder(r.Body)
+	if err := decoder.Decode(&req); err != nil || decoder.Decode(&struct{}{}) != io.EOF {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Send one JSON object with the message ID, expiry and envelopes")
+		return
+	}
+	messageID, ok := decodeCanonicalBase64URL(req.MessageID)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "The message ID must be 16 bytes in unpadded base64url")
+		return
+	}
+	items := make([]envelopeItem, 0, len(req.Envelopes))
+	for _, e := range req.Envelopes {
+		body, ok := decodeCanonicalBase64URL(e.Body)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Each envelope body must be unpadded base64url")
+			return
+		}
+		items = append(items, envelopeItem{To: e.To, Body: body})
+	}
+	endpoints, err := a.sendEnvelopes(r.Context(), p.user.ID, p.device.ID, messageID, req.ExpiresAt, items)
+	var recipient envelopeRecipientError
+	switch {
+	case errors.Is(err, errEnvelopeDuplicate):
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, errEnvelopeInvalid):
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST",
+			"Send 1 to 64 envelopes of up to 32 KiB to distinct other devices, expiring within the retention period")
+	case errors.Is(err, errEnvelopeConflict):
+		writeError(w, http.StatusConflict, "ENVELOPE_CONFLICT", "This message ID was already used for a different send")
+	case errors.Is(err, errCryptoNotReady):
+		writeError(w, http.StatusConflict, "CRYPTO_NOT_READY", "This device has no registered keys")
+	case errors.As(err, &recipient):
+		writeError(w, http.StatusConflict, "RECIPIENT_UNAVAILABLE",
+			"Device "+recipient.deviceID+" is not an active device with registered keys; nothing was stored")
+	case err != nil:
+		a.serverError(w, "store envelopes", err)
+	default:
+		a.live.notify(p.user.ID)
+		a.wakeDevices(endpoints)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (a *Auth) handleListEnvelopes(w http.ResponseWriter, r *http.Request) {
+	p := a.cryptoDevicePrincipal(w, r)
+	if p == nil {
+		return
+	}
+	envelopes, err := a.waitingEnvelopes(r.Context(), p.device.ID)
+	if err != nil {
+		a.serverError(w, "list envelopes", err)
+		return
+	}
+	out := make([]envelopeJSON, 0, len(envelopes))
+	for _, e := range envelopes {
+		out = append(out, envelopeJSON{
+			ID: e.ID, From: e.SenderID, ExpiresAt: e.ExpiresAt,
+			MessageID: base64.RawURLEncoding.EncodeToString(e.MessageID),
+			Body:      base64.RawURLEncoding.EncodeToString(e.Body),
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"envelopes": out})
+}
+
+func (a *Auth) handleAckEnvelope(w http.ResponseWriter, r *http.Request) {
+	p := a.cryptoDevicePrincipal(w, r)
+	if p == nil {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Envelope not found")
+		return
+	}
+	switch err := a.ackEnvelope(r.Context(), p.device.ID, id); {
+	case errors.Is(err, errNotFound):
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Envelope not found")
+	case err != nil:
+		a.serverError(w, "acknowledge envelope", err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }

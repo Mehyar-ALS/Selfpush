@@ -37,6 +37,7 @@ class SyncEngine @Inject internal constructor(
     private val shareTargets: ShareTargets,
     private val keys: KeyRegistration,
     private val trust: DeviceTrust,
+    private val envelopes: EnvelopeReceiver,
 ) {
     private val mutex = Mutex()
 
@@ -55,6 +56,8 @@ class SyncEngine @Inject internal constructor(
         // Its own failures only delay the keys; they don't fail the inbox sync.
         keys.ensureRegistered()
         trust.refresh()
+        // After the refresh, so envelopes from a device accepted just now open.
+        envelopes.receive()
         SyncOutcome.DONE
     }
 

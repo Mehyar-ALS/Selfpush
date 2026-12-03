@@ -750,7 +750,21 @@ Progress:
   and pair it with one of them; the other should accept it on its next sync
   and show the notification. A new vouch reaches other devices only when
   they next sync; a wake signal for it is not built yet.
-- Next: T7d, the encrypted-envelope relay.
+- Checked on 2026-12-03 on two physical phones (Pixel 9 and Galaxy S20 FE,
+  dev builds): one-scan pairing completed and each phone accepted the other.
+  Vouching to a third device is still to be checked on a device; the owner
+  will use the release and dev apps on one phone as two devices.
+- T7d (encrypted-envelope relay): the envelope format in
+  `tasks/t7-e2ee.md` ("Envelope format"), the server store
+  (all-or-nothing sends, same-send retries stored once, 7-day retention via
+  `APP_ENVELOPE_RETENTION_DAYS`, cleanup on revoke, expiry and account
+  disable, a content-free wake push), and on Android a test message on the
+  Pair devices screen plus receiving during sync, with deduplication,
+  discarded-envelope count, and a notification. JVM, Go and Robolectric
+  tests cover tampering, forged senders, wrong recipients, expiry, repeats,
+  and envelopes from a device accepted later. Not yet run on phones: send a
+  test message from each phone to the other.
+- Next: T8, notification mirroring, on top of the envelopes.
 
 Description: Choose a maintained cryptographic implementation and define the
 key lifecycle for sensitive device-to-device content.

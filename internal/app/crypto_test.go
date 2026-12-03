@@ -1,11 +1,14 @@
 package app
 
 import (
+	"context"
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // cryptoKeys returns a distinct pair of fake 32-byte public keys for seed.
@@ -223,5 +226,184 @@ func TestPairingMessagesAreDeliveredOnceAndExpire(t *testing.T) {
 	}
 	if got := take(tablet); len(got) != 0 {
 		t.Fatalf("message from a revoked device delivered: %+v", got)
+	}
+}
+
+type envelopeListJSON struct {
+	Envelopes []envelopeJSON `json:"envelopes"`
+}
+
+func messageID(seed byte) string {
+	id := make([]byte, envelopeMessageIDSize)
+	id[0] = seed
+	return base64.RawURLEncoding.EncodeToString(id)
+}
+
+func (f *authFixture) envelopes(t *testing.T, token string) []envelopeJSON {
+	t.Helper()
+	w := f.api("GET", "/api/v1/crypto/envelopes", nil, "", token)
+	if w.Code != http.StatusOK {
+		t.Fatalf("list envelopes = %d %s", w.Code, w.Body)
+	}
+	return decode[envelopeListJSON](t, w).Envelopes
+}
+
+func TestEnvelopesAreStoredForEveryRecipientOrNone(t *testing.T) {
+	f := mustFixture(t, t.TempDir(), "")
+	session := f.signIn("alice")
+	phone, tablet, laptop := f.enroll(session, "Phone"), f.enroll(session, "Tablet"), f.enroll(session, "Laptop")
+	f.registerKeys(t, phone, 1)
+	f.registerKeys(t, tablet, 3)
+	expires := f.clock.Add(time.Hour).Unix()
+	send := func(from exchangeResponse, req envelopeSendRequest) *httptest.ResponseRecorder {
+		return f.api("POST", "/api/v1/crypto/envelopes", req, "", from.Token)
+	}
+	both := envelopeSendRequest{MessageID: messageID(1), ExpiresAt: expires, Envelopes: []envelopeSendItemJSON{
+		{To: tablet.Device.ID, Body: "dG8tdGFibGV0"},
+		{To: laptop.Device.ID, Body: "dG8tbGFwdG9w"},
+	}}
+	// The laptop has no keys, so nothing is stored for the tablet either.
+	if w := send(phone, both); w.Code != http.StatusConflict || errorCode(t, w) != "RECIPIENT_UNAVAILABLE" ||
+		!strings.Contains(w.Body.String(), laptop.Device.ID) {
+		t.Fatalf("send with unready recipient = %d %s", w.Code, w.Body)
+	}
+	if got := f.envelopes(t, tablet.Token); len(got) != 0 {
+		t.Fatalf("partial send stored: %+v", got)
+	}
+	f.registerKeys(t, laptop, 5)
+	if w := send(phone, both); w.Code != http.StatusNoContent {
+		t.Fatalf("send = %d %s", w.Code, w.Body)
+	}
+	// The same send again stores nothing new; the same ID with other bytes conflicts.
+	if w := send(phone, both); w.Code != http.StatusNoContent {
+		t.Fatalf("retry = %d %s", w.Code, w.Body)
+	}
+	changed := both
+	changed.Envelopes = []envelopeSendItemJSON{{To: tablet.Device.ID, Body: "b3RoZXI"}}
+	if w := send(phone, changed); w.Code != http.StatusConflict || errorCode(t, w) != "ENVELOPE_CONFLICT" {
+		t.Fatalf("reused message ID = %d %s", w.Code, w.Body)
+	}
+
+	got := f.envelopes(t, tablet.Token)
+	if len(got) != 1 || got[0].From != phone.Device.ID || got[0].Body != "dG8tdGFibGV0" ||
+		got[0].MessageID != messageID(1) || got[0].ExpiresAt != expires {
+		t.Fatalf("tablet envelopes = %+v", got)
+	}
+	if len(f.envelopes(t, phone.Token)) != 0 {
+		t.Fatal("sender received its own envelopes")
+	}
+	// Only the recipient can acknowledge, and only once.
+	path := "/api/v1/crypto/envelopes/" + strconv.FormatInt(got[0].ID, 10)
+	if w := f.api("DELETE", path, nil, "", laptop.Token); w.Code != http.StatusNotFound {
+		t.Fatalf("ack by another device = %d", w.Code)
+	}
+	if w := f.api("DELETE", path, nil, "", tablet.Token); w.Code != http.StatusNoContent {
+		t.Fatalf("ack = %d %s", w.Code, w.Body)
+	}
+	if w := f.api("DELETE", path, nil, "", tablet.Token); w.Code != http.StatusNotFound {
+		t.Fatalf("second ack = %d", w.Code)
+	}
+	if len(f.envelopes(t, tablet.Token)) != 0 || len(f.envelopes(t, laptop.Token)) != 1 {
+		t.Fatal("acknowledging removed the wrong envelopes")
+	}
+	// A retry after delivery still isn't stored again.
+	if w := send(phone, both); w.Code != http.StatusNoContent || len(f.envelopes(t, tablet.Token)) != 0 {
+		t.Fatalf("retry after delivery = %d, stored again", w.Code)
+	}
+}
+
+func TestEnvelopeSendsAreChecked(t *testing.T) {
+	f := mustFixture(t, t.TempDir(), "")
+	session := f.signIn("alice")
+	phone, tablet := f.enroll(session, "Phone"), f.enroll(session, "Tablet")
+	bob := f.enroll(f.signIn("bob"), "Bob phone")
+	f.registerKeys(t, phone, 1)
+	f.registerKeys(t, tablet, 3)
+	f.registerKeys(t, bob, 5)
+	expires := f.clock.Add(time.Hour).Unix()
+	to := func(id, body string) []envelopeSendItemJSON { return []envelopeSendItemJSON{{To: id, Body: body}} }
+	tests := map[string]envelopeSendRequest{
+		"short message ID": {MessageID: "AAAA", ExpiresAt: expires, Envelopes: to(tablet.Device.ID, "aGk")},
+		"no envelopes":     {MessageID: messageID(1), ExpiresAt: expires},
+		"to itself":        {MessageID: messageID(1), ExpiresAt: expires, Envelopes: to(phone.Device.ID, "aGk")},
+		"empty body":       {MessageID: messageID(1), ExpiresAt: expires, Envelopes: to(tablet.Device.ID, "")},
+		"padded body":      {MessageID: messageID(1), ExpiresAt: expires, Envelopes: to(tablet.Device.ID, "aGk=")},
+		"too large": {MessageID: messageID(1), ExpiresAt: expires,
+			Envelopes: to(tablet.Device.ID, base64.RawURLEncoding.EncodeToString(make([]byte, envelopeMaxBytes+1)))},
+		"already expired": {MessageID: messageID(1), ExpiresAt: f.clock.Unix(), Envelopes: to(tablet.Device.ID, "aGk")},
+		"beyond retention": {MessageID: messageID(1), ExpiresAt: f.clock.Add(defaultEnvelopeRetention + time.Second).Unix(),
+			Envelopes: to(tablet.Device.ID, "aGk")},
+		"twice to one device": {MessageID: messageID(1), ExpiresAt: expires,
+			Envelopes: append(to(tablet.Device.ID, "aGk"), to(tablet.Device.ID, "aGk")...)},
+	}
+	for name, req := range tests {
+		if w := f.api("POST", "/api/v1/crypto/envelopes", req, "", phone.Token); w.Code != http.StatusBadRequest {
+			t.Fatalf("%s = %d %s", name, w.Code, w.Body)
+		}
+	}
+	across := envelopeSendRequest{MessageID: messageID(1), ExpiresAt: expires, Envelopes: to(bob.Device.ID, "aGk")}
+	if w := f.api("POST", "/api/v1/crypto/envelopes", across, "", phone.Token); w.Code != http.StatusConflict ||
+		errorCode(t, w) != "RECIPIENT_UNAVAILABLE" {
+		t.Fatalf("send to another account = %d %s", w.Code, w.Body)
+	}
+	if w := f.api("POST", "/api/v1/crypto/envelopes", across, session, ""); w.Code != http.StatusForbidden {
+		t.Fatalf("send from the website = %d", w.Code)
+	}
+}
+
+func TestEnvelopesEndWithRevocationExpiryAndDisable(t *testing.T) {
+	f := mustFixture(t, t.TempDir(), "")
+	admin := f.signIn("mehyar")
+	session := f.member("alice")
+	phone, tablet, laptop := f.enroll(session, "Phone"), f.enroll(session, "Tablet"), f.enroll(session, "Laptop")
+	f.registerKeys(t, phone, 1)
+	f.registerKeys(t, tablet, 3)
+	f.registerKeys(t, laptop, 5)
+	send := func(from exchangeResponse, seed byte, ttl time.Duration, recipients ...exchangeResponse) {
+		t.Helper()
+		req := envelopeSendRequest{MessageID: messageID(seed), ExpiresAt: f.clock.Add(ttl).Unix()}
+		for _, r := range recipients {
+			req.Envelopes = append(req.Envelopes, envelopeSendItemJSON{To: r.Device.ID, Body: "aGk"})
+		}
+		if w := f.api("POST", "/api/v1/crypto/envelopes", req, "", from.Token); w.Code != http.StatusNoContent {
+			t.Fatalf("send = %d %s", w.Code, w.Body)
+		}
+	}
+	count := func() (n int) {
+		t.Helper()
+		if err := f.auth.db.QueryRow("SELECT COUNT(*) FROM envelopes").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	send(phone, 1, time.Hour, tablet, laptop)
+	send(tablet, 2, time.Hour, laptop)
+	send(laptop, 3, time.Minute, tablet)
+	// Revoking the phone cancels what it sent.
+	if w := f.api("DELETE", "/api/v1/devices/"+phone.Device.ID, nil, "", phone.Token); w.Code != http.StatusNoContent {
+		t.Fatalf("revoke = %d", w.Code)
+	}
+	if n := count(); n != 2 {
+		t.Fatalf("envelopes after revoke = %d", n)
+	}
+	// Expired envelopes are hidden at once and deleted by the hourly prune.
+	f.clock = f.clock.Add(time.Minute)
+	if got := f.envelopes(t, tablet.Token); len(got) != 0 {
+		t.Fatalf("expired envelope listed: %+v", got)
+	}
+	if err := f.auth.pruneEnvelopes(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(); n != 1 {
+		t.Fatalf("envelopes after prune = %d", n)
+	}
+	// Disabling the account cancels the rest; re-enabling doesn't bring them back.
+	aliceID := f.userID("alice")
+	if w := f.post("/admin/accounts/"+aliceID+"/disable", admin, nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("disable = %d %s", w.Code, w.Body)
+	}
+	if n := count(); n != 0 {
+		t.Fatalf("envelopes after disable = %d", n)
 	}
 }
