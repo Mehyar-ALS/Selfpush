@@ -164,7 +164,8 @@ class SelfpushApiTest {
             200,
             """{"server_instance_id":"inst","devices":[
                 {"id":"dev_1","name":"Pixel","created_at":"2026-01-01T00:00:00Z","crypto_ready":true,
-                 "encryption_public_key":"e1","encryption_key_id":"x","signing_public_key":"s1","signing_key_id":"y"},
+                 "encryption_public_key":"e1","encryption_key_id":"x","signing_public_key":"s1","signing_key_id":"y",
+                 "vouches":[{"by":"dev_2","signature":"sig"},{"by":"bad id","signature":"x"}]},
                 {"id":"dev_2","name":"Tablet","created_at":"2026-01-01T00:00:00Z","crypto_ready":false},
                 {"id":"dev_3","name":"Odd","crypto_ready":false,"encryption_public_key":"e3","signing_public_key":"s3"}
             ]}""",
@@ -174,7 +175,7 @@ class SelfpushApiTest {
         assertEquals("inst", roster.serverInstanceId)
         assertEquals(
             listOf(
-                RosterDevice("dev_1", "Pixel", "e1", "s1"),
+                RosterDevice("dev_1", "Pixel", "e1", "s1", listOf(RosterVouch("dev_2", "sig"))),
                 RosterDevice("dev_2", "Tablet", null, null),
                 // Keys without crypto_ready are not used.
                 RosterDevice("dev_3", "Odd", null, null),
@@ -189,5 +190,31 @@ class SelfpushApiTest {
         assertTrue(api.cryptoRoster(credential()) is ApiResult.InvalidResponse)
         respond(200, """{"server_instance_id":" ","devices":[{"id":"dev_1","name":"Pixel"}]}""")
         assertTrue(api.cryptoRoster(credential()) is ApiResult.InvalidResponse)
+    }
+
+    @Test
+    fun putVouchSendsTheSignature() = runTest {
+        respond(204)
+        assertEquals(ApiResult.Success(Unit), api.putVouch(credential(), "dev_2", "c2ln"))
+        val request = server.takeRequest()
+        assertEquals("PUT /api/v1/crypto/vouches/dev_2", "${request.method} ${request.url.encodedPath}")
+        assertEquals("""{"signature":"c2ln"}""", request.body?.utf8())
+    }
+
+    @Test
+    fun pairingMessagesRoundTripAsBase64Url() = runTest {
+        respond(204)
+        assertEquals(ApiResult.Success(Unit), api.sendPairingMessage(credential(), "dev_2", byteArrayOf(-1, 0, 1)))
+        val sent = server.takeRequest()
+        assertEquals("POST /api/v1/crypto/pairing-messages", "${sent.method} ${sent.url.encodedPath}")
+        assertEquals("""{"to":"dev_2","body":"_wAB"}""", sent.body?.utf8())
+
+        respond(200, """{"messages":[{"from":"dev_2","body":"_wAB"},{"from":"dev_3","body":"!!"},{"from":"bad id","body":"AA"}]}""")
+        val taken = (api.takePairingMessages(credential()) as ApiResult.Success).value
+        assertEquals("GET /api/v1/crypto/pairing-messages", server.takeRequest().let { "${it.method} ${it.url.encodedPath}" })
+        // Damaged bodies and odd sender IDs are dropped.
+        assertEquals(1, taken.size)
+        assertEquals("dev_2", taken[0].from)
+        assertTrue(taken[0].body.contentEquals(byteArrayOf(-1, 0, 1)))
     }
 }

@@ -162,6 +162,8 @@ class SyncEngineTest {
             }
         }, object : KeyRegistration {
             override suspend fun ensureRegistered() = null
+        }, object : DeviceTrust {
+            override suspend fun refresh() = Unit
         })
         val scheduler = object : InboxScheduler {
             override fun sync() = Unit

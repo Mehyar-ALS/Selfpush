@@ -4,32 +4,36 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import mby.selfpush.core.data.OutgoingPairing
+import kotlinx.coroutines.withTimeoutOrNull
 import mby.selfpush.core.data.PairingCheck
 import mby.selfpush.core.data.PairingError
 import mby.selfpush.core.data.PairingOutcome
 import mby.selfpush.core.data.PairingRepository
+import mby.selfpush.core.data.ShowingCode
 import mby.selfpush.core.model.EncryptionPeer
 
 sealed interface PairingStep {
     data object Overview : PairingStep
 
-    /** This phone shows its offer and waits for the other phone's reply. */
-    data class ShowOffer(val pairing: OutgoingPairing) : PairingStep
+    /** This device shows its code and waits for the scanning device's hello. */
+    data class ShowCode(val code: ShowingCode) : PairingStep
 
-    /** The camera is open; [forReply] when it reads the reply to this phone's offer. */
-    data class Scan(val forReply: Boolean) : PairingStep
+    /** The camera is open. */
+    data object Scan : PairingStep
 
-    /** This phone scanned an offer: it shows its reply and the words. */
-    data class ShowReply(val check: PairingCheck) : PairingStep
+    /** This device scanned a code and waits for [peerName]'s answer. */
+    data class Waiting(val peerName: String) : PairingStep
 
-    /** This phone read the reply: the user compares the words. */
+    /** Both sides checked out: the user compares the words. */
     data class Compare(val check: PairingCheck) : PairingStep
 
     data class Paired(val name: String) : PairingStep
@@ -53,9 +57,10 @@ class PairingViewModel @Inject constructor(private val pairing: PairingRepositor
     private val state = MutableStateFlow(PairingUiState())
     val ui: StateFlow<PairingUiState> = state.asStateFlow()
 
-    /** The offer this phone shows, kept until a reply is checked or pairing is left. */
-    private var offer: OutgoingPairing? = null
     private var work: Job? = null
+
+    /** Checks the server's mailbox while a code is shown or an answer is awaited. */
+    private var polling: Job? = null
 
     init {
         loadPeers()
@@ -63,63 +68,39 @@ class PairingViewModel @Inject constructor(private val pairing: PairingRepositor
 
     fun loadPeers() = launch { refreshPeers() }
 
-    fun offerTo(peerId: String) = launch {
-        when (val result = pairing.startOffer(peerId)) {
+    fun showCode() = launch {
+        when (val result = pairing.showCode()) {
             is PairingOutcome.Success -> {
-                offer = result.value
-                step(PairingStep.ShowOffer(result.value))
+                val code = result.value
+                step(PairingStep.ShowCode(code))
+                poll { pairing.checkForHello(code) }
             }
             is PairingOutcome.Failed -> step(PairingStep.Failed(result.error, retryScan = false))
         }
     }
 
-    fun scanOffer() {
-        offer = null
-        step(PairingStep.Scan(forReply = false))
-    }
-
-    fun scanReply() {
-        if (offer != null) step(PairingStep.Scan(forReply = true))
-    }
-
-    /** Back to the camera after a scan failed. */
-    fun scanAgain() {
-        step(PairingStep.Scan(forReply = offer != null))
+    fun scan() {
+        stopPolling()
+        step(PairingStep.Scan)
     }
 
     fun onScanned(text: String) {
-        val current = state.value.step as? PairingStep.Scan ?: return
+        if (state.value.step != PairingStep.Scan) return
         launch {
-            val outgoing = offer
-            if (current.forReply && outgoing != null) {
-                when (val result = pairing.finish(outgoing, text)) {
-                    is PairingOutcome.Success -> {
-                        offer = null
-                        step(PairingStep.Compare(result.value))
-                    }
-                    // A wrong code can be scanned again; a checked reply used up the offer.
-                    is PairingOutcome.Failed -> {
-                        val retry = result.error in RETRYABLE
-                        if (!retry) offer = null
-                        step(PairingStep.Failed(result.error, retryScan = retry))
-                    }
+            when (val result = pairing.scan(text)) {
+                is PairingOutcome.Success -> {
+                    val scanning = result.value
+                    step(PairingStep.Waiting(scanning.peerName))
+                    poll { pairing.checkForAnswer(scanning) }
                 }
-            } else {
-                when (val result = pairing.answer(text)) {
-                    is PairingOutcome.Success -> step(PairingStep.ShowReply(result.value))
-                    is PairingOutcome.Failed -> step(PairingStep.Failed(result.error, retryScan = result.error in RETRYABLE))
-                }
+                is PairingOutcome.Failed -> step(PairingStep.Failed(result.error, retryScan = result.error in RETRYABLE))
             }
         }
     }
 
-    /** The user saw the same words on both phones. */
+    /** The user saw the same words on both devices. */
     fun confirm() {
-        val check = when (val step = state.value.step) {
-            is PairingStep.ShowReply -> step.check
-            is PairingStep.Compare -> step.check
-            else -> return
-        }
+        val check = (state.value.step as? PairingStep.Compare)?.check ?: return
         launch {
             when (val result = pairing.confirm(check)) {
                 is PairingOutcome.Success -> step(PairingStep.Paired(check.peerName))
@@ -129,21 +110,50 @@ class PairingViewModel @Inject constructor(private val pairing: PairingRepositor
         }
     }
 
-    fun wordsDiffer() {
-        offer = null
-        step(PairingStep.Mismatch)
-    }
+    fun wordsDiffer() = step(PairingStep.Mismatch)
 
     fun forget(peerId: String) = launch {
         pairing.forget(peerId)
         refreshPeers()
     }
 
-    /** Leaves the current exchange; an offer on screen can no longer be finished. */
+    /** Leaves the current exchange; a shown code or a scan can no longer be finished. */
     fun backToOverview() {
         work?.cancel()
-        offer = null
+        stopPolling()
         state.update { it.copy(step = PairingStep.Overview, busy = false) }
+    }
+
+    /**
+     * Asks [check] every few seconds until it returns the words to compare or
+     * fails. Gives up once the code would have expired.
+     */
+    private fun poll(check: suspend () -> PairingOutcome<PairingCheck?>) {
+        stopPolling()
+        polling = viewModelScope.launch {
+            val outcome: PairingOutcome<PairingCheck>? = withTimeoutOrNull(CODE_LIFETIME) {
+                var found: PairingOutcome<PairingCheck>? = null
+                while (found == null) {
+                    delay(POLL_INTERVAL)
+                    // A server that can't be reached now may answer on the next try.
+                    found = when (val result = check()) {
+                        is PairingOutcome.Failed -> result.takeIf { it.error != PairingError.UNAVAILABLE }
+                        is PairingOutcome.Success -> result.value?.let { PairingOutcome.Success(it) }
+                    }
+                }
+                found
+            }
+            when (outcome) {
+                null -> step(PairingStep.Failed(PairingError.EXPIRED, retryScan = false))
+                is PairingOutcome.Success -> step(PairingStep.Compare(outcome.value))
+                is PairingOutcome.Failed -> step(PairingStep.Failed(outcome.error, retryScan = false))
+            }
+        }
+    }
+
+    private fun stopPolling() {
+        polling?.cancel()
+        polling = null
     }
 
     private suspend fun refreshPeers() {
@@ -169,12 +179,18 @@ class PairingViewModel @Inject constructor(private val pairing: PairingRepositor
     }
 
     private companion object {
+        val POLL_INTERVAL = 2.seconds
+
+        /** Matches the code lifetime in the pairing protocol. */
+        val CODE_LIFETIME = 5.minutes
+
         /** Errors that mean the wrong code was scanned; the right one may still work. */
         val RETRYABLE = setOf(
             PairingError.NOT_A_PAIRING_CODE,
-            PairingError.WRONG_STEP,
-            PairingError.WRONG_OFFER,
+            PairingError.WRONG_SERVER,
+            PairingError.WRONG_ACCOUNT,
             PairingError.NOT_FOR_THIS_DEVICE,
+            PairingError.EXPIRED,
         )
     }
 }

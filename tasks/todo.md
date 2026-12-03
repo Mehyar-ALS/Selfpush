@@ -737,9 +737,20 @@ Progress:
   that the words match, that a code from a third phone or an old screenshot
   fails, and that revoking one phone on the website shows it as
   unavailable.
-- Next (owner decisions 2026-12-03): replace two-way scanning with one-scan
-  pairing and add vouching (ADR 0002), and remove the single-account gate
-  (ADR 0001). Then T7d, the encrypted-envelope relay.
+- T7c revised (owner decisions 2026-12-03): pairing now takes one scan.
+  One device shows a code, the other scans it, and the two exchange a hello
+  and an answer through a short-lived server mailbox before both show the
+  six words (protocol version 2). A device pairs once and is then vouched
+  for: every device publishes a signed vouch for each device it accepted,
+  and accepts devices vouched for by devices it accepted, announcing each
+  with a notification (ADR 0002). The single-account rule is removed from
+  the server (ADR 0001). Go, JVM crypto and Robolectric repository tests
+  cover the exchange, leftover messages, vouch chains, forged vouches and
+  changed keys. Not yet run on phones: pair two phones, then enroll a third
+  and pair it with one of them; the other should accept it on its next sync
+  and show the notification. A new vouch reaches other devices only when
+  they next sync; a wake signal for it is not built yet.
+- Next: T7d, the encrypted-envelope relay.
 
 Description: Choose a maintained cryptographic implementation and define the
 key lifecycle for sensitive device-to-device content.

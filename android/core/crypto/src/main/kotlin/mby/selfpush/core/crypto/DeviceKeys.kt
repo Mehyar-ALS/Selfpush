@@ -27,6 +27,7 @@ const val KEY_SIZE = 32
 enum class SignatureDomain(internal val label: String) {
     PAIRING_TRANSCRIPT("selfpush/e2ee/v1/sign/pairing-transcript"),
     MESSAGE_ENVELOPE("selfpush/e2ee/v1/sign/message-envelope"),
+    DEVICE_VOUCH("selfpush/e2ee/v1/sign/device-vouch"),
 }
 
 /**

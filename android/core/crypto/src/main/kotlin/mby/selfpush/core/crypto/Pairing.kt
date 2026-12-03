@@ -10,20 +10,20 @@ import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 
 /*
- * Two-phone pairing, specified in tasks/t7-e2ee.md ("Pairing protocol").
+ * One-scan pairing, specified in tasks/t7-e2ee.md ("Pairing protocol").
  *
- * 1. The initiator (A) picks the other phone (B) from the server's roster and
- *    shows an offer QR: its public keys, a nonce, an expiry, a random
- *    challenge encrypted to B's roster key, and a signature over all of it
- *    and the B keys it expects.
- * 2. B scans the offer, checks it, decrypts A's challenge, and shows a reply
- *    QR: its own challenge encrypted to A, a hash proving it read A's
+ * 1. The showing device (D) shows a code: its keys, a nonce and an expiry.
+ * 2. The scanning device (S) scans it, checks D's keys against the server's
+ *    roster, and sends D a hello through the server: its own keys, a random
+ *    challenge encrypted to D, and a signature.
+ * 3. D checks the hello, decrypts S's challenge, and answers through the
+ *    server: its own challenge encrypted to S, a hash proving it read S's
  *    challenge, and a signature over the full transcript.
- * 3. A scans the reply and checks the signature, the proof, and B's challenge.
- * 4. Both phones show six words derived from the transcript and both
- *    challenges. Only phones that hold their private keys can derive them, so
- *    matching words prove both phones took part. The user confirms on each
- *    phone before it pins the other's keys.
+ * 4. S checks the answer and decrypts D's challenge. Both show six words
+ *    derived from the transcript and both challenges. Only devices that hold
+ *    their private keys can derive them, so matching words prove both took
+ *    part and that the server relayed nothing of its own. The user confirms
+ *    on each device before it accepts the other's keys.
  */
 
 /** This device, as pairing needs it. */
@@ -34,37 +34,37 @@ class PairingIdentity(
     val keys: DeviceKeys,
 )
 
-/** The other phone's device ID and the keys it proved it holds. */
+/** The other device's ID and the keys it proved it holds. */
 data class PairedPeer(val deviceId: String, val keys: PublicKeys)
 
 enum class PairingFailure {
-    /** The scanned QR is not a Selfpush pairing code, or is damaged. */
+    /** The scanned QR is not a Selfpush pairing code, or a message is damaged. */
     NOT_A_PAIRING_CODE,
 
-    /** An offer was scanned where a reply was expected, or the reverse. */
+    /** A message of the wrong kind arrived. */
     WRONG_STEP,
 
     /** The code comes from another Selfpush server or an earlier server data set. */
     WRONG_SERVER,
     WRONG_ACCOUNT,
 
-    /** The code was made for another phone, or for this one. */
+    /** The code is this device's own, or a message was meant for another device. */
     NOT_FOR_THIS_DEVICE,
 
-    /** The reply belongs to another offer. */
+    /** The message belongs to another code or scan. */
     WRONG_OFFER,
     EXPIRED,
 
-    /** The server doesn't list the other phone as active with keys. */
+    /** The server doesn't list the other device as active with keys. */
     UNKNOWN_DEVICE,
 
-    /** The keys in the code differ from the keys the server lists for that phone. */
+    /** The keys in the code or message differ from the keys the server lists. */
     KEYS_DIFFER,
 
     /** A signature, challenge, or proof did not check out. */
     INVALID,
 
-    /** This offer already finished or failed. */
+    /** This code or scan already finished or failed. */
     ALREADY_USED,
 }
 
@@ -74,258 +74,293 @@ sealed interface PairingResult<out T> {
     data class Failure(val reason: PairingFailure) : PairingResult<Nothing>
 }
 
-/** The initiator's half. Keep it in memory only; it holds the challenge. */
-class PendingOffer internal constructor(
+/** The showing device's code. Keep it in memory only; one hello can use it. */
+class ShownCode internal constructor(
     internal val me: PairingIdentity,
-    val peerDeviceId: String,
-    internal val peerKeys: PublicKeys,
     internal val nonce: ByteArray,
-    internal val expiresAt: Long,
-    internal val challenge: ByteArray,
-    internal val challengeHash: ByteArray,
+    val expiresAt: Long,
     val qrText: String,
 ) {
     internal val used = AtomicBoolean(false)
 
-    override fun toString() = "PendingOffer(peer=$peerDeviceId)"
+    override fun toString() = "ShownCode(expiresAt=$expiresAt)"
 }
 
-/** The responder's half: the reply QR to show and the words to compare. */
-class PendingAnswer internal constructor(
-    val qrText: String,
+/** The scanning device's state: the hello to send to [peer] and the secret to check the answer. */
+class ScannedCode internal constructor(
+    internal val me: PairingIdentity,
+    val peer: PairedPeer,
+    internal val nonce: ByteArray,
+    internal val myNonce: ByteArray,
+    internal val expiresAt: Long,
+    internal val challenge: ByteArray,
+    internal val challengeHash: ByteArray,
+    val hello: ByteArray,
+) {
+    internal val used = AtomicBoolean(false)
+
+    override fun toString() = "ScannedCode(peer=${peer.deviceId})"
+}
+
+/** The showing device's result: the answer to send back, and the words to compare. */
+class AnsweredHello internal constructor(
+    val answer: ByteArray,
     val words: List<String>,
     val peer: PairedPeer,
 )
 
-/** The initiator's result: the words to compare and the peer to pin once they match. */
+/** The scanning device's result: the words to compare and the peer to accept once they match. */
 class CompletedPairing internal constructor(
     val words: List<String>,
     val peer: PairedPeer,
 )
 
 object Pairing {
-    const val OFFER_LIFETIME_SECONDS = 300L
+    const val CODE_LIFETIME_SECONDS = 300L
 
-    /** How far the two phones' clocks may disagree. */
+    /** How far the two devices' clocks may disagree. */
     const val CLOCK_SKEW_SECONDS = 120L
 
     const val WORD_COUNT = 6
 
     private const val QR_PREFIX = "SELFPUSH-PAIR:"
-    private const val VERSION: Byte = 1
-    private const val OFFER: Byte = 1
-    private const val REPLY: Byte = 2
+    private const val VERSION: Byte = 2
+    private const val CODE: Byte = 1
+    private const val HELLO: Byte = 2
+    private const val ANSWER: Byte = 3
     private const val NONCE_SIZE = 32
     private const val CHALLENGE_SIZE = 32
 
-    /** Starts pairing with [peerDeviceId], whose keys come from the server's roster. */
-    fun offer(
-        me: PairingIdentity,
-        peerDeviceId: String,
-        peerKeys: PublicKeys,
-        nowSeconds: Long,
-        random: SecureRandom = SecureRandom(),
-    ): PendingOffer {
-        require(peerDeviceId != me.deviceId) { "A phone can't pair with itself" }
+    /** A new code for this device to show. */
+    fun showCode(me: PairingIdentity, nowSeconds: Long, random: SecureRandom = SecureRandom()): ShownCode {
         val nonce = random.bytes(NONCE_SIZE)
-        val challenge = random.bytes(CHALLENGE_SIZE)
-        val expiresAt = nowSeconds + OFFER_LIFETIME_SECONDS
-        val sealed = DeviceCrypto.seal(
-            peerKeys,
-            EncryptionContext.PAIRING_CHALLENGE,
-            offerChallengeContext(me, peerDeviceId, nonce, expiresAt),
-            challenge,
-        )
-        val signed = offerSigned(me, me.keys.publicKeys, peerDeviceId, peerKeys, nonce, expiresAt, sha256(sealed))
-        val signature = me.keys.sign(SignatureDomain.PAIRING_TRANSCRIPT, signed)
+        val expiresAt = nowSeconds + CODE_LIFETIME_SECONDS
         val mine = me.keys.publicKeys
-        val qr = qrText(
-            OFFER,
-            me.serverInstanceId.utf8(), me.username.utf8(), me.deviceId.utf8(),
-            mine.encryption, mine.signing, peerDeviceId.utf8(), nonce, expiresAt.bytes(), sealed, signature,
+        val qr = QR_PREFIX + encoder.encodeToString(
+            message(
+                CODE,
+                me.serverInstanceId.utf8(), me.username.utf8(), me.deviceId.utf8(),
+                mine.encryption, mine.signing, nonce, expiresAt.bytes(),
+            ),
         )
-        return PendingOffer(me, peerDeviceId, peerKeys, nonce, expiresAt, challenge, sha256(sealed), qr)
+        return ShownCode(me, nonce, expiresAt, qr)
     }
 
     /**
-     * Answers an offer scanned on this phone. [rosterKeys] gives the keys the
-     * server lists for an active device, or null when it lists none.
+     * Reads a code scanned on this device. [rosterKeys] gives the keys the
+     * server lists for an active device, or null when it lists none. On
+     * success, send [ScannedCode.hello] to the peer.
      */
-    fun answer(
+    fun scan(
         me: PairingIdentity,
         scanned: String,
         rosterKeys: (deviceId: String) -> PublicKeys?,
         nowSeconds: Long,
         random: SecureRandom = SecureRandom(),
-    ): PairingResult<PendingAnswer> {
-        val fields = parse(scanned, OFFER) { return it }
-        if (fields.size != 10) return failure(PairingFailure.NOT_A_PAIRING_CODE)
+    ): PairingResult<ScannedCode> {
+        if (!scanned.startsWith(QR_PREFIX)) return failure(PairingFailure.NOT_A_PAIRING_CODE)
+        val bytes = try {
+            decoder.decode(scanned.removePrefix(QR_PREFIX))
+        } catch (_: IllegalArgumentException) {
+            return failure(PairingFailure.NOT_A_PAIRING_CODE)
+        }
+        val fields = parse(bytes, CODE, 7) { return it }
         val instance = fields[0].text() ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
         val username = fields[1].text() ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
         val peerId = fields[2].text() ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
         val peerKeys = publicKeys(fields[3], fields[4]) ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
-        val toId = fields[5].text() ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
-        val nonce = fields[6].takeIf { it.size == NONCE_SIZE } ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
-        val expiresAt = fields[7].long() ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
-        val sealed = fields[8]
-        val signature = fields[9]
+        val nonce = fields[5].takeIf { it.size == NONCE_SIZE } ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
+        val expiresAt = fields[6].long() ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
 
         if (instance != me.serverInstanceId) return failure(PairingFailure.WRONG_SERVER)
         if (username != me.username) return failure(PairingFailure.WRONG_ACCOUNT)
-        if (toId != me.deviceId || peerId == me.deviceId) return failure(PairingFailure.NOT_FOR_THIS_DEVICE)
+        if (peerId == me.deviceId) return failure(PairingFailure.NOT_FOR_THIS_DEVICE)
         if (nowSeconds > expiresAt + CLOCK_SKEW_SECONDS ||
-            expiresAt - nowSeconds > OFFER_LIFETIME_SECONDS + CLOCK_SKEW_SECONDS
+            expiresAt - nowSeconds > CODE_LIFETIME_SECONDS + CLOCK_SKEW_SECONDS
         ) {
             return failure(PairingFailure.EXPIRED)
         }
         val listed = rosterKeys(peerId) ?: return failure(PairingFailure.UNKNOWN_DEVICE)
         if (listed != peerKeys) return failure(PairingFailure.KEYS_DIFFER)
 
-        val mine = me.keys.publicKeys
-        // Fails too when the offer was made for other keys than this phone's.
-        val signed = offerSigned(me, peerKeys, me.deviceId, mine, nonce, expiresAt, sha256(sealed), initiatorId = peerId)
-        if (!DeviceCrypto.verify(peerKeys, SignatureDomain.PAIRING_TRANSCRIPT, signed, signature)) {
-            return failure(PairingFailure.INVALID)
-        }
-        val peerChallenge = try {
-            me.keys.open(EncryptionContext.PAIRING_CHALLENGE, offerChallengeContext(me, me.deviceId, nonce, expiresAt, peerId), sealed)
-        } catch (_: GeneralSecurityException) {
-            return failure(PairingFailure.INVALID)
-        }
-        if (peerChallenge.size != CHALLENGE_SIZE) return failure(PairingFailure.INVALID)
-
+        val ids = Ids(me, showerId = peerId, scannerId = me.deviceId)
         val myNonce = random.bytes(NONCE_SIZE)
-        val myChallenge = random.bytes(CHALLENGE_SIZE)
-        val mySealed = DeviceCrypto.seal(
-            peerKeys,
-            EncryptionContext.PAIRING_CHALLENGE,
-            replyChallengeContext(me, initiatorId = peerId, responderId = me.deviceId, nonce, myNonce),
-            myChallenge,
+        val challenge = random.bytes(CHALLENGE_SIZE)
+        val sealed = DeviceCrypto.seal(
+            peerKeys, EncryptionContext.PAIRING_CHALLENGE, ids.challengeContext("scanner", nonce, myNonce, expiresAt), challenge,
         )
-        val transcript = transcript(
-            me, peerId, peerKeys, me.deviceId, mine, nonce, myNonce, expiresAt, sha256(sealed), sha256(mySealed),
+        val mine = me.keys.publicKeys
+        val signature = me.keys.sign(
+            SignatureDomain.PAIRING_TRANSCRIPT,
+            helloSigned(ids, peerKeys, mine, nonce, myNonce, expiresAt, sha256(sealed)),
         )
-        val proof = proof(peerChallenge, transcript)
-        val mySignature = me.keys.sign(SignatureDomain.PAIRING_TRANSCRIPT, transcript)
-        val qr = qrText(
-            REPLY,
-            me.deviceId.utf8(), mine.encryption, mine.signing, peerId.utf8(), nonce, myNonce, mySealed, proof, mySignature,
+        val hello = message(
+            HELLO,
+            me.deviceId.utf8(), mine.encryption, mine.signing, peerId.utf8(), nonce, myNonce, sealed, signature,
         )
-        val words = words(transcript, peerChallenge, myChallenge)
-        return PairingResult.Success(PendingAnswer(qr, words, PairedPeer(peerId, peerKeys)))
+        return PairingResult.Success(
+            ScannedCode(me, PairedPeer(peerId, peerKeys), nonce, myNonce, expiresAt, challenge, sha256(sealed), hello),
+        )
     }
 
-    /** Checks the reply scanned on the initiator. An offer finishes at most once. */
-    fun finish(offer: PendingOffer, scanned: String, nowSeconds: Long): PairingResult<CompletedPairing> {
-        val fields = parse(scanned, REPLY) { return it }
-        if (fields.size != 9) return failure(PairingFailure.NOT_A_PAIRING_CODE)
+    /**
+     * Answers a hello that [from] sent through the server for [code]. On
+     * success, send [AnsweredHello.answer] back to [from]. A code accepts at
+     * most one hello that matches it.
+     */
+    fun answer(
+        code: ShownCode,
+        from: String,
+        hello: ByteArray,
+        rosterKeys: (deviceId: String) -> PublicKeys?,
+        nowSeconds: Long,
+        random: SecureRandom = SecureRandom(),
+    ): PairingResult<AnsweredHello> {
+        val fields = parse(hello, HELLO, 8) { return it }
         val peerId = fields[0].text() ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
         val peerKeys = publicKeys(fields[1], fields[2]) ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
         val toId = fields[3].text() ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
         val nonce = fields[4]
         val peerNonce = fields[5].takeIf { it.size == NONCE_SIZE } ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
         val peerSealed = fields[6]
-        val proof = fields[7]
-        val signature = fields[8]
+        val signature = fields[7]
 
-        val me = offer.me
-        if (toId != me.deviceId) return failure(PairingFailure.NOT_FOR_THIS_DEVICE)
-        if (!MessageDigest.isEqual(nonce, offer.nonce) || peerId != offer.peerDeviceId) {
-            return failure(PairingFailure.WRONG_OFFER)
-        }
-        if (!offer.used.compareAndSet(false, true)) return failure(PairingFailure.ALREADY_USED)
-        if (nowSeconds > offer.expiresAt) return failure(PairingFailure.EXPIRED)
-        if (peerKeys != offer.peerKeys) return failure(PairingFailure.KEYS_DIFFER)
+        val me = code.me
+        if (toId != me.deviceId || peerId != from || peerId == me.deviceId) return failure(PairingFailure.NOT_FOR_THIS_DEVICE)
+        if (!MessageDigest.isEqual(nonce, code.nonce)) return failure(PairingFailure.WRONG_OFFER)
+        if (!code.used.compareAndSet(false, true)) return failure(PairingFailure.ALREADY_USED)
+        if (nowSeconds > code.expiresAt) return failure(PairingFailure.EXPIRED)
+        val listed = rosterKeys(peerId) ?: return failure(PairingFailure.UNKNOWN_DEVICE)
+        if (listed != peerKeys) return failure(PairingFailure.KEYS_DIFFER)
 
-        val transcript = transcript(
-            me, me.deviceId, me.keys.publicKeys, peerId, peerKeys,
-            offer.nonce, peerNonce, offer.expiresAt, offer.challengeHash, sha256(peerSealed),
-        )
-        if (!DeviceCrypto.verify(peerKeys, SignatureDomain.PAIRING_TRANSCRIPT, transcript, signature)) {
+        val ids = Ids(me, showerId = me.deviceId, scannerId = peerId)
+        val mine = me.keys.publicKeys
+        val signed = helloSigned(ids, mine, peerKeys, code.nonce, peerNonce, code.expiresAt, sha256(peerSealed))
+        if (!DeviceCrypto.verify(peerKeys, SignatureDomain.PAIRING_TRANSCRIPT, signed, signature)) {
             return failure(PairingFailure.INVALID)
         }
-        if (!MessageDigest.isEqual(proof, proof(offer.challenge, transcript))) return failure(PairingFailure.INVALID)
         val peerChallenge = try {
             me.keys.open(
                 EncryptionContext.PAIRING_CHALLENGE,
-                replyChallengeContext(me, initiatorId = me.deviceId, responderId = peerId, offer.nonce, peerNonce),
+                ids.challengeContext("scanner", code.nonce, peerNonce, code.expiresAt),
                 peerSealed,
             )
         } catch (_: GeneralSecurityException) {
             return failure(PairingFailure.INVALID)
         }
         if (peerChallenge.size != CHALLENGE_SIZE) return failure(PairingFailure.INVALID)
-        return PairingResult.Success(CompletedPairing(words(transcript, offer.challenge, peerChallenge), PairedPeer(peerId, peerKeys)))
+
+        val challenge = random.bytes(CHALLENGE_SIZE)
+        val sealed = DeviceCrypto.seal(
+            peerKeys, EncryptionContext.PAIRING_CHALLENGE, ids.challengeContext("shower", code.nonce, peerNonce, code.expiresAt), challenge,
+        )
+        val transcript = transcript(ids, mine, peerKeys, code.nonce, peerNonce, code.expiresAt, sha256(peerSealed), sha256(sealed))
+        val answer = message(
+            ANSWER,
+            me.deviceId.utf8(), peerId.utf8(), code.nonce, peerNonce, sealed,
+            proof(peerChallenge, transcript), me.keys.sign(SignatureDomain.PAIRING_TRANSCRIPT, transcript),
+        )
+        return PairingResult.Success(
+            AnsweredHello(answer, words(transcript, peerChallenge, challenge), PairedPeer(peerId, peerKeys)),
+        )
     }
 
-    /** True when [scanned] looks like an offer rather than a reply, before any checks. */
-    fun isOffer(scanned: String): Boolean = kind(scanned) == OFFER
+    /** Checks the answer [from] sent for [scan]. A scan finishes at most once. */
+    fun finish(scan: ScannedCode, from: String, answer: ByteArray, nowSeconds: Long): PairingResult<CompletedPairing> {
+        val fields = parse(answer, ANSWER, 7) { return it }
+        val peerId = fields[0].text() ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
+        val toId = fields[1].text() ?: return failure(PairingFailure.NOT_A_PAIRING_CODE)
+        val nonce = fields[2]
+        val myNonce = fields[3]
+        val peerSealed = fields[4]
+        val proof = fields[5]
+        val signature = fields[6]
 
-    private fun offerSigned(
-        me: PairingIdentity,
-        initiatorKeys: PublicKeys,
-        responderId: String,
-        responderKeys: PublicKeys,
+        val me = scan.me
+        if (toId != me.deviceId || peerId != from) return failure(PairingFailure.NOT_FOR_THIS_DEVICE)
+        if (peerId != scan.peer.deviceId ||
+            !MessageDigest.isEqual(nonce, scan.nonce) ||
+            !MessageDigest.isEqual(myNonce, scan.myNonce)
+        ) {
+            return failure(PairingFailure.WRONG_OFFER)
+        }
+        if (!scan.used.compareAndSet(false, true)) return failure(PairingFailure.ALREADY_USED)
+        if (nowSeconds > scan.expiresAt + CLOCK_SKEW_SECONDS) return failure(PairingFailure.EXPIRED)
+
+        val ids = Ids(me, showerId = peerId, scannerId = me.deviceId)
+        val peerKeys = scan.peer.keys
+        val transcript = transcript(
+            ids, peerKeys, me.keys.publicKeys, scan.nonce, scan.myNonce, scan.expiresAt, scan.challengeHash, sha256(peerSealed),
+        )
+        if (!DeviceCrypto.verify(peerKeys, SignatureDomain.PAIRING_TRANSCRIPT, transcript, signature)) {
+            return failure(PairingFailure.INVALID)
+        }
+        if (!MessageDigest.isEqual(proof, proof(scan.challenge, transcript))) return failure(PairingFailure.INVALID)
+        val peerChallenge = try {
+            me.keys.open(
+                EncryptionContext.PAIRING_CHALLENGE,
+                ids.challengeContext("shower", scan.nonce, scan.myNonce, scan.expiresAt),
+                peerSealed,
+            )
+        } catch (_: GeneralSecurityException) {
+            return failure(PairingFailure.INVALID)
+        }
+        if (peerChallenge.size != CHALLENGE_SIZE) return failure(PairingFailure.INVALID)
+        return PairingResult.Success(CompletedPairing(words(transcript, scan.challenge, peerChallenge), scan.peer))
+    }
+
+    /** True when [scanned] has the pairing code prefix, before any checks. */
+    fun looksLikeCode(scanned: String): Boolean = scanned.startsWith(QR_PREFIX)
+
+    /** The pairing participants, which every signed and sealed value names. */
+    private class Ids(val me: PairingIdentity, val showerId: String, val scannerId: String) {
+        fun challengeContext(sender: String, nonce: ByteArray, scannerNonce: ByteArray, expiresAt: Long) = fields(
+            "selfpush/e2ee/v2/pairing/$sender-challenge".utf8(),
+            me.serverInstanceId.utf8(), me.username.utf8(), showerId.utf8(), scannerId.utf8(),
+            nonce, scannerNonce, expiresAt.bytes(),
+        )
+    }
+
+    private fun helloSigned(
+        ids: Ids,
+        showerKeys: PublicKeys,
+        scannerKeys: PublicKeys,
         nonce: ByteArray,
+        scannerNonce: ByteArray,
         expiresAt: Long,
         sealedHash: ByteArray,
-        initiatorId: String = me.deviceId,
     ) = fields(
-        "selfpush/e2ee/v1/pairing/offer".utf8(),
-        me.serverInstanceId.utf8(), me.username.utf8(),
-        initiatorId.utf8(), initiatorKeys.encryption, initiatorKeys.signing,
-        responderId.utf8(), responderKeys.encryption, responderKeys.signing,
-        nonce, expiresAt.bytes(), sealedHash,
+        "selfpush/e2ee/v2/pairing/hello".utf8(),
+        ids.me.serverInstanceId.utf8(), ids.me.username.utf8(),
+        ids.showerId.utf8(), showerKeys.encryption, showerKeys.signing,
+        ids.scannerId.utf8(), scannerKeys.encryption, scannerKeys.signing,
+        nonce, scannerNonce, expiresAt.bytes(), sealedHash,
     )
 
-    private fun offerChallengeContext(
-        me: PairingIdentity,
-        responderId: String,
-        nonce: ByteArray,
-        expiresAt: Long,
-        initiatorId: String = me.deviceId,
-    ) = fields(
-        "selfpush/e2ee/v1/pairing/offer-challenge".utf8(),
-        me.serverInstanceId.utf8(), me.username.utf8(), initiatorId.utf8(), responderId.utf8(), nonce, expiresAt.bytes(),
-    )
-
-    private fun replyChallengeContext(
-        me: PairingIdentity,
-        initiatorId: String,
-        responderId: String,
-        nonce: ByteArray,
-        responderNonce: ByteArray,
-    ) = fields(
-        "selfpush/e2ee/v1/pairing/reply-challenge".utf8(),
-        me.serverInstanceId.utf8(), me.username.utf8(), initiatorId.utf8(), responderId.utf8(), nonce, responderNonce,
-    )
-
-    /** Everything both phones agreed on; the responder signs it and both derive the words from it. */
+    /** Everything both devices agreed on; the showing device signs it and both derive the words from it. */
     private fun transcript(
-        me: PairingIdentity,
-        initiatorId: String,
-        initiatorKeys: PublicKeys,
-        responderId: String,
-        responderKeys: PublicKeys,
+        ids: Ids,
+        showerKeys: PublicKeys,
+        scannerKeys: PublicKeys,
         nonce: ByteArray,
-        responderNonce: ByteArray,
+        scannerNonce: ByteArray,
         expiresAt: Long,
-        offerSealedHash: ByteArray,
-        replySealedHash: ByteArray,
+        helloSealedHash: ByteArray,
+        answerSealedHash: ByteArray,
     ) = fields(
-        "selfpush/e2ee/v1/pairing/transcript".utf8(),
-        me.serverInstanceId.utf8(), me.username.utf8(),
-        initiatorId.utf8(), initiatorKeys.encryption, initiatorKeys.signing,
-        responderId.utf8(), responderKeys.encryption, responderKeys.signing,
-        nonce, responderNonce, expiresAt.bytes(), offerSealedHash, replySealedHash,
+        "selfpush/e2ee/v2/pairing/transcript".utf8(),
+        ids.me.serverInstanceId.utf8(), ids.me.username.utf8(),
+        ids.showerId.utf8(), showerKeys.encryption, showerKeys.signing,
+        ids.scannerId.utf8(), scannerKeys.encryption, scannerKeys.signing,
+        nonce, scannerNonce, expiresAt.bytes(), helloSealedHash, answerSealedHash,
     )
 
-    /** The responder's proof that it read the challenge: a hash, never the challenge itself. */
+    /** The showing device's proof that it read the challenge: a hash, never the challenge itself. */
     private fun proof(challenge: ByteArray, transcript: ByteArray) =
-        sha256(fields("selfpush/e2ee/v1/pairing/response".utf8(), challenge, transcript))
+        sha256(fields("selfpush/e2ee/v2/pairing/response".utf8(), challenge, transcript))
 
-    internal fun words(transcript: ByteArray, offerChallenge: ByteArray, replyChallenge: ByteArray): List<String> {
-        var value = BigInteger(1, sha256(fields("selfpush/e2ee/v1/pairing/words".utf8(), transcript, offerChallenge, replyChallenge)))
+    internal fun words(transcript: ByteArray, scannerChallenge: ByteArray, showerChallenge: ByteArray): List<String> {
+        var value = BigInteger(1, sha256(fields("selfpush/e2ee/v1/pairing/words".utf8(), transcript, scannerChallenge, showerChallenge)))
         val size = BigInteger.valueOf(pairingWords.size.toLong())
         return List(WORD_COUNT) {
             val (quotient, remainder) = value.divideAndRemainder(size)
@@ -334,27 +369,25 @@ object Pairing {
         }
     }
 
-    private fun qrText(kind: Byte, vararg values: ByteArray): String =
-        QR_PREFIX + encoder.encodeToString(byteArrayOf(VERSION, kind) + fields(*values))
+    private fun message(kind: Byte, vararg values: ByteArray): ByteArray = byteArrayOf(VERSION, kind) + fields(*values)
 
-    private fun kind(scanned: String): Byte? {
-        if (!scanned.startsWith(QR_PREFIX)) return null
-        val bytes = try {
-            decoder.decode(scanned.removePrefix(QR_PREFIX))
-        } catch (_: IllegalArgumentException) {
-            return null
+    private inline fun parse(
+        bytes: ByteArray,
+        kind: Byte,
+        count: Int,
+        fail: (PairingResult.Failure) -> Nothing,
+    ): List<ByteArray> {
+        if (bytes.size < 2 || bytes[0] != VERSION) fail(PairingResult.Failure(PairingFailure.NOT_A_PAIRING_CODE))
+        if (bytes[1] != kind) {
+            fail(
+                PairingResult.Failure(
+                    if (bytes[1] in CODE..ANSWER) PairingFailure.WRONG_STEP else PairingFailure.NOT_A_PAIRING_CODE,
+                ),
+            )
         }
-        if (bytes.size < 2 || bytes[0] != VERSION) return null
-        return bytes[1]
-    }
-
-    private inline fun parse(scanned: String, kind: Byte, fail: (PairingResult.Failure) -> Nothing): List<ByteArray> {
-        val found = kind(scanned) ?: fail(PairingResult.Failure(PairingFailure.NOT_A_PAIRING_CODE))
-        if (found != kind) {
-            fail(PairingResult.Failure(if (found == OFFER || found == REPLY) PairingFailure.WRONG_STEP else PairingFailure.NOT_A_PAIRING_CODE))
-        }
-        val bytes = decoder.decode(scanned.removePrefix(QR_PREFIX))
-        return readFields(bytes, 2) ?: fail(PairingResult.Failure(PairingFailure.NOT_A_PAIRING_CODE))
+        val fields = readFields(bytes, 2)
+        if (fields == null || fields.size != count) fail(PairingResult.Failure(PairingFailure.NOT_A_PAIRING_CODE))
+        return fields
     }
 
     private fun failure(reason: PairingFailure) = PairingResult.Failure(reason)
@@ -365,6 +398,39 @@ object Pairing {
 
     private val encoder = Base64.getUrlEncoder().withoutPadding()
     private val decoder = Base64.getUrlDecoder()
+}
+
+/**
+ * Vouching: a paired device signs that another device of the account holds
+ * certain keys, so devices that accepted the voucher accept that device too.
+ */
+object Vouching {
+    /** [me]'s signature over [subject]'s ID and keys. */
+    fun vouch(me: PairingIdentity, subject: PairedPeer): ByteArray {
+        require(subject.deviceId != me.deviceId) { "A device can't vouch for itself" }
+        return me.keys.sign(SignatureDomain.DEVICE_VOUCH, statement(me.serverInstanceId, me.username, me.deviceId, subject))
+    }
+
+    /** True when [signature] is [voucherId]'s vouch, made with [voucherKeys], for [subject]. */
+    fun verify(
+        serverInstanceId: String,
+        username: String,
+        voucherId: String,
+        voucherKeys: PublicKeys,
+        subject: PairedPeer,
+        signature: ByteArray,
+    ): Boolean = voucherId != subject.deviceId && DeviceCrypto.verify(
+        voucherKeys,
+        SignatureDomain.DEVICE_VOUCH,
+        statement(serverInstanceId, username, voucherId, subject),
+        signature,
+    )
+
+    private fun statement(serverInstanceId: String, username: String, voucherId: String, subject: PairedPeer) = fields(
+        "selfpush/e2ee/v1/vouch".utf8(),
+        serverInstanceId.utf8(), username.utf8(), voucherId.utf8(),
+        subject.deviceId.utf8(), subject.keys.encryption, subject.keys.signing,
+    )
 }
 
 /** Each value as a 2-byte big-endian length, then its bytes. */

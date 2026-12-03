@@ -118,10 +118,40 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
                     d.name,
                     d.encryptionPublicKey.takeIf { ready },
                     d.signingPublicKey.takeIf { ready },
+                    if (ready) d.vouches.filter { DEVICE_ID.matches(it.by) }.map { RosterVouch(it.by, it.signature) } else emptyList(),
                 )
             }
             if (devices.none { it.id == credential.deviceId }) return@call null
             CryptoRoster(r.serverInstanceId, devices)
+        }
+    }
+
+    /** Stores this device's vouch for [subjectId]: a signature, unpadded base64url. */
+    suspend fun putVouch(credential: DeviceCredential, subjectId: String, signature: String): ApiResult<Unit> {
+        val url = apiUrl(credential.server, "crypto", "vouches", subjectId) ?: return invalidServer(credential.server)
+        val body = jsonBody(VouchRequest.serializer(), VouchRequest(signature))
+        return callNoContent(authorized(url, credential).put(body).build())
+    }
+
+    /** Leaves a pairing message for another device of the account; it expires after a few minutes. */
+    suspend fun sendPairingMessage(credential: DeviceCredential, to: String, body: ByteArray): ApiResult<Unit> {
+        val url = apiUrl(credential.server, "crypto", "pairing-messages") ?: return invalidServer(credential.server)
+        val request = PairingMessageRequest(to, base64Url.encodeToString(body))
+        return callNoContent(authorized(url, credential).post(jsonBody(PairingMessageRequest.serializer(), request)).build())
+    }
+
+    /** Takes the pairing messages waiting for this device; the server deletes them. */
+    suspend fun takePairingMessages(credential: DeviceCredential): ApiResult<List<PairingMessage>> {
+        val url = apiUrl(credential.server, "crypto", "pairing-messages") ?: return invalidServer(credential.server)
+        return call(authorized(url, credential).get().build(), PairingMessagesResponse.serializer()) { r ->
+            r.messages.mapNotNull { m ->
+                val body = try {
+                    java.util.Base64.getUrlDecoder().decode(m.body)
+                } catch (_: IllegalArgumentException) {
+                    return@mapNotNull null
+                }
+                PairingMessage(m.from, body).takeIf { DEVICE_ID.matches(m.from) }
+            }
         }
     }
 
@@ -428,6 +458,7 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
         val JSON = "application/json".toMediaType()
         val OCTET_STREAM = "application/octet-stream".toMediaType()
         val DEVICE_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
+        val base64Url: java.util.Base64.Encoder = java.util.Base64.getUrlEncoder().withoutPadding()
         val TOKEN = Regex("^\\S{16,128}$")
         const val MAX_BODY_BYTES = 128L * 1024
 

@@ -8,7 +8,7 @@ enum class EncryptionStatus {
     /** The server has this phone's public keys. */
     READY,
 
-    /** The server allows encrypted sharing only while exactly one account is enabled. */
+    /** An older server allows encrypted sharing only while exactly one account is enabled. */
     NEEDS_ONE_ACCOUNT,
 
     /** Android could not create the key that protects the private keys; tried again on the next sync. */
@@ -22,11 +22,14 @@ enum class EncryptionStatus {
     KEYS_LOST,
 }
 
-/** Another phone of the account, as encrypted sharing sees it. */
-data class EncryptionPeer(val deviceId: String, val name: String, val state: PeerState)
+/**
+ * Another device of the account, as encrypted sharing sees it. [pairedBy]
+ * names the device that vouched for it, when it was not paired directly.
+ */
+data class EncryptionPeer(val deviceId: String, val name: String, val state: PeerState, val pairedBy: String? = null)
 
 enum class PeerState {
-    /** Paired on this phone, and the server still lists it with the same keys. */
+    /** Paired with this device or vouched for, and the server still lists it with the same keys. */
     PAIRED,
 
     /** Has keys on the server but is not paired with this phone. */

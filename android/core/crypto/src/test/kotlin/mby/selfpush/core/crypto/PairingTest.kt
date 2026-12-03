@@ -10,14 +10,18 @@ import org.junit.Test
 
 class PairingTest {
     private val now = 1_800_000_000L
-    private val a = PairingIdentity("instance-1", "mehyar", "dev_a", DeviceKeys.generate())
-    private val b = PairingIdentity("instance-1", "mehyar", "dev_b", DeviceKeys.generate())
-    private val roster = mutableMapOf(a.deviceId to a.keys.publicKeys, b.deviceId to b.keys.publicKeys)
 
-    private fun offer(from: PairingIdentity = a, to: PairingIdentity = b, at: Long = now) =
-        Pairing.offer(from, to.deviceId, roster.getValue(to.deviceId), at)
+    /** D shows the code, S scans it. */
+    private val d = PairingIdentity("instance-1", "mehyar", "dev_d", DeviceKeys.generate())
+    private val s = PairingIdentity("instance-1", "mehyar", "dev_s", DeviceKeys.generate())
+    private val roster = mutableMapOf(d.deviceId to d.keys.publicKeys, s.deviceId to s.keys.publicKeys)
 
-    private fun answer(qr: String, me: PairingIdentity = b, at: Long = now) = Pairing.answer(me, qr, roster::get, at)
+    private fun code(at: Long = now) = Pairing.showCode(d, at)
+
+    private fun scan(qr: String, me: PairingIdentity = s, at: Long = now) = Pairing.scan(me, qr, roster::get, at)
+
+    private fun answer(code: ShownCode, hello: ByteArray, from: String = s.deviceId, at: Long = now) =
+        Pairing.answer(code, from, hello, roster::get, at)
 
     private fun <T> PairingResult<T>.value(): T = when (this) {
         is PairingResult.Success -> value
@@ -26,33 +30,39 @@ class PairingTest {
 
     private fun PairingResult<*>.reason() = (this as? PairingResult.Failure)?.reason
 
+    private fun flip(bytes: ByteArray, i: Int) = bytes.copyOf().also { it[i] = (it[i].toInt() xor 0x01).toByte() }
+
     @Test
-    fun bothPhonesDeriveTheSameWordsAndPeers() {
-        val offer = offer()
-        val answer = answer(offer.qrText).value()
-        val done = Pairing.finish(offer, answer.qrText, now + 60).value()
+    fun bothDevicesDeriveTheSameWordsAndPeers() {
+        val code = code()
+        val scanned = scan(code.qrText).value()
+        val answered = answer(code, scanned.hello).value()
+        val done = Pairing.finish(scanned, d.deviceId, answered.answer, now + 60).value()
 
         assertEquals(Pairing.WORD_COUNT, done.words.size)
-        assertEquals(answer.words, done.words)
+        assertEquals(answered.words, done.words)
         assertTrue(done.words.all { it in pairingWords })
-        assertEquals(PairedPeer(b.deviceId, b.keys.publicKeys), done.peer)
-        assertEquals(PairedPeer(a.deviceId, a.keys.publicKeys), answer.peer)
+        assertEquals(PairedPeer(d.deviceId, d.keys.publicKeys), done.peer)
+        assertEquals(PairedPeer(s.deviceId, s.keys.publicKeys), answered.peer)
     }
 
     @Test
     fun separateRunsGiveDifferentWords() {
-        val first = answer(offer().qrText).value()
-        val second = answer(offer().qrText).value()
-        assertNotEquals(first.words, second.words)
+        fun run(): List<String> {
+            val code = code()
+            return answer(code, scan(code.qrText).value().hello).value().words
+        }
+        assertNotEquals(run(), run())
     }
 
     @Test
-    fun codesCarryNoPrivateKeys() {
-        val offer = offer()
-        val answer = answer(offer.qrText).value()
-        for (qr in listOf(offer.qrText, answer.qrText)) {
-            val bytes = Base64.getUrlDecoder().decode(qr.substringAfter(':'))
-            for (keys in listOf(a.keys, b.keys)) {
+    fun nothingCarriesPrivateKeys() {
+        val code = code()
+        val scanned = scan(code.qrText).value()
+        val answered = answer(code, scanned.hello).value()
+        val qr = Base64.getUrlDecoder().decode(code.qrText.substringAfter(':'))
+        for (bytes in listOf(qr, scanned.hello, answered.answer)) {
+            for (keys in listOf(d.keys, s.keys)) {
                 val private = keys.encode()
                 assertFalse(bytes.containsRun(private.copyOfRange(1, 33)))
                 assertFalse(bytes.containsRun(private.copyOfRange(33, 65)))
@@ -61,113 +71,191 @@ class PairingTest {
     }
 
     @Test
-    fun anOfferIsCheckedAgainstThisPhone() {
-        val other = PairingIdentity("instance-1", "mehyar", "dev_c", DeviceKeys.generate())
-        roster[other.deviceId] = other.keys.publicKeys
-        val qr = offer().qrText
-
-        assertEquals(PairingFailure.WRONG_SERVER, answer(qr, PairingIdentity("instance-2", "mehyar", "dev_b", b.keys)).reason())
-        assertEquals(PairingFailure.WRONG_ACCOUNT, answer(qr, PairingIdentity("instance-1", "other", "dev_b", b.keys)).reason())
-        assertEquals(PairingFailure.NOT_FOR_THIS_DEVICE, answer(qr, other).reason())
-        // The initiator scanning its own offer.
-        assertEquals(PairingFailure.NOT_FOR_THIS_DEVICE, answer(qr, a).reason())
+    fun aCodeIsCheckedAgainstThisDevice() {
+        val qr = code().qrText
+        assertEquals(PairingFailure.WRONG_SERVER, scan(qr, PairingIdentity("instance-2", "mehyar", "dev_s", s.keys)).reason())
+        assertEquals(PairingFailure.WRONG_ACCOUNT, scan(qr, PairingIdentity("instance-1", "other", "dev_s", s.keys)).reason())
+        // The showing device scanning its own code.
+        assertEquals(PairingFailure.NOT_FOR_THIS_DEVICE, scan(qr, d).reason())
     }
 
     @Test
-    fun anOfferMustBeCurrent() {
-        val qr = offer().qrText
-        val lifetime = Pairing.OFFER_LIFETIME_SECONDS + Pairing.CLOCK_SKEW_SECONDS
-        assertEquals(null, answer(qr, at = now + lifetime).reason())
-        assertEquals(PairingFailure.EXPIRED, answer(qr, at = now + lifetime + 1).reason())
-        // An offer dated far ahead of this phone's clock is refused too.
-        assertEquals(null, answer(qr, at = now - Pairing.CLOCK_SKEW_SECONDS).reason())
-        assertEquals(PairingFailure.EXPIRED, answer(qr, at = now - Pairing.CLOCK_SKEW_SECONDS - 1).reason())
+    fun aCodeMustBeCurrent() {
+        val qr = code().qrText
+        val lifetime = Pairing.CODE_LIFETIME_SECONDS + Pairing.CLOCK_SKEW_SECONDS
+        assertEquals(null, scan(qr, at = now + lifetime).reason())
+        assertEquals(PairingFailure.EXPIRED, scan(qr, at = now + lifetime + 1).reason())
+        // A code dated far ahead of this device's clock is refused too.
+        assertEquals(null, scan(qr, at = now - Pairing.CLOCK_SKEW_SECONDS).reason())
+        assertEquals(PairingFailure.EXPIRED, scan(qr, at = now - Pairing.CLOCK_SKEW_SECONDS - 1).reason())
     }
 
     @Test
-    fun theInitiatorsKeysMustMatchTheRoster() {
-        val qr = offer().qrText
-        roster.remove(a.deviceId)
-        assertEquals(PairingFailure.UNKNOWN_DEVICE, answer(qr).reason())
-        roster[a.deviceId] = DeviceKeys.generate().publicKeys
-        assertEquals(PairingFailure.KEYS_DIFFER, answer(qr).reason())
+    fun theShownKeysMustMatchTheRoster() {
+        val qr = code().qrText
+        roster.remove(d.deviceId)
+        assertEquals(PairingFailure.UNKNOWN_DEVICE, scan(qr).reason())
+        roster[d.deviceId] = DeviceKeys.generate().publicKeys
+        assertEquals(PairingFailure.KEYS_DIFFER, scan(qr).reason())
     }
 
     @Test
-    fun anOfferForOtherKeysThanThisPhonesFails() {
-        // The initiator's roster listed substituted keys for B.
-        val substituted = DeviceKeys.generate()
-        val qr = Pairing.offer(a, b.deviceId, substituted.publicKeys, now).qrText
-        assertEquals(PairingFailure.INVALID, answer(qr).reason())
+    fun theScannersKeysMustMatchTheRoster() {
+        val code = code()
+        val hello = scan(code.qrText).value().hello
+        roster[s.deviceId] = DeviceKeys.generate().publicKeys
+        assertEquals(PairingFailure.KEYS_DIFFER, answer(code, hello).reason())
+        roster.remove(s.deviceId)
+        val other = code()
+        val otherHello = Pairing.scan(s, other.qrText, { d.keys.publicKeys }, now).value().hello
+        assertEquals(PairingFailure.UNKNOWN_DEVICE, answer(other, otherHello).reason())
     }
 
     @Test
-    fun aDamagedOfferFails() {
-        val qr = offer().qrText
-        val bytes = Base64.getUrlDecoder().decode(qr.substringAfter(':'))
+    fun aDamagedCodeFails() {
+        val code = code()
+        val bytes = Base64.getUrlDecoder().decode(code.qrText.substringAfter(':'))
         for (i in 2 until bytes.size) {
-            val damaged = bytes.copyOf().also { it[i] = (it[i].toInt() xor 0x01).toByte() }
-            val result = answer("SELFPUSH-PAIR:" + Base64.getUrlEncoder().withoutPadding().encodeToString(damaged))
-            assertTrue("byte $i accepted", result is PairingResult.Failure)
+            val damaged = "SELFPUSH-PAIR:" + Base64.getUrlEncoder().withoutPadding().encodeToString(flip(bytes, i))
+            // A changed nonce or expiry still reads as a code, but the showing device then refuses the hello.
+            val failed = when (val scanned = scan(damaged)) {
+                is PairingResult.Failure -> true
+                is PairingResult.Success -> answer(code, scanned.value.hello) is PairingResult.Failure
+            }
+            assertTrue("byte $i accepted", failed)
         }
     }
 
     @Test
-    fun aDamagedReplyFails() {
-        val bytes = run {
-            val offer = offer()
-            Base64.getUrlDecoder().decode(answer(offer.qrText).value().qrText.substringAfter(':'))
-        }
-        // Each damaged byte gets a fresh exchange, since a checked reply uses up its offer.
-        for (i in 2 until bytes.size step 7) {
-            val offer = offer()
-            val reply = Base64.getUrlDecoder().decode(answer(offer.qrText).value().qrText.substringAfter(':'))
-            reply[i] = (reply[i].toInt() xor 0x01).toByte()
-            val result = Pairing.finish(offer, "SELFPUSH-PAIR:" + Base64.getUrlEncoder().withoutPadding().encodeToString(reply), now)
-            assertTrue("byte $i accepted", result is PairingResult.Failure)
+    fun aDamagedHelloFails() {
+        val size = scan(code().qrText).value().hello.size
+        for (i in 2 until size step 5) {
+            val code = code()
+            val hello = scan(code.qrText).value().hello
+            assertTrue("byte $i accepted", answer(code, flip(hello, i)) is PairingResult.Failure)
         }
     }
 
     @Test
-    fun aReplyFinishesOnlyItsOwnOfferOnce() {
-        val first = offer()
-        val second = offer()
-        val reply = answer(first.qrText).value().qrText
-
-        assertEquals(PairingFailure.WRONG_OFFER, Pairing.finish(second, reply, now).reason())
-        Pairing.finish(first, reply, now).value()
-        assertEquals(PairingFailure.ALREADY_USED, Pairing.finish(first, reply, now).reason())
+    fun aDamagedAnswerFails() {
+        val size = run {
+            val code = code()
+            answer(code, scan(code.qrText).value().hello).value().answer.size
+        }
+        for (i in 2 until size step 5) {
+            val code = code()
+            val scanned = scan(code.qrText).value()
+            val answered = answer(code, scanned.hello).value()
+            assertTrue("byte $i accepted", Pairing.finish(scanned, d.deviceId, flip(answered.answer, i), now) is PairingResult.Failure)
+        }
     }
 
     @Test
-    fun aLateReplyFails() {
-        val offer = offer()
-        val reply = answer(offer.qrText).value().qrText
-        assertEquals(PairingFailure.EXPIRED, Pairing.finish(offer, reply, now + Pairing.OFFER_LIFETIME_SECONDS + 1).reason())
+    fun aCodeAcceptsOneHello() {
+        val code = code()
+        val first = scan(code.qrText).value().hello
+        val second = scan(code.qrText).value().hello
+        answer(code, first).value()
+        assertEquals(PairingFailure.ALREADY_USED, answer(code, second).reason())
+        // A hello for another code doesn't use this one up.
+        val other = code()
+        assertEquals(PairingFailure.WRONG_OFFER, answer(other, first).reason())
+        answer(other, scan(other.qrText).value().hello).value()
     }
 
     @Test
-    fun aReplyFromOtherKeysFails() {
-        // Someone with the right device ID but other keys answers instead of B.
-        val impostor = PairingIdentity("instance-1", "mehyar", "dev_b", DeviceKeys.generate())
-        val offer = offer()
-        roster[impostor.deviceId] = b.keys.publicKeys
-        val wrong = Pairing.answer(impostor, offer.qrText, roster::get, now)
-        // It can't read the challenge, which was sealed to B's real key, nor match B's signature.
-        assertEquals(PairingFailure.INVALID, wrong.reason())
+    fun aScanFinishesOnlyWithItsOwnAnswerOnce() {
+        val code = code()
+        val first = scan(code.qrText).value()
+        val second = scan(code().qrText).value()
+        val answered = answer(code, first.hello).value()
+
+        assertEquals(PairingFailure.WRONG_OFFER, Pairing.finish(second, d.deviceId, answered.answer, now).reason())
+        Pairing.finish(first, d.deviceId, answered.answer, now).value()
+        assertEquals(PairingFailure.ALREADY_USED, Pairing.finish(first, d.deviceId, answered.answer, now).reason())
+    }
+
+    @Test
+    fun messagesMustComeFromTheDeviceTheyName() {
+        val code = code()
+        val scanned = scan(code.qrText).value()
+        // The server says a third device sent the hello.
+        assertEquals(PairingFailure.NOT_FOR_THIS_DEVICE, answer(code, scanned.hello, from = "dev_x").reason())
+        val answered = answer(code, scanned.hello).value()
+        assertEquals(PairingFailure.NOT_FOR_THIS_DEVICE, Pairing.finish(scanned, "dev_x", answered.answer, now).reason())
+    }
+
+    @Test
+    fun lateMessagesFail() {
+        val code = code()
+        val scanned = scan(code.qrText).value()
+        assertEquals(PairingFailure.EXPIRED, answer(code, scanned.hello, at = now + Pairing.CODE_LIFETIME_SECONDS + 1).reason())
+
+        val code2 = code()
+        val scanned2 = scan(code2.qrText).value()
+        val answered = answer(code2, scanned2.hello).value()
+        val late = now + Pairing.CODE_LIFETIME_SECONDS + Pairing.CLOCK_SKEW_SECONDS + 1
+        assertEquals(PairingFailure.EXPIRED, Pairing.finish(scanned2, d.deviceId, answered.answer, late).reason())
+    }
+
+    @Test
+    fun theServerCantSubstituteTheScannersKeys() {
+        // The server forwards a hello from its own keys under S's device ID, and lists those keys in the roster.
+        val code = code()
+        val real = scan(code.qrText).value()
+        val impostor = PairingIdentity("instance-1", "mehyar", "dev_s", DeviceKeys.generate())
+        roster[s.deviceId] = impostor.keys.publicKeys
+        val fake = Pairing.scan(impostor, code.qrText, roster::get, now).value()
+        val answered = answer(code, fake.hello).value()
+        // D talks to the impostor, but S can't accept D's answer, so S never shows words.
+        assertTrue(Pairing.finish(real, d.deviceId, answered.answer, now) is PairingResult.Failure)
+    }
+
+    @Test
+    fun aHelloSignedByOtherKeysFails() {
+        val code = code()
+        val impostor = PairingIdentity("instance-1", "mehyar", "dev_s", DeviceKeys.generate())
+        // The roster still lists S's real keys, which the impostor puts in its hello but can't sign with.
+        val hello = Pairing.scan(impostor, code.qrText, roster::get, now).value().hello
+        val swapped = withKeys(hello, s.keys.publicKeys)
+        assertEquals(PairingFailure.INVALID, answer(code, swapped).reason())
     }
 
     @Test
     fun stepsCantBeSwapped() {
-        val offer = offer()
-        val reply = answer(offer.qrText).value().qrText
-        assertEquals(PairingFailure.WRONG_STEP, answer(reply).reason())
-        assertEquals(PairingFailure.WRONG_STEP, Pairing.finish(offer(), offer.qrText, now).reason())
-        assertTrue(Pairing.isOffer(offer.qrText))
-        assertFalse(Pairing.isOffer(reply))
-        assertEquals(PairingFailure.NOT_A_PAIRING_CODE, answer("selfpush://enroll?key=x").reason())
-        assertEquals(PairingFailure.NOT_A_PAIRING_CODE, answer("SELFPUSH-PAIR:!!").reason())
-        assertEquals(PairingFailure.NOT_A_PAIRING_CODE, answer("SELFPUSH-PAIR:AQE").reason())
+        val code = code()
+        val scanned = scan(code.qrText).value()
+        val other = code()
+        val answered = answer(other, scan(other.qrText).value().hello).value()
+        assertEquals(PairingFailure.WRONG_STEP, answer(code, answered.answer).reason())
+        assertEquals(PairingFailure.WRONG_STEP, Pairing.finish(scanned, d.deviceId, scanned.hello, now).reason())
+        assertTrue(Pairing.looksLikeCode(code.qrText))
+        assertFalse(Pairing.looksLikeCode("https://example.com"))
+        assertEquals(PairingFailure.NOT_A_PAIRING_CODE, scan("selfpush://enroll?key=x").reason())
+        assertEquals(PairingFailure.NOT_A_PAIRING_CODE, scan("SELFPUSH-PAIR:!!").reason())
+        assertEquals(PairingFailure.NOT_A_PAIRING_CODE, scan("SELFPUSH-PAIR:AgE").reason())
+        // A version 1 code is no longer accepted.
+        assertEquals(PairingFailure.NOT_A_PAIRING_CODE, scan("SELFPUSH-PAIR:AQE").reason())
+    }
+
+    @Test
+    fun vouchesVerifyOnlyForTheirExactStatement() {
+        val subject = PairedPeer("dev_n", DeviceKeys.generate().publicKeys)
+        val signature = Vouching.vouch(d, subject)
+        val dKeys = d.keys.publicKeys
+        assertTrue(Vouching.verify("instance-1", "mehyar", d.deviceId, dKeys, subject, signature))
+
+        assertFalse(Vouching.verify("instance-2", "mehyar", d.deviceId, dKeys, subject, signature))
+        assertFalse(Vouching.verify("instance-1", "other", d.deviceId, dKeys, subject, signature))
+        assertFalse(Vouching.verify("instance-1", "mehyar", s.deviceId, dKeys, subject, signature))
+        assertFalse(Vouching.verify("instance-1", "mehyar", d.deviceId, s.keys.publicKeys, subject, signature))
+        assertFalse(Vouching.verify("instance-1", "mehyar", d.deviceId, dKeys, subject.copy(deviceId = "dev_m"), signature))
+        assertFalse(
+            Vouching.verify("instance-1", "mehyar", d.deviceId, dKeys, subject.copy(keys = DeviceKeys.generate().publicKeys), signature),
+        )
+        assertFalse(Vouching.verify("instance-1", "mehyar", d.deviceId, dKeys, subject, flip(signature, 0)))
+        // A vouch isn't a pairing signature, and the reverse.
+        assertFalse(DeviceCrypto.verify(dKeys, SignatureDomain.PAIRING_TRANSCRIPT, ByteArray(0), signature))
     }
 
     @Test
@@ -193,6 +281,14 @@ class PairingTest {
         assertEquals(300, decoded[2].size)
         assertEquals(null, readFields(encoded.copyOf(encoded.size - 1)))
         assertEquals(null, readFields(encoded + 0))
+    }
+
+    /** A hello with its keys replaced, everything else unchanged. */
+    private fun withKeys(hello: ByteArray, keys: PublicKeys): ByteArray {
+        val parts = readFields(hello, 2)!!.toMutableList()
+        parts[1] = keys.encryption
+        parts[2] = keys.signing
+        return hello.copyOfRange(0, 2) + fields(*parts.toTypedArray())
     }
 
     private fun ByteArray.containsRun(run: ByteArray): Boolean =

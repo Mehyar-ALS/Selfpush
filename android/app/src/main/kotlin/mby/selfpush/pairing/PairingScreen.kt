@@ -69,25 +69,18 @@ fun PairingScreen(onBack: () -> Unit, viewModel: PairingViewModel = hiltViewMode
         ) {
             when (val step = ui.step) {
                 PairingStep.Overview -> Overview(ui, viewModel)
-                is PairingStep.ShowOffer -> {
-                    Text(stringResource(R.string.pairing_offer_body, step.pairing.peerName))
+                is PairingStep.ShowCode -> {
+                    Text(stringResource(R.string.pairing_code_body))
                     QrCode(
-                        step.pairing.qrText,
-                        stringResource(R.string.pairing_offer_qr_description),
+                        step.code.qrText,
+                        stringResource(R.string.pairing_code_qr_description),
                         Modifier.widthIn(max = 480.dp).fillMaxWidth().align(Alignment.CenterHorizontally),
                     )
-                    Text(stringResource(R.string.pairing_offer_next, step.pairing.peerName))
-                    Button(onClick = viewModel::scanReply, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.pairing_scan_reply))
-                    }
+                    Text(stringResource(R.string.pairing_code_waiting))
                     TextButton(onClick = viewModel::backToOverview) { Text(stringResource(R.string.pairing_cancel)) }
                 }
-                is PairingStep.Scan -> {
-                    Text(
-                        stringResource(
-                            if (step.forReply) R.string.pairing_scan_reply_help else R.string.pairing_scan_offer_help,
-                        ),
-                    )
+                PairingStep.Scan -> {
+                    Text(stringResource(R.string.pairing_scan_help))
                     if (ui.busy) {
                         CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                     } else {
@@ -98,18 +91,10 @@ fun PairingScreen(onBack: () -> Unit, viewModel: PairingViewModel = hiltViewMode
                     }
                     TextButton(onClick = viewModel::backToOverview) { Text(stringResource(R.string.pairing_cancel)) }
                 }
-                is PairingStep.ShowReply -> {
-                    Text(stringResource(R.string.pairing_reply_body, step.check.peerName))
-                    step.check.replyQrText?.let {
-                        QrCode(
-                            it,
-                            stringResource(R.string.pairing_reply_qr_description),
-                            Modifier.widthIn(max = 480.dp).fillMaxWidth().align(Alignment.CenterHorizontally),
-                        )
-                    }
-                    Words(step.check.words)
-                    Text(stringResource(R.string.pairing_reply_compare, step.check.peerName))
-                    CompareButtons(ui.busy, viewModel::confirm, viewModel::wordsDiffer)
+                is PairingStep.Waiting -> {
+                    Text(stringResource(R.string.pairing_waiting, step.peerName))
+                    CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                    TextButton(onClick = viewModel::backToOverview) { Text(stringResource(R.string.pairing_cancel)) }
                 }
                 is PairingStep.Compare -> {
                     Text(stringResource(R.string.pairing_compare_body, step.check.peerName))
@@ -127,7 +112,7 @@ fun PairingScreen(onBack: () -> Unit, viewModel: PairingViewModel = hiltViewMode
                 is PairingStep.Failed -> {
                     Text(stringResource(step.error.message()))
                     if (step.retryScan) {
-                        Button(onClick = viewModel::scanAgain) { Text(stringResource(R.string.pairing_scan_again)) }
+                        Button(onClick = viewModel::scan) { Text(stringResource(R.string.pairing_scan_again)) }
                     }
                     TextButton(onClick = viewModel::backToOverview) { Text(stringResource(R.string.pairing_start_over)) }
                 }
@@ -139,8 +124,11 @@ fun PairingScreen(onBack: () -> Unit, viewModel: PairingViewModel = hiltViewMode
 @Composable
 private fun ColumnScope.Overview(ui: PairingUiState, viewModel: PairingViewModel) {
     Text(stringResource(R.string.pairing_intro))
-    Button(onClick = viewModel::scanOffer, enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.pairing_scan_offer))
+    Button(onClick = viewModel::showCode, enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.pairing_show_code))
+    }
+    OutlinedButton(onClick = viewModel::scan, enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.pairing_scan_code))
     }
     Text(
         stringResource(R.string.pairing_devices_title),
@@ -169,16 +157,19 @@ private fun PeerCard(peer: EncryptionPeer, busy: Boolean, viewModel: PairingView
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(peer.name, style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(peer.state.message()))
-            when (peer.state) {
-                PeerState.UNPAIRED -> Button(onClick = { viewModel.offerTo(peer.deviceId) }, enabled = !busy) {
-                    Text(stringResource(R.string.pairing_pair_action))
+            val pairedBy = peer.pairedBy
+            Text(
+                if (peer.state == PeerState.PAIRED && pairedBy != null) {
+                    stringResource(R.string.pairing_state_paired_by, pairedBy)
+                } else {
+                    stringResource(peer.state.message())
+                },
+            )
+            // A paired device that is still active would be accepted again through vouching.
+            if (peer.state == PeerState.KEYS_CHANGED || peer.state == PeerState.UNAVAILABLE) {
+                OutlinedButton(onClick = { viewModel.forget(peer.deviceId) }, enabled = !busy) {
+                    Text(stringResource(R.string.pairing_forget_action))
                 }
-                PeerState.PAIRED, PeerState.KEYS_CHANGED, PeerState.UNAVAILABLE ->
-                    OutlinedButton(onClick = { viewModel.forget(peer.deviceId) }, enabled = !busy) {
-                        Text(stringResource(R.string.pairing_forget_action))
-                    }
-                PeerState.NOT_READY -> Unit
             }
         }
     }

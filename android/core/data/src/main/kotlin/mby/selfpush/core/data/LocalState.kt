@@ -36,6 +36,9 @@ internal data class StoredPeer(
     val encryptionPublicKey: String,
     val signingPublicKey: String,
     val pairedAtMillis: Long,
+    /** Set when another paired device vouched for this one instead of a direct pairing. */
+    val vouchedBy: String? = null,
+    val vouchedByName: String? = null,
 )
 
 @Serializable

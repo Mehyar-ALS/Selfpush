@@ -3,15 +3,19 @@ package mby.selfpush.core.data
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mby.selfpush.core.crypto.DeviceKeys
+import mby.selfpush.core.crypto.PairedPeer
 import mby.selfpush.core.crypto.Pairing
 import mby.selfpush.core.crypto.PairingIdentity
 import mby.selfpush.core.crypto.PairingResult
 import mby.selfpush.core.crypto.PublicKeys
+import mby.selfpush.core.crypto.Vouching
 import mby.selfpush.core.database.SelfpushDatabase
 import mby.selfpush.core.model.EncryptionPeer
 import mby.selfpush.core.model.EncryptionStatus
@@ -25,6 +29,7 @@ import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -39,17 +44,28 @@ class PairingRepositoryTest {
     private val instance = "instance-1"
     private val now = Instant.parse("2026-12-03T12:00:00Z")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
+    private val encoder = Base64.getUrlEncoder().withoutPadding()
+    private val decoder = Base64.getUrlDecoder()
 
-    /** The other phone, played by the crypto module directly. */
-    private val peerKeys = DeviceKeys.generate()
-    private val peer = PairingIdentity(instance, "mehyar", "dev_b", peerKeys)
+    /** The other devices, played by the crypto module directly. */
+    private val tablet = PairingIdentity(instance, "mehyar", "dev_b", DeviceKeys.generate())
+    private val laptop = PairingIdentity(instance, "mehyar", "dev_c", DeviceKeys.generate())
+    private val watch = PairingIdentity(instance, "mehyar", "dev_d", DeviceKeys.generate())
 
     private var myKeys: PublicKeys? = null
     private var rosterError: String? = null
     private val roster = linkedMapOf<String, Pair<String, PublicKeys?>>(
-        "dev_b" to ("Tablet" to peerKeys.publicKeys),
-        "dev_c" to ("Laptop" to null),
+        "dev_b" to ("Tablet" to tablet.keys.publicKeys),
+        "dev_e" to ("Phone" to null),
     )
+
+    /** Vouches the server lists: subject to (voucher, signature). */
+    private val vouches = linkedMapOf<String, MutableList<Pair<String, String>>>()
+
+    /** Messages waiting for this device, and messages it sent. */
+    private val mailbox = CopyOnWriteArrayList<Pair<String, ByteArray>>()
+    private val sent = CopyOnWriteArrayList<Pair<String, ByteArray>>()
+    private val joined = CopyOnWriteArrayList<Pair<String, String>>()
 
     private lateinit var store: InMemoryStore
     private lateinit var sessions: SessionRepository
@@ -68,7 +84,7 @@ class PairingRepositoryTest {
         val inbox = inMemoryInbox().let { (db, s) -> database = db; s }
         sessions = SessionRepository(store, FakeCipher(), api, {}, inbox)
         deviceKeys = DeviceKeysRepository(store, FakeKeyCipher(), sessions, api)
-        pairing = PairingRepository(store, sessions, api, deviceKeys, clock)
+        pairing = PairingRepository(store, sessions, api, deviceKeys, clock) { name, by -> joined += name to by }
     }
 
     @After
@@ -77,23 +93,44 @@ class PairingRepositoryTest {
         database.close()
     }
 
+    @Synchronized
     private fun handle(request: RecordedRequest): MockResponse {
         val path = request.url.encodedPath
+        val body = request.body?.utf8().orEmpty()
         return when {
             path == "/api/v1/enrollments/exchange" -> reply(
                 201,
                 """{"device":{"id":"dev_a","name":"Pixel"},"username":"mehyar","token":"ABCDEFGHIJKLMNOPQRSTUVWXYZ","token_type":"Bearer"}""",
             )
             path == "/api/v1/devices/dev_a/crypto-keys" -> {
-                val body = Json.parseToJsonElement(request.body?.utf8().orEmpty()).jsonObject
+                val json = Json.parseToJsonElement(body).jsonObject
                 myKeys = PublicKeys.decode(
-                    body.getValue("encryption_public_key").jsonPrimitive.content,
-                    body.getValue("signing_public_key").jsonPrimitive.content,
+                    json.getValue("encryption_public_key").jsonPrimitive.content,
+                    json.getValue("signing_public_key").jsonPrimitive.content,
                 )
                 reply(204, "")
             }
             path == "/api/v1/crypto/roster" -> rosterError?.let { reply(409, """{"error":{"code":"$it","message":"no"}}""") }
                 ?: reply(200, rosterJson())
+            path.startsWith("/api/v1/crypto/vouches/") -> {
+                val subject = path.substringAfterLast('/')
+                val signature = Json.parseToJsonElement(body).jsonObject.getValue("signature").jsonPrimitive.content
+                vouches.getOrPut(subject) { mutableListOf() }.apply {
+                    removeAll { it.first == "dev_a" }
+                    add("dev_a" to signature)
+                }
+                reply(204, "")
+            }
+            path == "/api/v1/crypto/pairing-messages" && request.method == "POST" -> {
+                val json = Json.parseToJsonElement(body).jsonObject
+                sent += json.getValue("to").jsonPrimitive.content to decoder.decode(json.getValue("body").jsonPrimitive.content)
+                reply(204, "")
+            }
+            path == "/api/v1/crypto/pairing-messages" -> {
+                val messages = mailbox.toList().also { mailbox.clear() }
+                val items = messages.joinToString(",") { (from, b) -> """{"from":"$from","body":"${encoder.encodeToString(b)}"}""" }
+                reply(200, """{"messages":[$items]}""")
+            }
             path == "/api/v1/devices/dev_a" -> reply(204, "")
             else -> reply(404, "")
         }
@@ -105,7 +142,8 @@ class PairingRepositoryTest {
             val keyFields = keys?.let {
                 ""","encryption_public_key":"${it.encodedEncryption}","signing_public_key":"${it.encodedSigning}""""
             }.orEmpty()
-            """{"id":"$id","name":"$name","created_at":"2026-12-01T00:00:00Z","crypto_ready":${keys != null}$keyFields}"""
+            val vouchJson = vouches[id].orEmpty().joinToString(",") { (by, sig) -> """{"by":"$by","signature":"$sig"}""" }
+            """{"id":"$id","name":"$name","created_at":"2026-12-01T00:00:00Z","crypto_ready":${keys != null}$keyFields,"vouches":[$vouchJson]}"""
         }
         return """{"server_instance_id":"$instance","devices":[$devices]}"""
     }
@@ -118,11 +156,14 @@ class PairingRepositoryTest {
         assertEquals(EncryptionStatus.READY, deviceKeys.ensureRegistered())
     }
 
-    private fun me() = PairingIdentity(instance, "mehyar", "dev_a", DeviceKeys.generate())
-
     private fun <T> PairingOutcome<T>.value(): T = when (this) {
         is PairingOutcome.Success -> value
         is PairingOutcome.Failed -> throw AssertionError("failed: $error")
+    }
+
+    private fun <T> PairingResult<T>.value(): T = when (this) {
+        is PairingResult.Success -> value
+        is PairingResult.Failure -> throw AssertionError("failed: $reason")
     }
 
     private fun PairingOutcome<*>.error() = (this as? PairingOutcome.Failed)?.error
@@ -131,61 +172,89 @@ class PairingRepositoryTest {
 
     private suspend fun peers() = pairing.peers().value()
 
+    private fun me() = PairingIdentity(instance, "mehyar", "dev_a", DeviceKeys.generate())
+
+    /** The tablet scans this device's code; returns the check this device reaches and the tablet's words. */
+    private suspend fun pairByShowingCode(peer: PairingIdentity = tablet): Pair<PairingCheck, List<String>> {
+        val showing = pairing.showCode().value()
+        assertNull(pairing.checkForHello(showing).value())
+        val scan = Pairing.scan(peer, showing.qrText, ::rosterKeysFor, now.epochSecond).value()
+        mailbox += peer.deviceId to scan.hello
+        val check = pairing.checkForHello(showing).value()!!
+        val (to, answer) = sent.single()
+        assertEquals(peer.deviceId, to)
+        val done = Pairing.finish(scan, "dev_a", answer, now.epochSecond).value()
+        return check to done.words
+    }
+
     @Test
     fun peersShowWhoCanBePaired() = runTest {
         enrollAndRegister()
         assertEquals(
             listOf(
                 EncryptionPeer("dev_b", "Tablet", PeerState.UNPAIRED),
-                EncryptionPeer("dev_c", "Laptop", PeerState.NOT_READY),
+                EncryptionPeer("dev_e", "Phone", PeerState.NOT_READY),
             ),
             peers(),
         )
-        assertEquals(PairingError.PEER_UNAVAILABLE, pairing.startOffer("dev_c").error())
-        assertEquals(PairingError.PEER_UNAVAILABLE, pairing.startOffer("dev_a").error())
     }
 
     @Test
-    fun thisPhoneOffersAndPinsThePeer() = runTest {
+    fun thisDeviceShowsItsCodeAndAcceptsTheScanner() = runTest {
         enrollAndRegister()
-        val offer = pairing.startOffer("dev_b").value()
-        assertEquals("Tablet", offer.peerName)
-
-        val answer = when (val r = Pairing.answer(peer, offer.qrText, ::rosterKeysFor, now.epochSecond)) {
-            is PairingResult.Success -> r.value
-            is PairingResult.Failure -> throw AssertionError("answer failed: ${r.reason}")
-        }
-        val check = pairing.finish(offer, answer.qrText).value()
-        assertEquals(answer.words, check.words)
-        assertEquals(null, check.replyQrText)
-
-        pairing.confirm(check).value()
-        assertEquals(PeerState.PAIRED, peers().first { it.deviceId == "dev_b" }.state)
-        assertTrue(store.raw().contains("pairedDevices"))
-    }
-
-    @Test
-    fun thisPhoneAnswersAndPinsThePeer() = runTest {
-        enrollAndRegister()
-        val offer = Pairing.offer(peer, "dev_a", myKeys!!, now.epochSecond)
-
-        val check = pairing.answer(offer.qrText).value()
-        val reply = check.replyQrText!!
-        val done = when (val r = Pairing.finish(offer, reply, now.epochSecond)) {
-            is PairingResult.Success -> r.value
-            is PairingResult.Failure -> throw AssertionError("finish failed: ${r.reason}")
-        }
-        assertEquals(done.words, check.words)
+        val (check, tabletWords) = pairByShowingCode()
+        assertEquals(tabletWords, check.words)
         assertEquals("Tablet", check.peerName)
 
         pairing.confirm(check).value()
+        assertEquals(EncryptionPeer("dev_b", "Tablet", PeerState.PAIRED), peers().first { it.deviceId == "dev_b" })
+        // This device vouched for the tablet, with a statement the tablet's other devices can check.
+        val signature = decoder.decode(vouches.getValue("dev_b").single { it.first == "dev_a" }.second)
+        assertTrue(Vouching.verify(instance, "mehyar", "dev_a", myKeys!!, PairedPeer("dev_b", tablet.keys.publicKeys), signature))
+        assertTrue(joined.isEmpty())
+    }
+
+    @Test
+    fun thisDeviceScansACodeAndAcceptsTheShower() = runTest {
+        enrollAndRegister()
+        val code = Pairing.showCode(tablet, now.epochSecond)
+        val scanning = pairing.scan(code.qrText).value()
+        assertEquals("Tablet", scanning.peerName)
+        assertNull(pairing.checkForAnswer(scanning).value())
+
+        val (to, hello) = sent.single()
+        assertEquals("dev_b", to)
+        val answered = Pairing.answer(code, "dev_a", hello, ::rosterKeysFor, now.epochSecond).value()
+        mailbox += "dev_b" to answered.answer
+        val check = pairing.checkForAnswer(scanning).value()!!
+        assertEquals(answered.words, check.words)
+
+        pairing.confirm(check).value()
         assertEquals(PeerState.PAIRED, peers().first { it.deviceId == "dev_b" }.state)
+    }
+
+    @Test
+    fun leftoverMessagesAreSkipped() = runTest {
+        enrollAndRegister()
+        val showing = pairing.showCode().value()
+        // A hello for an earlier code of this device, and a message of the wrong kind.
+        val old = PairingIdentity(instance, "mehyar", "dev_a", DeviceKeys.generate())
+        val oldCode = Pairing.showCode(old, now.epochSecond)
+        val oldHello = Pairing.scan(tablet, oldCode.qrText, { if (it == "dev_a") old.keys.publicKeys else rosterKeysFor(it) }, now.epochSecond)
+            .value().hello
+        mailbox += "dev_b" to oldHello
+        mailbox += "dev_b" to byteArrayOf(2, 3)
+        assertNull(pairing.checkForHello(showing).value())
+
+        val scan = Pairing.scan(tablet, showing.qrText, ::rosterKeysFor, now.epochSecond).value()
+        mailbox += "dev_b" to scan.hello
+        assertTrue(pairing.checkForHello(showing).value() != null)
     }
 
     @Test
     fun confirmingChecksTheRosterAgain() = runTest {
         enrollAndRegister()
-        val check = pairing.answer(Pairing.offer(peer, "dev_a", myKeys!!, now.epochSecond).qrText).value()
+        val (check, _) = pairByShowingCode()
 
         roster["dev_b"] = "Tablet" to DeviceKeys.generate().publicKeys
         assertEquals(PairingError.KEYS_DIFFER, pairing.confirm(check).error())
@@ -197,20 +266,24 @@ class PairingRepositoryTest {
     @Test
     fun changedKeysAreNeverTrustedAgain() = runTest {
         enrollAndRegister()
-        pairing.confirm(pairing.answer(Pairing.offer(peer, "dev_a", myKeys!!, now.epochSecond).qrText).value()).value()
+        pairing.confirm(pairByShowingCode().first).value()
 
         val replaced = PairingIdentity(instance, "mehyar", "dev_b", DeviceKeys.generate())
         roster["dev_b"] = "Tablet" to replaced.keys.publicKeys
         assertEquals(PeerState.KEYS_CHANGED, peers().first { it.deviceId == "dev_b" }.state)
-        assertEquals(PairingError.KEYS_CHANGED, pairing.startOffer("dev_b").error())
-        val offer = Pairing.offer(replaced, "dev_a", myKeys!!, now.epochSecond)
-        assertEquals(PairingError.KEYS_CHANGED, pairing.answer(offer.qrText).error())
+        val code = Pairing.showCode(replaced, now.epochSecond)
+        assertEquals(PairingError.KEYS_CHANGED, pairing.scan(code.qrText).error())
+        // A vouch for the new keys doesn't replace them either.
+        roster["dev_c"] = "Laptop" to laptop.keys.publicKeys
+        vouches["dev_c"] = mutableListOf("dev_b" to encoder.encodeToString(Vouching.vouch(replaced, PairedPeer("dev_c", laptop.keys.publicKeys))))
+        pairing.refresh()
+        assertEquals(PeerState.UNPAIRED, peers().first { it.deviceId == "dev_c" }.state)
     }
 
     @Test
-    fun aPinnedPhoneMissingFromTheRosterIsUnavailable() = runTest {
+    fun aPairedDeviceMissingFromTheRosterIsUnavailable() = runTest {
         enrollAndRegister()
-        pairing.confirm(pairing.answer(Pairing.offer(peer, "dev_a", myKeys!!, now.epochSecond).qrText).value()).value()
+        pairing.confirm(pairByShowingCode().first).value()
         roster.remove("dev_b")
         assertEquals(EncryptionPeer("dev_b", "Tablet", PeerState.UNAVAILABLE), peers().last())
 
@@ -222,11 +295,11 @@ class PairingRepositoryTest {
     fun pairingNeedsRegisteredKeysThatMatchTheServer() = runTest {
         val base = server.url("/").toString().trimEnd('/')
         sessions.enroll(base, "KEY", "Pixel")
-        assertEquals(PairingError.NOT_READY, pairing.startOffer("dev_b").error())
+        assertEquals(PairingError.NOT_READY, pairing.showCode().error())
 
         assertEquals(EncryptionStatus.READY, deviceKeys.ensureRegistered())
         myKeys = me().keys.publicKeys
-        assertEquals(PairingError.OWN_KEYS_DIFFER, pairing.startOffer("dev_b").error())
+        assertEquals(PairingError.OWN_KEYS_DIFFER, pairing.showCode().error())
     }
 
     @Test
@@ -235,23 +308,70 @@ class PairingRepositoryTest {
         rosterError = "CRYPTO_SINGLE_ACCOUNT_REQUIRED"
         assertEquals(PairingError.NEEDS_ONE_ACCOUNT, pairing.peers().error())
         rosterError = "SOMETHING_ELSE"
-        assertEquals(PairingError.UNAVAILABLE, pairing.startOffer("dev_b").error())
+        assertEquals(PairingError.UNAVAILABLE, pairing.showCode().error())
     }
 
     @Test
     fun scanningTheWrongCodeSaysSo() = runTest {
         enrollAndRegister()
-        assertEquals(PairingError.NOT_A_PAIRING_CODE, pairing.answer("https://example.com").error())
-        val offer = pairing.startOffer("dev_b").value()
-        // This phone's own offer is not for it.
-        assertEquals(PairingError.NOT_FOR_THIS_DEVICE, pairing.answer(offer.qrText).error())
-        assertEquals(PairingError.WRONG_STEP, pairing.finish(offer, offer.qrText).error())
+        assertEquals(PairingError.NOT_A_PAIRING_CODE, pairing.scan("https://example.com").error())
+        val own = pairing.showCode().value()
+        assertEquals(PairingError.NOT_FOR_THIS_DEVICE, pairing.scan(own.qrText).error())
+        assertTrue(sent.isEmpty())
     }
 
     @Test
-    fun removingTheDeviceForgetsPairedPhones() = runTest {
+    fun vouchedDevicesAreAcceptedAndAnnounced() = runTest {
         enrollAndRegister()
-        pairing.confirm(pairing.answer(Pairing.offer(peer, "dev_a", myKeys!!, now.epochSecond).qrText).value()).value()
+        // The tablet paired the laptop, and the laptop paired the watch.
+        roster["dev_c"] = "Laptop" to laptop.keys.publicKeys
+        roster["dev_d"] = "Watch" to watch.keys.publicKeys
+        vouches["dev_c"] = mutableListOf("dev_b" to encoder.encodeToString(Vouching.vouch(tablet, PairedPeer("dev_c", laptop.keys.publicKeys))))
+        vouches["dev_d"] = mutableListOf("dev_c" to encoder.encodeToString(Vouching.vouch(laptop, PairedPeer("dev_d", watch.keys.publicKeys))))
+        // Nothing is accepted before this device trusts any voucher.
+        pairing.refresh()
+        assertTrue(peers().none { it.state == PeerState.PAIRED })
+
+        pairing.confirm(pairByShowingCode().first).value()
+        assertEquals(
+            listOf(
+                EncryptionPeer("dev_b", "Tablet", PeerState.PAIRED),
+                EncryptionPeer("dev_e", "Phone", PeerState.NOT_READY),
+                EncryptionPeer("dev_c", "Laptop", PeerState.PAIRED, pairedBy = "Tablet"),
+                EncryptionPeer("dev_d", "Watch", PeerState.PAIRED, pairedBy = "Laptop"),
+            ),
+            peers(),
+        )
+        assertEquals(listOf("Laptop" to "Tablet", "Watch" to "Laptop"), joined.toList())
+        // This device vouches for everything it accepted, once.
+        for (id in listOf("dev_b", "dev_c", "dev_d")) {
+            assertEquals(1, vouches.getValue(id).count { it.first == "dev_a" })
+        }
+        pairing.refresh()
+        assertEquals(2, joined.size)
+        assertEquals(1, vouches.getValue("dev_c").count { it.first == "dev_a" })
+    }
+
+    @Test
+    fun forgedOrUnacceptedVouchesAreIgnored() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
+        roster["dev_c"] = "Laptop" to laptop.keys.publicKeys
+        roster["dev_d"] = "Watch" to watch.keys.publicKeys
+        val stranger = PairingIdentity(instance, "mehyar", "dev_e", DeviceKeys.generate())
+        // Signed by the tablet's ID but another key, or by a device this one never accepted.
+        vouches["dev_c"] = mutableListOf("dev_b" to encoder.encodeToString(Vouching.vouch(stranger, PairedPeer("dev_c", laptop.keys.publicKeys))))
+        vouches["dev_d"] = mutableListOf("dev_e" to encoder.encodeToString(Vouching.vouch(stranger, PairedPeer("dev_d", watch.keys.publicKeys))))
+        pairing.refresh()
+        assertEquals(PeerState.UNPAIRED, peers().first { it.deviceId == "dev_c" }.state)
+        assertEquals(PeerState.UNPAIRED, peers().first { it.deviceId == "dev_d" }.state)
+        assertTrue(joined.isEmpty())
+    }
+
+    @Test
+    fun removingTheDeviceForgetsPairedDevices() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
         assertEquals(RemoveResult.REMOVED, sessions.removeDevice())
         assertFalse(store.raw().contains("pairedDevices"))
     }

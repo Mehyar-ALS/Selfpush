@@ -81,8 +81,7 @@ browser-crypto design exists. They must not fall back to plaintext.
    it: it signs a statement of the new device's ID and keys, and the other
    devices accept the new device after checking that signature against the
    voucher's accepted key (owner decision 2026-12-03,
-   `docs/adr/0002-vouching-for-paired-devices.md`; the statement format is
-   still to be specified). Every device announces each newly accepted device
+   `docs/adr/0002-vouching-for-paired-devices.md`; see "Vouching" below). Every device announces each newly accepted device
    and who paired it. The app must show active devices that are not yet
    paired and the exact recipients before sending; it must never imply that
    an unpaired device received a message.
@@ -128,54 +127,87 @@ The server checks key encoding and length, not whether the bytes form usable
 public keys or match private keys. Android clients must parse each key and
 prove private-key possession during pairing before they trust or use it.
 
-## Pairing protocol (version 1)
+## Pairing protocol (version 2)
 
-Implemented in `android/core/crypto/.../Pairing.kt` and tested there. Two QR
-scans and one word comparison pair two phones, A (initiator) and B
-(responder).
+Implemented in `android/core/crypto/.../Pairing.kt` and tested there. One QR
+scan, two messages through the server, and one word comparison pair two
+devices: D shows a code, S scans it. Either may be the new device; only S
+needs a camera. Version 1 (two scans) was never released and is not
+accepted.
 
 Encoding. `fields(v1, v2, ...)` writes each value as a 2-byte big-endian
 length followed by its bytes. Strings are UTF-8. Times are 8-byte big-endian
-Unix seconds. A QR code holds `SELFPUSH-PAIR:` followed by unpadded base64url
-of `0x01` (version), a kind byte (`0x01` offer, `0x02` reply), and
-`fields(...)`. A parser rejects trailing or missing bytes, unknown versions,
-and keys that are not 32 bytes. Signatures use the `PAIRING_TRANSCRIPT`
-domain; challenges are HPKE-sealed with the `PAIRING_CHALLENGE` context
-(see "Implementation gates" for the labels). `I` is the server instance ID
-and `U` the username of both enrollments.
+Unix seconds. Every message is `0x02` (version), a kind byte (`0x01` code,
+`0x02` hello, `0x03` answer), and `fields(...)`. The QR code holds
+`SELFPUSH-PAIR:` followed by the code in unpadded base64url. A parser rejects
+trailing or missing bytes, unknown versions, and keys that are not 32 bytes.
+Signatures use the `PAIRING_TRANSCRIPT` domain; challenges are HPKE-sealed
+with the `PAIRING_CHALLENGE` context. `I` is the server instance ID and `U`
+the username of both enrollments. Every label below starts with
+`selfpush/e2ee/v2/pairing/` except the words label.
 
-1. A chooses B from a fresh roster, which supplies B's claimed keys
-   (`Be`, `Bs`). A picks a 32-byte nonce `nA`, a 32-byte challenge `cA`, and
-   `exp = now + 300`.
-   `ctA = HPKE(Be, cA, info = fields("selfpush/e2ee/v1/pairing/offer-challenge", I, U, A, B, nA, exp))`.
-   A signs `fields("selfpush/e2ee/v1/pairing/offer", I, U, A, Ae, As, B, Be, Bs, nA, exp, SHA256(ctA))`.
-   The offer QR carries `I, U, A, Ae, As, B, nA, exp, ctA, sigA`.
-2. B checks `I`, `U`, that it is the addressee, and that the offer is
-   current: `now <= exp + 120` and `exp - now <= 300 + 120`. It looks A up
-   in a fresh roster; A must be listed with exactly `Ae`, `As`. It verifies
-   `sigA` with its own keys in place of `Be`, `Bs` (so an offer made for
-   substituted keys fails) and opens `ctA`. It picks `nB` and `cB`:
-   `ctB = HPKE(Ae, cB, info = fields("selfpush/e2ee/v1/pairing/reply-challenge", I, U, A, B, nA, nB))`.
-   `T = fields("selfpush/e2ee/v1/pairing/transcript", I, U, A, Ae, As, B, Be, Bs, nA, nB, exp, SHA256(ctA), SHA256(ctB))`.
-   The proof is `rB = SHA256(fields("selfpush/e2ee/v1/pairing/response", cA, T))`;
-   B signs `T`. The reply QR carries `B, Be, Bs, A, nA, nB, ctB, rB, sigB`.
-3. A matches the reply to its pending offer (same `nA`, same B). Each offer
-   finishes at most once and only before `exp`, and `Be`, `Bs` must equal
-   the roster keys the offer used. A rebuilds `T`, verifies `sigB` and
-   `rB`, and opens `ctB`.
-4. Both phones show six words from the EFF short word list 1:
-   `h = SHA256(fields("selfpush/e2ee/v1/pairing/words", T, cA, cB))`, read as
+1. D shows `code = fields(I, U, D, De, Ds, nD, exp)` with a 32-byte nonce
+   `nD` and `exp = now + 300`.
+2. S checks `I`, `U`, that D is not itself, and that the code is current:
+   `now <= exp + 120` and `exp - now <= 300 + 120`. A fresh roster must list
+   D with exactly `De`, `Ds`. S picks `nS` and a 32-byte challenge `cS`:
+   `ctS = HPKE(De, cS, info = fields("scanner-challenge", I, U, D, S, nD, nS, exp))`.
+   S signs `fields("hello", I, U, D, De, Ds, S, Se, Ss, nD, nS, exp, SHA256(ctS))`
+   and sends D the hello `fields(S, Se, Ss, D, nD, nS, ctS, sigS)`.
+3. D accepts the first hello whose `nD` matches its code (each code is used
+   at most once, and only before `exp`), addressed to D by the sender the
+   server reports. A fresh roster must list S with exactly `Se`, `Ss`. D
+   verifies `sigS` and opens `ctS`. It picks `cD`:
+   `ctD = HPKE(Se, cD, info = fields("shower-challenge", I, U, D, S, nD, nS, exp))`.
+   `T = fields("transcript", I, U, D, De, Ds, S, Se, Ss, nD, nS, exp, SHA256(ctS), SHA256(ctD))`.
+   The proof is `rD = SHA256(fields("response", cS, T))`. D signs `T` and
+   sends S the answer `fields(D, S, nD, nS, ctD, rD, sigD)`.
+4. S matches the answer to its scan (same D, `nD` and `nS`; once; before
+   `exp + 120`), rebuilds `T`, verifies `sigD` with the `Ds` it scanned and
+   `rD`, and opens `ctD`.
+5. Both show six words from the EFF short word list 1:
+   `h = SHA256(fields("selfpush/e2ee/v1/pairing/words", T, cS, cD))`, read as
    an unsigned big-endian integer and taken apart in base 1,296, least
-   significant digit first (about 62 bits). Only phones holding `Ae` and `Be`
-   private keys know `cB` and `cA`, so matching words prove both took part.
-   The user confirms on each phone. Each phone then fetches the roster again
-   and pins the peer only if it is still active with the same keys.
+   significant digit first (about 62 bits). The user confirms on each device.
+   Each then fetches the roster again and accepts the other only if it is
+   still active with the same keys.
 
-The offer and reply carry no secrets: challenges are sealed, and pending
-state (`cA`, `cB`) stays in memory and is dropped when the screen is left.
-Pinning a device ID that already has other pinned keys always fails. A
-phone shows paired devices whose roster keys changed as untrusted, and
-paired devices missing from the roster as unavailable.
+D's keys reach S in person through the QR code. S's keys reach D through the
+server, but `sigS` and `T` bind them: a server that substitutes its own keys
+for S's gets D's answer, but S rejects it, because `T` then names other keys
+than S's own and `sigD` fails. Only devices holding `De` and `Se` private
+keys learn `cS` and `cD`, so matching words prove both took part.
+
+Messages travel through a short-lived mailbox on the server:
+`POST /api/v1/crypto/pairing-messages` with `to` and an opaque `body` (at most
+2,048 bytes), and `GET` on the same path, which returns and deletes the
+messages waiting for the device. Messages expire after 10 minutes; at most 8
+wait for a device. Both ends belong to the same account. Pairing devices poll
+the mailbox every 2 seconds while their screen is open, and skip leftover
+messages meant for an earlier code or scan.
+
+The code and messages carry no secrets: challenges are sealed, and pending
+state stays in memory and is dropped when the screen is left. Accepting a
+device ID that already has other accepted keys always fails. A device shows
+accepted devices whose roster keys changed as untrusted, and accepted
+devices missing from the roster as unavailable.
+
+### Vouching
+
+After accepting a device, by pairing or by vouching, a device V publishes a
+vouch for it: `sig = Sign(DEVICE_VOUCH, fields("selfpush/e2ee/v1/vouch", I, U, V, N, Ne, Ns))`
+with V's signing key, uploaded with `PUT /api/v1/crypto/vouches/{N}`. The
+roster lists each device's vouches (`by`, `signature`). The server cannot
+create one; it only stores and lists them, and deletes a device's vouches,
+given and received, when it is revoked.
+
+On every sync a device repeats, until nothing changes: for each active
+device N it has not accepted, if a device it accepted (still listed with the
+same keys) vouched for N's listed keys and the signature verifies, accept N
+and post a notification naming N and its voucher. It then publishes its own
+vouch for every device it accepted. A device accepted earlier with other
+keys is never replaced, and a revoked voucher leaves the devices it vouched
+for accepted.
 
 ## Message contract
 

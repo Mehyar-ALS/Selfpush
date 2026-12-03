@@ -17,19 +17,42 @@ type cryptoKeyRequest struct {
 }
 
 type cryptoDeviceJSON struct {
-	ID                  string    `json:"id"`
-	Name                string    `json:"name"`
-	CreatedAt           time.Time `json:"created_at"`
-	CryptoReady         bool      `json:"crypto_ready"`
-	EncryptionKeyID     string    `json:"encryption_key_id,omitempty"`
-	EncryptionPublicKey string    `json:"encryption_public_key,omitempty"`
-	SigningKeyID        string    `json:"signing_key_id,omitempty"`
-	SigningPublicKey    string    `json:"signing_public_key,omitempty"`
+	ID                  string            `json:"id"`
+	Name                string            `json:"name"`
+	CreatedAt           time.Time         `json:"created_at"`
+	CryptoReady         bool              `json:"crypto_ready"`
+	EncryptionKeyID     string            `json:"encryption_key_id,omitempty"`
+	EncryptionPublicKey string            `json:"encryption_public_key,omitempty"`
+	SigningKeyID        string            `json:"signing_key_id,omitempty"`
+	SigningPublicKey    string            `json:"signing_public_key,omitempty"`
+	Vouches             []cryptoVouchJSON `json:"vouches"`
+}
+
+type cryptoVouchJSON struct {
+	By        string `json:"by"`
+	Signature string `json:"signature"`
+}
+
+type vouchRequest struct {
+	Signature string `json:"signature"`
+}
+
+type pairingMessageRequest struct {
+	To   string `json:"to"`
+	Body string `json:"body"`
+}
+
+type pairingMessageJSON struct {
+	From string `json:"from"`
+	Body string `json:"body"`
 }
 
 func (a *Auth) registerCrypto(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/crypto/roster", a.handleCryptoRoster)
 	mux.HandleFunc("PUT /api/v1/devices/{id}/crypto-keys", a.handleRegisterCryptoKeys)
+	mux.HandleFunc("PUT /api/v1/crypto/vouches/{subject}", a.handleVouch)
+	mux.HandleFunc("POST /api/v1/crypto/pairing-messages", a.handleSendPairingMessage)
+	mux.HandleFunc("GET /api/v1/crypto/pairing-messages", a.handleTakePairingMessages)
 }
 
 func (a *Auth) cryptoDevicePrincipal(w http.ResponseWriter, r *http.Request) *principal {
@@ -50,18 +73,21 @@ func (a *Auth) handleCryptoRoster(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	instanceID, devices, err := a.cryptoRoster(r.Context(), p.user.ID)
-	switch {
-	case errors.Is(err, errCryptoAccountScope):
-		writeError(w, http.StatusConflict, "CRYPTO_SINGLE_ACCOUNT_REQUIRED",
-			"Encrypted device sharing requires exactly one enabled account")
-		return
-	case err != nil:
+	if err != nil {
 		a.serverError(w, "load crypto device roster", err)
 		return
 	}
 	out := make([]cryptoDeviceJSON, 0, len(devices))
 	for _, d := range devices {
-		item := cryptoDeviceJSON{ID: d.ID, Name: d.Name, CreatedAt: time.Unix(d.CreatedAt, 0).UTC()}
+		item := cryptoDeviceJSON{
+			ID: d.ID, Name: d.Name, CreatedAt: time.Unix(d.CreatedAt, 0).UTC(),
+			Vouches: make([]cryptoVouchJSON, 0, len(d.Vouches)),
+		}
+		for _, v := range d.Vouches {
+			item.Vouches = append(item.Vouches, cryptoVouchJSON{
+				By: v.VoucherID, Signature: base64.RawURLEncoding.EncodeToString(v.Signature),
+			})
+		}
 		if len(d.EncryptionPublicKey) != 0 && len(d.SigningPublicKey) != 0 {
 			item.CryptoReady = true
 			item.EncryptionKeyID = cryptoKeyID(d.EncryptionPublicKey)
@@ -94,15 +120,8 @@ func (a *Auth) handleRegisterCryptoKeys(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "A device can register keys only for itself")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
 	var req cryptoKeyRequest
-	decoder := json.NewDecoder(r.Body)
-	if err := decoder.Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Send both public keys as unpadded base64url")
-		return
-	}
-	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Send one JSON object with both public keys")
+	if !decodeOneJSON(w, r, &req, "Send one JSON object with both public keys as unpadded base64url") {
 		return
 	}
 	encryptionKey, encryptionOK := decodeCryptoPublicKey(req.EncryptionPublicKey)
@@ -115,9 +134,6 @@ func (a *Auth) handleRegisterCryptoKeys(w http.ResponseWriter, r *http.Request) 
 	switch {
 	case errors.Is(err, errCryptoPublicKeysInvalid):
 		writeError(w, http.StatusBadRequest, "INVALID_PUBLIC_KEY", "Encryption and signing keys must be different")
-	case errors.Is(err, errCryptoAccountScope):
-		writeError(w, http.StatusConflict, "CRYPTO_SINGLE_ACCOUNT_REQUIRED",
-			"Encrypted device sharing requires exactly one enabled account")
 	case errors.Is(err, errNotFound):
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "Active device not found")
 	case errors.Is(err, errCryptoKeyInUse):
@@ -129,4 +145,102 @@ func (a *Auth) handleRegisterCryptoKeys(w http.ResponseWriter, r *http.Request) 
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// decodeOneJSON reads exactly one JSON object into v, or writes a 400.
+func decodeOneJSON(w http.ResponseWriter, r *http.Request, v any, message string) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+	decoder := json.NewDecoder(r.Body)
+	if err := decoder.Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", message)
+		return false
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", message)
+		return false
+	}
+	return true
+}
+
+func decodeCanonicalBase64URL(value string) ([]byte, bool) {
+	data, err := base64.RawURLEncoding.Strict().DecodeString(value)
+	if err != nil || base64.RawURLEncoding.EncodeToString(data) != value {
+		return nil, false
+	}
+	return data, true
+}
+
+func (a *Auth) handleVouch(w http.ResponseWriter, r *http.Request) {
+	p := a.cryptoDevicePrincipal(w, r)
+	if p == nil {
+		return
+	}
+	var req vouchRequest
+	if !decodeOneJSON(w, r, &req, "Send one JSON object with the signature") {
+		return
+	}
+	signature, ok := decodeCanonicalBase64URL(req.Signature)
+	if !ok || len(signature) != vouchSignatureSize {
+		writeError(w, http.StatusBadRequest, "INVALID_SIGNATURE", "The signature must be 64 bytes in unpadded base64url")
+		return
+	}
+	err := a.storeVouch(r.Context(), p.user.ID, p.device.ID, r.PathValue("subject"), signature)
+	switch {
+	case errors.Is(err, errCryptoInvalidRequest):
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "A device can't vouch for itself")
+	case errors.Is(err, errNotFound):
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Active device not found")
+	case errors.Is(err, errCryptoNotReady):
+		writeError(w, http.StatusConflict, "CRYPTO_NOT_READY", "Both devices need registered keys")
+	case err != nil:
+		a.serverError(w, "store device vouch", err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (a *Auth) handleSendPairingMessage(w http.ResponseWriter, r *http.Request) {
+	p := a.cryptoDevicePrincipal(w, r)
+	if p == nil {
+		return
+	}
+	var req pairingMessageRequest
+	if !decodeOneJSON(w, r, &req, "Send one JSON object with the recipient and body") {
+		return
+	}
+	body, ok := decodeCanonicalBase64URL(req.Body)
+	if !ok || len(body) == 0 || len(body) > pairingMessageMaxBytes {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "The body must be 1 to 2048 bytes in unpadded base64url")
+		return
+	}
+	err := a.sendPairingMessage(r.Context(), p.user.ID, p.device.ID, req.To, body)
+	switch {
+	case errors.Is(err, errCryptoInvalidRequest):
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "A device can't send a pairing message to itself")
+	case errors.Is(err, errNotFound):
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Active device not found")
+	case errors.Is(err, errPairingMailboxFull):
+		writeError(w, http.StatusTooManyRequests, "PAIRING_MAILBOX_FULL", "Too many pairing messages are waiting for that device")
+	case err != nil:
+		a.serverError(w, "send pairing message", err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (a *Auth) handleTakePairingMessages(w http.ResponseWriter, r *http.Request) {
+	p := a.cryptoDevicePrincipal(w, r)
+	if p == nil {
+		return
+	}
+	messages, err := a.takePairingMessages(r.Context(), p.device.ID)
+	if err != nil {
+		a.serverError(w, "take pairing messages", err)
+		return
+	}
+	out := make([]pairingMessageJSON, 0, len(messages))
+	for _, m := range messages {
+		out = append(out, pairingMessageJSON{From: m.SenderID, Body: base64.RawURLEncoding.EncodeToString(m.Body)})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"messages": out})
 }

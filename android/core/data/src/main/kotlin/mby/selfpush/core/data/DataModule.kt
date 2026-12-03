@@ -29,6 +29,9 @@ internal abstract class DataModule {
     abstract fun keyRegistration(impl: DeviceKeysRepository): KeyRegistration
 
     @Binds
+    abstract fun deviceTrust(impl: PairingRepository): DeviceTrust
+
+    @Binds
     abstract fun pushEndpointScheduler(impl: WorkManagerPushEndpointScheduler): PushEndpointScheduler
 
     @Binds
