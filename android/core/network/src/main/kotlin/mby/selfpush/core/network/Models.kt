@@ -25,6 +25,43 @@ internal data class ExchangeRequest(val key: String, val name: String)
 @Serializable
 internal data class PushEndpointRequest(val endpoint: String)
 
+/**
+ * The server's list of the account's active devices and their public keys.
+ * It is a lookup hint, never proof of identity; pairing proves the keys.
+ */
+data class CryptoRoster(val serverInstanceId: String, val devices: List<RosterDevice>)
+
+/** Keys are unpadded base64url as the server sent them; null until the device registered keys. */
+data class RosterDevice(
+    val id: String,
+    val name: String,
+    val encryptionPublicKey: String?,
+    val signingPublicKey: String?,
+) {
+    val cryptoReady: Boolean get() = encryptionPublicKey != null && signingPublicKey != null
+}
+
+@Serializable
+internal data class CryptoRosterResponse(
+    @SerialName("server_instance_id") val serverInstanceId: String,
+    val devices: List<CryptoDeviceJson>,
+)
+
+@Serializable
+internal data class CryptoDeviceJson(
+    val id: String,
+    val name: String,
+    @SerialName("crypto_ready") val cryptoReady: Boolean = false,
+    @SerialName("encryption_public_key") val encryptionPublicKey: String? = null,
+    @SerialName("signing_public_key") val signingPublicKey: String? = null,
+)
+
+@Serializable
+internal data class CryptoKeysRequest(
+    @SerialName("encryption_public_key") val encryptionPublicKey: String,
+    @SerialName("signing_public_key") val signingPublicKey: String,
+)
+
 @Serializable
 internal data class DeviceJson(
     val id: String,

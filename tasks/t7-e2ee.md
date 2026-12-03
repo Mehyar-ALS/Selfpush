@@ -120,6 +120,55 @@ The server checks key encoding and length, not whether the bytes form usable
 public keys or match private keys. Android clients must parse each key and
 prove private-key possession during pairing before they trust or use it.
 
+## Pairing protocol (version 1)
+
+Implemented in `android/core/crypto/.../Pairing.kt` and tested there. Two QR
+scans and one word comparison pair two phones, A (initiator) and B
+(responder).
+
+Encoding. `fields(v1, v2, ...)` writes each value as a 2-byte big-endian
+length followed by its bytes. Strings are UTF-8. Times are 8-byte big-endian
+Unix seconds. A QR code holds `SELFPUSH-PAIR:` followed by unpadded base64url
+of `0x01` (version), a kind byte (`0x01` offer, `0x02` reply), and
+`fields(...)`. A parser rejects trailing or missing bytes, unknown versions,
+and keys that are not 32 bytes. Signatures use the `PAIRING_TRANSCRIPT`
+domain; challenges are HPKE-sealed with the `PAIRING_CHALLENGE` context
+(see "Implementation gates" for the labels). `I` is the server instance ID
+and `U` the username of both enrollments.
+
+1. A chooses B from a fresh roster, which supplies B's claimed keys
+   (`Be`, `Bs`). A picks a 32-byte nonce `nA`, a 32-byte challenge `cA`, and
+   `exp = now + 300`.
+   `ctA = HPKE(Be, cA, info = fields("selfpush/e2ee/v1/pairing/offer-challenge", I, U, A, B, nA, exp))`.
+   A signs `fields("selfpush/e2ee/v1/pairing/offer", I, U, A, Ae, As, B, Be, Bs, nA, exp, SHA256(ctA))`.
+   The offer QR carries `I, U, A, Ae, As, B, nA, exp, ctA, sigA`.
+2. B checks `I`, `U`, that it is the addressee, and that the offer is
+   current: `now <= exp + 120` and `exp - now <= 300 + 120`. It looks A up
+   in a fresh roster; A must be listed with exactly `Ae`, `As`. It verifies
+   `sigA` with its own keys in place of `Be`, `Bs` (so an offer made for
+   substituted keys fails) and opens `ctA`. It picks `nB` and `cB`:
+   `ctB = HPKE(Ae, cB, info = fields("selfpush/e2ee/v1/pairing/reply-challenge", I, U, A, B, nA, nB))`.
+   `T = fields("selfpush/e2ee/v1/pairing/transcript", I, U, A, Ae, As, B, Be, Bs, nA, nB, exp, SHA256(ctA), SHA256(ctB))`.
+   The proof is `rB = SHA256(fields("selfpush/e2ee/v1/pairing/response", cA, T))`;
+   B signs `T`. The reply QR carries `B, Be, Bs, A, nA, nB, ctB, rB, sigB`.
+3. A matches the reply to its pending offer (same `nA`, same B). Each offer
+   finishes at most once and only before `exp`, and `Be`, `Bs` must equal
+   the roster keys the offer used. A rebuilds `T`, verifies `sigB` and
+   `rB`, and opens `ctB`.
+4. Both phones show six words from the EFF short word list 1:
+   `h = SHA256(fields("selfpush/e2ee/v1/pairing/words", T, cA, cB))`, read as
+   an unsigned big-endian integer and taken apart in base 1,296, least
+   significant digit first (about 62 bits). Only phones holding `Ae` and `Be`
+   private keys know `cB` and `cA`, so matching words prove both took part.
+   The user confirms on each phone. Each phone then fetches the roster again
+   and pins the peer only if it is still active with the same keys.
+
+The offer and reply carry no secrets: challenges are sealed, and pending
+state (`cA`, `cB`) stays in memory and is dropped when the screen is left.
+Pinning a device ID that already has other pinned keys always fails. A
+phone shows paired devices whose roster keys changed as untrusted, and
+paired devices missing from the roster as unavailable.
+
 ## Message contract
 
 - Encrypt separately to every active, locally verified recipient; do not use
@@ -221,10 +270,22 @@ prove private-key possession during pairing before they trust or use it.
 ## Implementation gates before enabling sensitive content
 
 - Confirm Tink's Android artifact/API and HPKE support for the project's
-  minimum Android version; pin a reviewed version.
+  minimum Android version; pin a reviewed version. Progress (2026-12-03):
+  `com.google.crypto.tink:tink-android:1.24.0`, a plain jar with shaded
+  protobuf and its own R8 rule. HPKE goes through `HpkePublicKey` /
+  `HpkePrivateKey` with `Variant.NO_PREFIX` and `HybridConfig2026`, so there
+  is no global registry and no internal Tink API. Local JVM tests pass. The
+  release build and a real-device check are still open.
 - Select and verify a maintained signing primitive/API, key encoding, and
   deterministic signature input. Do not treat HPKE context binding as sender
-  authentication.
+  authentication. Progress: Ed25519 from the same Tink artifact; private keys
+  are stored as 32-byte seeds. The signed input is
+  `label || 0x00 || message` with labels
+  `selfpush/e2ee/v1/sign/pairing-transcript` and
+  `selfpush/e2ee/v1/sign/message-envelope`. HPKE info is built the same way
+  from `selfpush/e2ee/v1/hpke/pairing-challenge` and
+  `selfpush/e2ee/v1/hpke/message-payload`. The byte-exact transcript and
+  envelope encodings are still to be specified.
 - Specify a byte-exact envelope encoding and test it across Android and the
   Go relay boundary. Pin the Tink output prefix/wire representation explicitly
   and do not conflate library keyset IDs with protocol key IDs. The Go server

@@ -24,6 +24,7 @@ import mby.selfpush.home.HomeScreen
 import mby.selfpush.inbox.InboxScreen
 import mby.selfpush.inbox.PushDetailScreen
 import mby.selfpush.onboarding.OnboardingScreen
+import mby.selfpush.pairing.PairingScreen
 
 /** A sign-in link the activity received; [link] is null when it could not be parsed. */
 @Immutable
@@ -38,6 +39,9 @@ data class PushDetail(val id: String) : NavKey
 
 @Serializable
 data object Device : NavKey
+
+@Serializable
+data object Pairing : NavKey
 
 /** Shows onboarding while signed out and the signed-in app otherwise. */
 @Composable
@@ -120,7 +124,13 @@ fun SelfpushNavDisplay(
                 )
             }
             entry<PushDetail> { key -> PushDetailScreen(key.id, onBack = { backStack.removeLastOrNull() }) }
-            entry<Device> { HomeScreen(onBack = { backStack.removeLastOrNull() }) }
+            entry<Device> {
+                HomeScreen(
+                    onBack = { backStack.removeLastOrNull() },
+                    onOpenPairing = { backStack.add(Pairing) },
+                )
+            }
+            entry<Pairing> { PairingScreen(onBack = { backStack.removeLastOrNull() }) }
         },
     )
 }

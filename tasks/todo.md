@@ -604,7 +604,10 @@ Scope: Medium.
 
 ## T6b: Show devices as direct share targets
 
-- [ ] Complete
+- [x] Complete
+
+Verified 2026-12-03: the owner confirmed on a physical phone that the device
+targets appear in the share sheet and send to the chosen device.
 
 Requested by the owner on 2026-11-30, modelled on Pushbullet. Today
 Android's share sheet shows one "Selfpush" entry, and the device is chosen
@@ -656,6 +659,43 @@ Scope: Small to medium.
 ## T7: Establish verified encrypted device pairing
 
 - [ ] Complete
+
+Progress:
+- T7a (server, d5467f6): device public-key registration and the crypto
+  roster.
+- T7b (Android device keys): a JVM module `core:crypto` uses Tink 1.24.0
+  (`tink-android`) for X25519 HPKE (`DHKEM_X25519_HKDF_SHA256`, HKDF-SHA256,
+  AES-256-GCM, raw RFC 9180 output with no Tink prefix) and Ed25519 signatures.
+  Signatures and HPKE info carry fixed, distinct domain labels, so a pairing
+  signature or challenge can't be used as a message, or the reverse. Tests
+  run locally and cover the RFC 7748 and RFC 8032 vectors, key IDs that match
+  the server, and wrong-key, wrong-context and tamper failures. The app makes
+  the keys once for each enrollment. It seals the private keys with a separate
+  Keystore AES-GCM key (alias `selfpush_e2ee_keys`), binding the purpose,
+  device ID and key IDs as associated data, and registers the public keys
+  during sync. If the server holds other keys for the device, or registered
+  keys no longer open, the keys are marked lost for good, and the home screen
+  says to remove the device and enroll again. A temporary Keystore failure is
+  retried. Removing the device or signing out deletes the sealed keys.
+  Deviation: an involuntary sign-out (revoked credential) also deletes them.
+  Nothing has been decrypted yet, so there is no history to keep; revisit
+  this with T8.
+- T7c (Android QR pairing): the protocol in `tasks/t7-e2ee.md` ("Pairing
+  protocol"), with JVM tests for the full exchange, expiry and clock skew,
+  wrong server, account and device, roster mismatch, substituted keys,
+  damaged codes, replay and reuse, and a fixed word vector computed in
+  Python. The app adds a Pair phones screen (from the device screen once
+  keys are ready). It lists the account's other phones (paired, not paired,
+  not ready, keys changed, unavailable), shows the offer and reply QR codes
+  (ZXing 3.5.4), and scans with CameraX 1.7.0; the camera permission is
+  asked for only when scanning. Pins live in app state, are cleared with the
+  session, and can be forgotten. The comparison words come from the EFF
+  short word list 1 (CC BY 3.0 US), credited in the source and on the screen.
+  Not yet run on phones: verify by pairing two physical phones, then check
+  that the words match, that a code from a third phone or an old screenshot
+  fails, and that revoking one phone on the website shows it as
+  unavailable.
+- Next: T7d, the encrypted-envelope relay.
 
 Description: Choose a maintained cryptographic implementation and define the
 key lifecycle for sensitive device-to-device content.

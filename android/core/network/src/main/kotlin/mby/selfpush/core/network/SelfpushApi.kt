@@ -92,6 +92,39 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
         return callNoContent(authorized(url, credential).delete().build())
     }
 
+    /**
+     * Registers this device's public keys, unpadded base64url. The server keeps
+     * the first keys it gets: the same keys again succeed, other keys return
+     * 409 CRYPTO_KEYS_ALREADY_REGISTERED.
+     */
+    suspend fun putCryptoKeys(credential: DeviceCredential, encryptionPublicKey: String, signingPublicKey: String): ApiResult<Unit> {
+        val url = apiUrl(credential.server, "devices", credential.deviceId, "crypto-keys")
+            ?: return invalidServer(credential.server)
+        val body = jsonBody(CryptoKeysRequest.serializer(), CryptoKeysRequest(encryptionPublicKey, signingPublicKey))
+        return callNoContent(authorized(url, credential).put(body).build())
+    }
+
+    /** The account's active devices with their public keys, and the server's instance ID. */
+    suspend fun cryptoRoster(credential: DeviceCredential): ApiResult<CryptoRoster> {
+        val url = apiUrl(credential.server, "crypto", "roster") ?: return invalidServer(credential.server)
+        return call(authorized(url, credential).get().build(), CryptoRosterResponse.serializer()) { r ->
+            if (r.serverInstanceId.isBlank()) return@call null
+            val devices = r.devices.map { d ->
+                if (!DEVICE_ID.matches(d.id)) return@call null
+                // A device is a candidate only with both keys; the data layer checks their encoding.
+                val ready = d.cryptoReady && d.encryptionPublicKey != null && d.signingPublicKey != null
+                RosterDevice(
+                    d.id,
+                    d.name,
+                    d.encryptionPublicKey.takeIf { ready },
+                    d.signingPublicKey.takeIf { ready },
+                )
+            }
+            if (devices.none { it.id == credential.deviceId }) return@call null
+            CryptoRoster(r.serverInstanceId, devices)
+        }
+    }
+
     /** Revokes this device on the server; the credential stops working immediately. */
     suspend fun revokeSelf(credential: DeviceCredential): ApiResult<Unit> {
         val url = apiUrl(credential.server, "devices", credential.deviceId) ?: return invalidServer(credential.server)

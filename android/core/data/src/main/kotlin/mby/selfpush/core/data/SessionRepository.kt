@@ -180,6 +180,10 @@ class SessionRepository @Inject internal constructor(
                     signOutReason = reason,
                     accountDisabled = false,
                     shareTargetColors = emptyMap(),
+                    // Without the sealed blob the private keys are gone for good.
+                    crypto = null,
+                    cryptoProblem = null,
+                    pairedDevices = emptyList(),
                     push = current.push.copy(serverEndpoint = null, endpointRejected = null),
                 )
             }

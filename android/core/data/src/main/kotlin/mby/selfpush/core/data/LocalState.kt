@@ -7,6 +7,7 @@ import java.io.OutputStream
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import mby.selfpush.core.model.EncryptionStatus
 import mby.selfpush.core.model.SignOutReason
 
 /** Everything the app keeps between runs, in one DataStore file. */
@@ -19,6 +20,34 @@ internal data class LocalState(
     val shareTargetColors: Map<String, String> = emptyMap(),
     /** SHA-256 of the last enrollment key that worked, so a replayed link doesn't refill a spent key. */
     val usedKeyHash: String? = null,
+    /** This enrollment's end-to-end encryption keys; cleared with the session. */
+    val crypto: StoredCrypto? = null,
+    /** Set when the keys can't be made or used; cleared with the session. */
+    val cryptoProblem: EncryptionStatus? = null,
+    /** Phones paired with this one; their keys are pinned. Cleared with the session. */
+    val pairedDevices: List<StoredPeer> = emptyList(),
+)
+
+@Serializable
+internal data class StoredPeer(
+    val deviceId: String,
+    /** The name the server listed when pairing; a label only. */
+    val name: String,
+    val encryptionPublicKey: String,
+    val signingPublicKey: String,
+    val pairedAtMillis: Long,
+)
+
+@Serializable
+internal data class StoredCrypto(
+    /** The enrollment the keys belong to. */
+    val deviceId: String,
+    /** [mby.selfpush.core.crypto.DeviceKeys.encode] output, sealed by [KeyCipher]. */
+    val sealedKeys: String,
+    val encryptionPublicKey: String,
+    val signingPublicKey: String,
+    /** True once the server accepted the public keys. */
+    val registered: Boolean = false,
 )
 
 @Serializable

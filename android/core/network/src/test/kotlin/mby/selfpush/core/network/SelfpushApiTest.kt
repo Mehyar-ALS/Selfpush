@@ -147,4 +147,47 @@ class SelfpushApiTest {
 
         assertTrue(api.me(credential()) is ApiResult.NetworkError)
     }
+
+    @Test
+    fun putCryptoKeysSendsBothKeys() = runTest {
+        respond(204)
+        assertEquals(ApiResult.Success(Unit), api.putCryptoKeys(credential(), "enc", "sig"))
+        val request = server.takeRequest()
+        assertEquals("PUT /api/v1/devices/dev_1/crypto-keys", "${request.method} ${request.url.encodedPath}")
+        assertEquals("""{"encryption_public_key":"enc","signing_public_key":"sig"}""", request.body?.utf8())
+        assertEquals("Bearer $token", request.headers["Authorization"])
+    }
+
+    @Test
+    fun cryptoRosterListsDevicesAndKeys() = runTest {
+        respond(
+            200,
+            """{"server_instance_id":"inst","devices":[
+                {"id":"dev_1","name":"Pixel","created_at":"2026-01-01T00:00:00Z","crypto_ready":true,
+                 "encryption_public_key":"e1","encryption_key_id":"x","signing_public_key":"s1","signing_key_id":"y"},
+                {"id":"dev_2","name":"Tablet","created_at":"2026-01-01T00:00:00Z","crypto_ready":false},
+                {"id":"dev_3","name":"Odd","crypto_ready":false,"encryption_public_key":"e3","signing_public_key":"s3"}
+            ]}""",
+        )
+        val roster = (api.cryptoRoster(credential()) as ApiResult.Success).value
+        assertEquals("/api/v1/crypto/roster", server.takeRequest().url.encodedPath)
+        assertEquals("inst", roster.serverInstanceId)
+        assertEquals(
+            listOf(
+                RosterDevice("dev_1", "Pixel", "e1", "s1"),
+                RosterDevice("dev_2", "Tablet", null, null),
+                // Keys without crypto_ready are not used.
+                RosterDevice("dev_3", "Odd", null, null),
+            ),
+            roster.devices,
+        )
+    }
+
+    @Test
+    fun cryptoRosterMustListThisDevice() = runTest {
+        respond(200, """{"server_instance_id":"inst","devices":[{"id":"dev_2","name":"Tablet"}]}""")
+        assertTrue(api.cryptoRoster(credential()) is ApiResult.InvalidResponse)
+        respond(200, """{"server_instance_id":" ","devices":[{"id":"dev_1","name":"Pixel"}]}""")
+        assertTrue(api.cryptoRoster(credential()) is ApiResult.InvalidResponse)
+    }
 }

@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import mby.selfpush.core.model.EncryptionStatus
 import mby.selfpush.BuildConfig
 import mby.selfpush.R
 import mby.selfpush.core.model.PushProblem
@@ -69,6 +70,7 @@ private const val DISTRIBUTORS_URL = "https://unifiedpush.org/users/distributors
 @Composable
 fun HomeScreen(
     onBack: () -> Unit,
+    onOpenPairing: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -174,6 +176,15 @@ fun HomeScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            ui.encryption?.let { encryption ->
+                Section(stringResource(R.string.home_encryption_title)) {
+                    Text(stringResource(encryption.message()))
+                    if (encryption == EncryptionStatus.READY && !ui.accountDisabled) {
+                        Button(onClick = onOpenPairing) { Text(stringResource(R.string.home_encryption_pair)) }
                     }
                 }
             }
@@ -356,4 +367,12 @@ private fun Notice(text: String, error: Boolean) {
     ) {
         Text(text, modifier = Modifier.padding(16.dp))
     }
+}
+
+private fun EncryptionStatus.message() = when (this) {
+    EncryptionStatus.PREPARING -> R.string.home_encryption_preparing
+    EncryptionStatus.READY -> R.string.home_encryption_ready
+    EncryptionStatus.NEEDS_ONE_ACCOUNT -> R.string.home_encryption_one_account
+    EncryptionStatus.KEYSTORE_UNAVAILABLE -> R.string.home_encryption_keystore
+    EncryptionStatus.KEYS_LOST -> R.string.home_encryption_lost
 }
