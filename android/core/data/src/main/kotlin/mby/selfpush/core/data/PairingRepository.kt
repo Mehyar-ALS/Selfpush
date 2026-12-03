@@ -238,7 +238,7 @@ class PairingRepository @Inject internal constructor(
         // Only accepted devices that are still active with the same keys can vouch.
         val accepted = roster.devices
             .filter { device -> pins[device.id]?.let { it.publicKeys() == device.publicKeys() } == true }
-            .associateTo(linkedMapOf()) { it.id to it.publicKeys()!! }
+            .associateTo(linkedMapOf<String, PublicKeys>()) { it.id to it.publicKeys()!! }
         var changed = true
         while (changed) {
             changed = false
