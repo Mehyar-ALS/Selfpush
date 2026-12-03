@@ -271,8 +271,9 @@ paired devices missing from the roster as unavailable.
 
 - Confirm Tink's Android artifact/API and HPKE support for the project's
   minimum Android version; pin a reviewed version. Progress (2026-12-03):
-  `com.google.crypto.tink:tink-android:1.24.0`, a plain jar with shaded
-  protobuf and its own R8 rule. HPKE goes through `HpkePublicKey` /
+  `com.google.crypto.tink:tink:1.24.0`, the artifact and version the
+  UnifiedPush connector already brings in (adding `tink-android` beside it
+  fails the build with duplicate classes). HPKE goes through `HpkePublicKey` /
   `HpkePrivateKey` with `Variant.NO_PREFIX` and `HybridConfig2026`, so there
   is no global registry and no internal Tink API. Local JVM tests pass. The
   release build and a real-device check are still open.

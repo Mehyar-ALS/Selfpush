@@ -664,7 +664,7 @@ Progress:
 - T7a (server, d5467f6): device public-key registration and the crypto
   roster.
 - T7b (Android device keys): a JVM module `core:crypto` uses Tink 1.24.0
-  (`tink-android`) for X25519 HPKE (`DHKEM_X25519_HKDF_SHA256`, HKDF-SHA256,
+  (`tink`, shared with the UnifiedPush connector) for X25519 HPKE (`DHKEM_X25519_HKDF_SHA256`, HKDF-SHA256,
   AES-256-GCM, raw RFC 9180 output with no Tink prefix) and Ed25519 signatures.
   Signatures and HPKE info carry fixed, distinct domain labels, so a pairing
   signature or challenge can't be used as a message, or the reverse. Tests

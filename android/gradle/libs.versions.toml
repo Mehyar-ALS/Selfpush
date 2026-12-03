@@ -60,7 +60,8 @@ androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.r
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
-tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
+# The same artifact UnifiedPush's connector uses, so the app ships one copy of Tink.
+tink = { module = "com.google.crypto.tink:tink", version.ref = "tink" }
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidx-test-core" }

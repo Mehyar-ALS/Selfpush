@@ -3,6 +3,6 @@ plugins {
 }
 
 dependencies {
-    implementation(libs.tink.android)
+    implementation(libs.tink)
     testImplementation(libs.junit)
 }
