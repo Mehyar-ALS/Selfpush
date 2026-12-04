@@ -762,8 +762,9 @@ Progress:
   Pair devices screen plus receiving during sync, with deduplication,
   discarded-envelope count, and a notification. JVM, Go and Robolectric
   tests cover tampering, forged senders, wrong recipients, expiry, repeats,
-  and envelopes from a device accepted later. Not yet run on phones: send a
-  test message from each phone to the other.
+  and envelopes from a device accepted later. Checked on 2026-12-04 on the
+  two phones (dev build 71e9bb4): a test message sent from each phone
+  reached the other.
 - Next: T8, notification mirroring, on top of the envelopes.
 
 Description: Choose a maintained cryptographic implementation and define the
@@ -807,6 +808,39 @@ Scope: Medium; protocol review may identify prerequisite work.
 - [ ] Complete
 
 Description: Relay encrypted notification state for apps chosen on the phone.
+
+Decisions (owner, 2026-12-04):
+- A phone mirrors to every paired device.
+- Only apps on the phone's allowlist, which starts empty. Ongoing and group
+  summary notifications are skipped, and so are Selfpush's own; silent ones
+  follow the Skip silent notifications switch below.
+- Content: app name, title, text (cut at about 2,000 characters) and time; no
+  images. The receiver uses the app's icon if that app is installed there,
+  otherwise a generic one.
+- The receiver shows a real Android notification, in one notification channel
+  per sending phone, so each phone can be muted in Android's settings.
+- Transient: a mirrored notification exists only while it is active on the
+  sending phone, is removed when it is removed there, and leaves no history.
+  The server's copy expires after 24 hours.
+- Two switches, both off until mirroring is set up: **Pause mirroring** on
+  the sending phone, and **Show notifications from my other phones** on each
+  receiving phone.
+- Screens: the app gets a bottom tab bar, **Inbox · Mirroring · Devices** (a
+  rail on large screens; SMS joins in T12). The Mirroring tab has a small
+  status card, then **Send from this phone** (Mirror notifications, Apps, Skip
+  silent notifications, Send a test notification) and **Show on this phone**
+  (Show notifications from my other phones, sound and vibration per phone).
+  Mirror notifications is the pause: off keeps the chosen apps and access, no
+  timer. The first time it is turned on, a disclosure leads to Android's
+  notification access setting. Skip silent notifications is a switch, on by
+  default (replacing the fixed rule above); there is no Wi-Fi-only option.
+  The app list shows icons, a search field and a switch per app, with apps
+  that notified recently first. The test notification posts on this phone
+  and travels the real mirroring path.
+- Swiping a mirrored notification away hides it on that device only;
+  dismissing on the sending phone is T9.
+- Secret notifications aren't mirrored; private ones stay hidden on the
+  receiver's lock screen. One-time codes arrive as Android redacts them.
 
 Acceptance:
 - Access is opt-in and limited by a local allowlist with a pause control.
