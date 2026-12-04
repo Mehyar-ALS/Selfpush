@@ -4,13 +4,18 @@ import androidx.datastore.core.DataStore
 import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.coroutines.withContext
 
 /*
  * SMS sharing (T12a). A phone that shares its SMS sends each new text, sealed,
@@ -90,6 +95,10 @@ internal data class StoredSms(
     val lastStoreId: Long = 0,
     /** Fingerprints of recently forwarded texts to when they were seen, so a text found twice goes once. */
     val forwarded: Map<String, Long> = emptyMap(),
+    /** The paired devices told that this phone shares, so a device paired later is told too. */
+    val announcedTo: Set<String> = emptySet(),
+    /** Paired phones that share their SMS with this device. */
+    val sharing: Map<String, SharingPhoneRecord> = emptyMap(),
 )
 
 /** Shows texts from other phones and how replies to them went. Implemented by the app. */
@@ -147,7 +156,7 @@ internal object SmsWire {
 
     fun decodeStatus(body: ByteArray) = decode(SmsStatus.serializer(), body)?.takeIf { it.v == 1 }
 
-    private fun <T> decode(serializer: KSerializer<T>, body: ByteArray): T? = try {
+    fun <T> decode(serializer: KSerializer<T>, body: ByteArray): T? = try {
         Mirror.json.decodeFromString(serializer, body.decodeToString())
     } catch (_: SerializationException) {
         null
@@ -163,7 +172,25 @@ class SmsRepository @Inject internal constructor(
     private val sender: SmsSender,
     private val scheduler: MirrorScheduler,
     private val clock: Clock,
+    private val smsStore: SmsStore,
 ) {
+    private val replyFlow = MutableSharedFlow<SmsReply>(extraBufferCapacity = 16)
+    private val sendResultFlow = MutableSharedFlow<SmsSendResult>(extraBufferCapacity = 16)
+
+    /** Answers from sharing phones to questions asked here; nothing of them is kept. */
+    val replies: SharedFlow<SmsReply> = replyFlow.asSharedFlow()
+
+    /** How texts sent from here went. */
+    val sendResults: SharedFlow<SmsSendResult> = sendResultFlow.asSharedFlow()
+
+    /** Paired phones that share their SMS with this device, by name. */
+    val sharingPhones: Flow<List<SharingPhone>> = store.data.map { state ->
+        val names = state.pairedDevices.associate { it.deviceId to it.name }
+        state.sms.sharing.mapNotNull { (id, record) ->
+            names[id]?.let { SharingPhone(id, it, record.sims, record.defaultSim) }
+        }.sortedBy { it.name }
+    }.distinctUntilChanged()
+
     /** Whether this phone shares its SMS with the paired devices. */
     val shareEnabled: Flow<Boolean> = store.data.map { it.sms.shareEnabled }.distinctUntilChanged()
 
@@ -172,7 +199,59 @@ class SmsRepository @Inject internal constructor(
      * in the phone's SMS store: only texts after it are shared.
      */
     suspend fun setShareEnabled(on: Boolean, newestStoreId: Long = 0) {
-        store.updateData { it.copy(sms = it.sms.copy(shareEnabled = on, lastStoreId = if (on) newestStoreId else 0, forwarded = emptyMap())) }
+        val notice = if (on) shareNotice() else SmsShareNotice(on = false)
+        val now = clock.millis() / 1000
+        var queued = false
+        store.updateData { state ->
+            val s = state.sms
+            val changed = s.shareEnabled != on
+            val paired = state.pairedDevices.mapTo(HashSet()) { it.deviceId }
+            // Every paired device hears of the change; turning off reaches those that were told.
+            val tell = changed && state.session != null && (on || s.announcedTo.isNotEmpty())
+            queued = tell
+            state.copy(
+                sms = s.copy(
+                    shareEnabled = on,
+                    lastStoreId = if (on) newestStoreId else 0,
+                    forwarded = emptyMap(),
+                    announcedTo = if (on) paired else emptySet(),
+                ),
+                mirror = if (tell) {
+                    state.mirror.copy(outgoing = state.mirror.outgoing + Outgoing(null, SMS_SHARE_TYPE, SmsBrowse.encode(notice), now + SMS_SHARE_LIFETIME_SECONDS))
+                } else {
+                    state.mirror
+                },
+            )
+        }
+        if (queued) scheduler.send()
+    }
+
+    /** Tells devices paired since sharing was turned on that this phone shares. */
+    suspend fun announce() {
+        val start = store.data.first()
+        if (!start.sms.shareEnabled || start.pairedDevices.all { it.deviceId in start.sms.announcedTo }) return
+        val notice = SmsBrowse.encode(shareNotice())
+        val now = clock.millis() / 1000
+        var queued = false
+        store.updateData { state ->
+            val s = state.sms
+            if (state.session == null || !s.shareEnabled) return@updateData state
+            val paired = state.pairedDevices.mapTo(HashSet()) { it.deviceId }
+            val fresh = paired - s.announcedTo
+            if (fresh.isEmpty()) return@updateData state
+            queued = true
+            state.copy(
+                sms = s.copy(announcedTo = paired),
+                mirror = state.mirror.copy(
+                    outgoing = state.mirror.outgoing + fresh.map { Outgoing(it, SMS_SHARE_TYPE, notice, now + SMS_SHARE_LIFETIME_SECONDS) },
+                ),
+            )
+        }
+        if (queued) scheduler.send()
+    }
+
+    private suspend fun shareNotice() = withContext(Dispatchers.IO) {
+        SmsShareNotice(on = true, sims = smsStore.sims(), defaultSim = smsStore.defaultSim())
     }
 
     /** Where to continue reading the phone's SMS store, or null when not sharing. */
@@ -220,22 +299,114 @@ class SmsRepository @Inject internal constructor(
         store.updateData { it.copy(sms = it.sms.copy(lastStoreId = maxOf(it.sms.lastStoreId, storeId))) }
     }
 
-    /** The user replied on this device to a text from [sourceId]'s phone. */
-    suspend fun reply(sourceId: String, sourceName: String, address: String, text: String, sim: Int?) {
+    /**
+     * The user wrote to [address] on this device, to be sent from
+     * [sourceId]'s phone. Returns the command id its result comes back under
+     * in [sendResults], or null when signed out.
+     */
+    suspend fun reply(sourceId: String, sourceName: String, address: String, text: String, sim: Int?): String? {
         val command = SmsSendCommand(
             id = MirrorActions.newId(), to = address, text = text.take(SmsWire.MAX_TEXT), sim = sim, sentAt = clock.millis(),
         )
         val now = clock.millis() / 1000
-        if (!enqueue(Outgoing(sourceId, SMS_SEND_TYPE, SmsWire.encode(command), now + ACTION_LIFETIME_SECONDS))) return
+        if (!enqueue(Outgoing(sourceId, SMS_SEND_TYPE, SmsWire.encode(command), now + ACTION_LIFETIME_SECONDS))) return null
         display.sending(sourceId, sourceName, address, text)
         scheduler.send()
+        return command.id
     }
 
-    /** A text another phone shared. */
+    /**
+     * Asks [phoneId] for its recent conversations, or with [thread] for that
+     * conversation's messages older than [before]. Returns the question's id
+     * its answer comes back under in [replies], or null when signed out.
+     */
+    suspend fun ask(phoneId: String, thread: Long? = null, before: Long? = null): String? {
+        val query = SmsQuery(id = MirrorActions.newId(), thread = thread, before = before, sentAt = clock.millis())
+        val now = clock.millis() / 1000
+        if (!enqueue(Outgoing(phoneId, SMS_QUERY_TYPE, SmsBrowse.encode(query), now + SMS_QUERY_LIFETIME_SECONDS))) return null
+        scheduler.send()
+        return query.id
+    }
+
+    /** A text another phone shared; that phone shares, even if its notice never arrived. */
     internal suspend fun received(from: String, fromName: String, body: ByteArray) {
         val text = SmsWire.decodeText(body) ?: return
         if (store.data.first().session == null) return
+        markSharing(from, null)
         display.show(from, fromName, text)
+    }
+
+    /** A paired phone started or stopped sharing its SMS. */
+    internal suspend fun notice(from: String, body: ByteArray) {
+        val notice = SmsBrowse.decodeNotice(body) ?: return
+        if (notice.on) {
+            markSharing(from, SharingPhoneRecord(notice.sims, notice.defaultSim))
+        } else {
+            store.updateData { it.copy(sms = it.sms.copy(sharing = it.sms.sharing - from)) }
+        }
+    }
+
+    private suspend fun markSharing(from: String, record: SharingPhoneRecord?) {
+        store.updateData { state ->
+            if (state.session == null) return@updateData state
+            val current = state.sms.sharing[from]
+            val next = record ?: current ?: SharingPhoneRecord()
+            if (current == next) return@updateData state
+            state.copy(sms = state.sms.copy(sharing = state.sms.sharing + (from to next)))
+        }
+    }
+
+    /** Another device asks this phone about its conversations; the answer goes to it alone. */
+    internal suspend fun query(from: String, body: ByteArray) {
+        val query = SmsBrowse.decodeQuery(body) ?: return
+        val state = store.data.first()
+        if (state.session == null) return
+        val age = clock.millis() - query.sentAt
+        val answer = when {
+            !state.sms.shareEnabled -> SmsAnswer(query = query.id, outcome = SmsAnswerOutcome.NOT_ALLOWED)
+            age > SMS_QUERY_LIFETIME_SECONDS * 1000 || age < -MirrorActions.CLOCK_SKEW_MILLIS ->
+                SmsAnswer(query = query.id, outcome = SmsAnswerOutcome.EXPIRED)
+            else -> withContext(Dispatchers.IO) { look(query) }
+        }
+        val now = clock.millis() / 1000
+        if (enqueue(Outgoing(from, SMS_ANSWER_TYPE, SmsBrowse.fit(answer), now + SMS_QUERY_LIFETIME_SECONDS))) scheduler.send()
+    }
+
+    private fun look(query: SmsQuery): SmsAnswer {
+        val notAllowed = SmsAnswer(query = query.id, outcome = SmsAnswerOutcome.NOT_ALLOWED)
+        return if (query.thread == null) {
+            val found = smsStore.conversations(SmsBrowse.CONVERSATIONS + 1) ?: return notAllowed
+            SmsAnswer(
+                query = query.id,
+                outcome = SmsAnswerOutcome.OK,
+                conversations = found.take(SmsBrowse.CONVERSATIONS).map { it.copy(snippet = it.snippet.take(SmsBrowse.SNIPPET)) },
+                more = found.size > SmsBrowse.CONVERSATIONS,
+                sims = smsStore.sims(),
+                defaultSim = smsStore.defaultSim(),
+            )
+        } else {
+            val found = smsStore.messages(query.thread, query.before, SmsBrowse.MESSAGES + 1) ?: return notAllowed
+            SmsAnswer(
+                query = query.id,
+                outcome = SmsAnswerOutcome.OK,
+                messages = found.take(SmsBrowse.MESSAGES).map { it.copy(text = it.text.take(SmsWire.MAX_TEXT)) },
+                more = found.size > SmsBrowse.MESSAGES,
+            )
+        }
+    }
+
+    /** A sharing phone answered a question asked here. */
+    internal suspend fun answer(from: String, body: ByteArray) {
+        val answer = SmsBrowse.decodeAnswer(body) ?: return
+        if (store.data.first().session == null) return
+        when (answer.outcome) {
+            SmsAnswerOutcome.OK -> markSharing(from, answer.sims?.let { SharingPhoneRecord(it, answer.defaultSim) })
+            SmsAnswerOutcome.NOT_ALLOWED -> store.updateData { it.copy(sms = it.sms.copy(sharing = it.sms.sharing - from)) }
+            SmsAnswerOutcome.EXPIRED -> Unit
+        }
+        replyFlow.emit(
+            SmsReply(from, answer.query, answer.outcome, answer.conversations.orEmpty(), answer.messages.orEmpty(), answer.more),
+        )
     }
 
     /**
@@ -283,6 +454,7 @@ class SmsRepository @Inject internal constructor(
     internal suspend fun status(from: String, fromName: String, body: ByteArray) {
         val status = SmsWire.decodeStatus(body) ?: return
         if (store.data.first().session == null) return
+        sendResultFlow.emit(SmsSendResult(from, status.command, status.outcome, status.code))
         display.status(from, fromName, status.to, status.outcome, status.code)
     }
 

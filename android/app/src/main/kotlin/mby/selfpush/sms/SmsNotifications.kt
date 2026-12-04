@@ -154,14 +154,7 @@ class SmsNotifications @Inject constructor(
         context.getSystemService(NotificationManager::class.java).activeNotifications
             .firstOrNull { it.tag == TAG_PREFIX + sourceId && it.id == address.hashCode() }
 
-    private fun failure(code: Int?): String = context.getString(
-        when (code) {
-            SMS_NO_SERVICE -> R.string.sms_failure_no_service
-            SMS_RADIO_OFF -> R.string.sms_failure_radio_off
-            SMS_SYSTEM_ERROR -> R.string.sms_failure_rejected
-            else -> R.string.sms_failure_other
-        },
-    )
+    private fun failure(code: Int?): String = context.getString(failureReason(code))
 
     private fun channel(sourceId: String, sourceName: String): String {
         manager.createNotificationChannelGroup(
@@ -184,11 +177,6 @@ class SmsNotifications @Inject constructor(
         private const val EXTRA_SIM = "mby.selfpush.sms.SIM"
         private const val MAX_MESSAGES = 25
         private const val TIMEOUT_MILLIS = 24L * 60 * 60 * 1000
-
-        // SmsManager result codes worth naming.
-        private const val SMS_NO_SERVICE = 4
-        private const val SMS_RADIO_OFF = 2
-        private const val SMS_SYSTEM_ERROR = 108
     }
 }
 

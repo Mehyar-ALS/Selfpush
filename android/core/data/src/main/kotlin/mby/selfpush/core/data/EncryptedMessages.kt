@@ -128,6 +128,9 @@ class EncryptedMessages @Inject internal constructor(
                             SMS_TYPE -> sms.received(from, trust.name(from), opened.payload.body)
                             SMS_SEND_TYPE -> sms.command(from, opened.payload.body)
                             SMS_STATUS_TYPE -> sms.status(from, trust.name(from), opened.payload.body)
+                            SMS_SHARE_TYPE -> sms.notice(from, opened.payload.body)
+                            SMS_QUERY_TYPE -> sms.query(from, opened.payload.body)
+                            SMS_ANSWER_TYPE -> sms.answer(from, opened.payload.body)
                         }
                     }
                 }

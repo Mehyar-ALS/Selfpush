@@ -1130,6 +1130,22 @@ The SMS tab: conversations and messages fetched from the phone on demand,
 reply box with SIM button, list-detail on large screens, the phone chooser,
 and the waiting and offline states.
 
+Progress:
+- Built on 2026-12-04 (branch `feat/t12b-sms-tab`), not yet checked on the
+  phones. A sharing phone tells each paired device that it shares (again
+  when a device is paired later, and when it stops); a shared text or an
+  answer also counts. Questions and answers travel as envelopes that live two
+  minutes; the asking device keeps answers in memory only. An answer fits in
+  one envelope (16 KiB), so a conversation may come with fewer than 100
+  messages and **Load older** fetches the rest. MMS show their text part
+  marked MMS; a conversation with only MMS isn't listed yet.
+- Not done: the decision that new texts from the last 24 hours still show
+  while the phone doesn't answer. They stay in the notifications; the tab
+  shows the waiting and no-answer states only.
+- To check on the phones: the tab appears on the Pixel, the list and a
+  conversation load, Load older, a reply with each SIM, the no-answer state
+  with the Samsung offline, and the conversation hiding the tab bar.
+
 ### T12c: Send a new text
 
 - [ ] Complete

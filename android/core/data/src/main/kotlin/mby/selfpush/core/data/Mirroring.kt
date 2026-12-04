@@ -619,6 +619,7 @@ internal class MirrorWorker @AssistedInject constructor(
     // Mirrored notifications go stale quickly; after about an hour of retries, give up.
     override suspend fun doWork(): Result {
         sms.recover()
+        sms.announce()
         return mirror.sendPending().toResult(runAttemptCount, maxAttempts = 7)
     }
 }

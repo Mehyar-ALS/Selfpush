@@ -75,6 +75,8 @@ class SelfpushApplication : Application(), Configuration.Provider {
                     // Sharing from before the store was watched: start after the newest text.
                     if (sms.storePosition() == 0L) sms.storeRead(SmsStoreWatcher.newestId(this@SelfpushApplication))
                     SmsStoreWatcher.watch(this@SelfpushApplication, ExistingWorkPolicy.KEEP)
+                    // Devices paired since sharing was turned on learn that this phone shares.
+                    sms.announce()
                 } else {
                     SmsStoreWatcher.stop(this@SelfpushApplication)
                 }
