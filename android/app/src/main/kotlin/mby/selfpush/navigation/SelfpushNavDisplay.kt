@@ -4,7 +4,13 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
+import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
+import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +42,10 @@ import mby.selfpush.mirroring.MirroringAppsScreen
 import mby.selfpush.mirroring.MirroringScreen
 import mby.selfpush.onboarding.OnboardingScreen
 import mby.selfpush.pairing.PairingScreen
+import mby.selfpush.sms.SmsListScreen
+import mby.selfpush.sms.SmsPlaceholder
+import mby.selfpush.sms.SmsThreadScreen
+import mby.selfpush.sms.SmsThreadViewModel
 
 /** A sign-in link the activity received; [link] is null when it could not be parsed. */
 @Immutable
@@ -59,6 +69,13 @@ data object Mirroring : NavKey
 
 @Serializable
 data object MirroringApps : NavKey
+
+@Serializable
+data object SmsList : NavKey
+
+/** A conversation of sharing phone [phoneId]; [title] is its contact name or number. */
+@Serializable
+data class SmsThread(val phoneId: String, val thread: Long, val address: String, val title: String, val sim: Int?) : NavKey
 
 /** Shows onboarding while signed out and the signed-in app otherwise. */
 @Composable
@@ -96,6 +113,7 @@ fun SelfpushApp(
             onLinkConsumed = onLinkConsumed,
         )
         is SessionState.SignedIn -> SelfpushNavDisplay(
+            showSms = viewModel.showSms.collectAsStateWithLifecycle().value,
             requestNotifications = justEnrolled,
             onNotificationsRequested = { justEnrolled = false },
             openPush = openPush,
@@ -108,16 +126,20 @@ fun SelfpushApp(
 enum class Tab(val key: NavKey, @StringRes val label: Int, @DrawableRes val icon: Int) {
     INBOX(Inbox, R.string.tab_inbox, R.drawable.ic_inbox),
     MIRRORING(Mirroring, R.string.tab_mirroring, R.drawable.ic_notifications),
+    SMS(SmsList, R.string.tab_sms, R.drawable.ic_sms),
     DEVICES(Device, R.string.tab_devices, R.drawable.ic_smartphone),
 }
 
 /**
  * The signed-in app: a tab bar (a rail on large screens) over one back stack
  * per tab. Back leaves a tab's own screens first, then returns to the inbox,
- * the way out of the app.
+ * the way out of the app. The SMS tab shows while [showSms]; its list and
+ * conversation sit side by side on large screens.
  */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun SelfpushNavDisplay(
+    showSms: Boolean,
     requestNotifications: Boolean,
     onNotificationsRequested: () -> Unit,
     openPush: String?,
@@ -127,6 +149,21 @@ fun SelfpushNavDisplay(
     var tab by rememberSaveable { mutableStateOf(Tab.INBOX) }
     val stacks = Tab.entries.associateWith { rememberNavBackStack(it.key) }
     val stack = stacks.getValue(tab)
+    val tabs = Tab.entries.filter { it != Tab.SMS || showSms }
+    // The phone stopped sharing while its tab was open.
+    LaunchedEffect(showSms) {
+        if (!showSms && tab == Tab.SMS) tab = Tab.INBOX
+    }
+
+    val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfo())
+    val twoPane = directive.maxHorizontalPartitions > 1
+    val listDetail = rememberListDetailSceneStrategy<NavKey>(directive = directive)
+    // A conversation on a phone takes the whole screen, like a messaging app; the keyboard sits under the reply box.
+    val navigation = rememberNavigationSuiteScaffoldState()
+    val hideNavigation = tab == Tab.SMS && !twoPane && stack.lastOrNull() is SmsThread
+    LaunchedEffect(hideNavigation) {
+        if (hideNavigation) navigation.hide() else navigation.show()
+    }
 
     fun goBack() {
         if (stack.size > 1) stack.removeLastOrNull() else tab = Tab.INBOX
@@ -164,6 +201,29 @@ fun SelfpushNavDisplay(
                     MirroringScreen(onOpenApps = { stacks.getValue(Tab.MIRRORING).add(MirroringApps) })
                 }
                 entry<MirroringApps> { MirroringAppsScreen(onBack = ::goBack) }
+                entry<SmsList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { SmsPlaceholder() })) {
+                    val smsStack = stacks.getValue(Tab.SMS)
+                    SmsListScreen(
+                        selectedThread = (smsStack.lastOrNull() as? SmsThread)?.thread,
+                        onOpen = { phoneId, conversation ->
+                            val key = SmsThread(
+                                phoneId, conversation.thread, conversation.address, conversation.name ?: conversation.address, conversation.sim,
+                            )
+                            // One conversation at a time: a new one replaces the open one.
+                            while (smsStack.size > 1) smsStack.removeLastOrNull()
+                            smsStack.add(key)
+                        },
+                    )
+                }
+                entry<SmsThread>(metadata = ListDetailSceneStrategy.detailPane()) { key ->
+                    SmsThreadScreen(
+                        key = SmsThreadViewModel.Key(key.phoneId, key.thread, key.address, key.sim),
+                        title = key.title,
+                        // Beside the list there is nothing to go back to.
+                        showBack = !twoPane,
+                        onBack = ::goBack,
+                    )
+                }
                 entry<Device> { HomeScreen(onOpenPairing = { stacks.getValue(Tab.DEVICES).add(Pairing) }) }
                 entry<Pairing> { PairingScreen(onBack = ::goBack) }
             },
@@ -173,8 +233,9 @@ fun SelfpushNavDisplay(
 
     NavigationSuiteScaffold(
         modifier = modifier,
+        state = navigation,
         navigationSuiteItems = {
-            Tab.entries.forEach { item ->
+            tabs.forEach { item ->
                 item(
                     selected = item == tab,
                     onClick = {
@@ -188,6 +249,6 @@ fun SelfpushNavDisplay(
             }
         },
     ) {
-        NavDisplay(entries = shown, onBack = ::goBack)
+        NavDisplay(entries = shown, sceneStrategies = listOf(listDetail), onBack = ::goBack)
     }
 }
