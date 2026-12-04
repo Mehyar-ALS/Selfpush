@@ -64,7 +64,7 @@ Galaxy S20 FE (SM-G780F), Android 17, 2026-12-04, access granted with adb:
 | 4. Reply | Sent; the test app received the text and updated its notification. |
 | 5. Stale action | The cancelled reply intent is reported as expired and nothing is sent. A missing notification is rejected before anything is sent (in code; not separately triggered). |
 | 6. One-time codes | Not redacted: the listener read "Your verification code is 482913" from both the app and adb. This phone does not seem to run the Android 15 OTP redaction for listeners, so mirrored notifications can carry codes here. |
-| 7. Messaging app | Not checked: no messaging notification with a reply action was showing. None of the other apps' notifications (calendar, Play services, ntfy, Pushbullet, system) offered text input. |
+| 7. Messaging app | The SMS app (`com.android.messaging`) offers one reply action with text input. Its action opens an activity rather than sending a broadcast, and Android 17 blocked the first try (`Background activity launch blocked`). Sending with `ActivityOptions.setPendingIntentBackgroundActivityStartMode(MODE_BACKGROUND_ACTIVITY_START_ALLOWED)` while the test app was in front worked: the reply SMS reached the Pixel 9 and the app updated its notification. |
 | 8. Revoke and regrant | `disconnected` at once on revoke; regranting reconnected without a rebind request and took a new snapshot. |
 | 9. Reboot | Not checked. |
 

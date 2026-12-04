@@ -888,6 +888,12 @@ Scope: Medium.
 
 - [ ] Complete
 
+Finding from T2 (2026-12-04): reply actions that open an activity, like the
+Galaxy S20 FE's SMS app, are blocked by Android while Selfpush is in the
+background, which is when a remote reply arrives. Broadcast and service
+actions work. Mark activity actions as unsupported (`PendingIntent.isActivity`)
+rather than offering a reply that can't be sent.
+
 Description: Route a permitted dismiss/reply action back to the originating phone.
 
 Acceptance:
