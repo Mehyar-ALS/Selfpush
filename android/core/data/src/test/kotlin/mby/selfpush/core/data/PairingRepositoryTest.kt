@@ -74,6 +74,9 @@ class PairingRepositoryTest {
     private val acked = CopyOnWriteArrayList<Long>()
     private val shown = CopyOnWriteArrayList<Pair<String, String>>()
     private lateinit var messages: EncryptedMessages
+    private lateinit var mirror: MirrorRepository
+    private var mirrorScheduled = 0
+    private val displayed = CopyOnWriteArrayList<String>()
 
     private lateinit var store: InMemoryStore
     private lateinit var sessions: SessionRepository
@@ -93,7 +96,22 @@ class PairingRepositoryTest {
         sessions = SessionRepository(store, FakeCipher(), api, {}, inbox)
         deviceKeys = DeviceKeysRepository(store, FakeKeyCipher(), sessions, api)
         pairing = PairingRepository(store, sessions, api, deviceKeys, clock) { name, by -> joined += name to by }
-        messages = EncryptedMessages(store, sessions, api, pairing, clock) { from, text -> shown += from to text }
+        val sender = EnvelopeSender(sessions, api, clock)
+        val display = object : MirrorDisplay {
+            override fun show(sourceId: String, sourceName: String, item: MirrorItem) {
+                displayed += "show $sourceName ${item.title}"
+            }
+
+            override fun hide(sourceId: String, id: String) {
+                displayed += "hide $id"
+            }
+
+            override fun hideAll() {
+                displayed += "hide all"
+            }
+        }
+        mirror = MirrorRepository(store, pairing, sender, { mirrorScheduled++ }, display, clock)
+        messages = EncryptedMessages(store, sessions, api, pairing, clock, { from, text -> shown += from to text }, sender, mirror)
     }
 
     @After
@@ -456,5 +474,97 @@ class PairingRepositoryTest {
         messages.receive()
         assertEquals(RemoveResult.REMOVED, sessions.removeDevice())
         assertFalse(store.raw().contains("hello"))
+    }
+
+    private fun mirrorItem(key: String, title: String) = MirrorItem(Mirror.id(key), "com.example.chat", "Chat", title, "text", 1L)
+
+    private fun openSent(send: kotlinx.serialization.json.JsonObject): MirrorBatch {
+        val messageId = decoder.decode(send.getValue("message_id").jsonPrimitive.content)
+        val item = send.getValue("envelopes").let { it as kotlinx.serialization.json.JsonArray }.single().jsonObject
+        val opened = mby.selfpush.core.crypto.Envelopes.open(
+            tablet, "dev_a", messageId, decoder.decode(item.getValue("body").jsonPrimitive.content),
+            { if (it == "dev_a") myKeys else null }, now.epochSecond,
+        ) as mby.selfpush.core.crypto.EnvelopeResult.Opened
+        assertEquals(MIRROR_TYPE, opened.envelope.payload.type)
+        return Mirror.decode(opened.envelope.payload.body)!!
+    }
+
+    @Test
+    fun queuedNotificationsAreSentEncryptedInOrder() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
+        mirror.posted(mirrorItem("k1", "one"))
+        mirror.posted(mirrorItem("k1", "one, edited"))
+        mirror.posted(mirrorItem("k2", "two"))
+        assertEquals(3, mirrorScheduled)
+        assertEquals(SyncOutcome.DONE, mirror.sendPending())
+        val first = openSent(envelopeSends.single())
+        assertEquals(listOf("one, edited", "two"), first.upserts.map { it.title })
+        // Nothing queued: nothing sent.
+        assertEquals(SyncOutcome.DONE, mirror.sendPending())
+        assertEquals(1, envelopeSends.size)
+
+        // A removal is sent only for an item the receivers were told about.
+        mirror.removed(Mirror.id("never-sent"))
+        assertEquals(SyncOutcome.DONE, mirror.sendPending())
+        assertEquals(1, envelopeSends.size)
+        mirror.removed(Mirror.id("k1"))
+        mirror.sendPending()
+        val second = openSent(envelopeSends.last())
+        assertEquals(listOf(Mirror.id("k1")), second.removes)
+        assertTrue(second.seq > first.seq)
+
+        // Pausing sends an empty snapshot, which removes the rest on the receivers.
+        mirror.snapshot(emptyList())
+        mirror.sendPending()
+        val third = openSent(envelopeSends.last())
+        assertTrue(third.snapshot)
+        assertTrue(third.upserts.isEmpty())
+        mirror.snapshot(emptyList())
+        mirror.sendPending()
+        assertEquals(3, envelopeSends.size)
+    }
+
+    @Test
+    fun withNoPairedDeviceTheQueueIsDropped() = runTest {
+        enrollAndRegister()
+        mirror.posted(mirrorItem("k1", "one"))
+        assertEquals(SyncOutcome.DONE, mirror.sendPending())
+        assertTrue(envelopeSends.isEmpty())
+        assertTrue(store.data.first().mirror.pending.isEmpty)
+    }
+
+    @Test
+    fun mirroredNotificationsShowOnlyWhenSwitchedOnAndAreForgottenOnSignOut() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
+        val me = mby.selfpush.core.crypto.PairedPeer("dev_a", myKeys!!)
+        var nextId = 10L
+        fun deliver(batch: MirrorBatch) {
+            val id = mby.selfpush.core.crypto.Envelopes.newMessageId()
+            val payload = mby.selfpush.core.crypto.Payload(MIRROR_TYPE, Mirror.encode(batch))
+            val sealed = mby.selfpush.core.crypto.Envelopes.seal(tablet, me, id, now.epochSecond, now.epochSecond + 3600, payload)
+            waiting.clear()
+            waiting += waitingEnvelope(nextId++, "dev_b", id, sealed)
+        }
+
+        deliver(MirrorBatch(seq = 1, upserts = listOf(mirrorItem("k1", "hidden"))))
+        messages.receive()
+        assertTrue(displayed.isEmpty())
+
+        mirror.setShowFromOthers(true)
+        deliver(MirrorBatch(seq = 3, upserts = listOf(mirrorItem("k2", "shown"))))
+        messages.receive()
+        // A late batch about k2 changes nothing.
+        deliver(MirrorBatch(seq = 2, removes = listOf(Mirror.id("k2"))))
+        messages.receive()
+        assertEquals(listOf("show Tablet shown"), displayed.toList())
+        // Mirrored content is never kept as history.
+        assertFalse(store.raw().contains("shown"))
+
+        mirror.setShowFromOthers(false)
+        assertEquals("hide all", displayed.last())
+        assertEquals(RemoveResult.REMOVED, sessions.removeDevice())
+        assertEquals(StoredMirror(), store.data.first().mirror)
     }
 }

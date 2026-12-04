@@ -40,6 +40,9 @@ internal abstract class DataModule {
     @Binds
     abstract fun inboxScheduler(impl: WorkManagerInboxScheduler): InboxScheduler
 
+    @Binds
+    abstract fun mirrorScheduler(impl: WorkManagerMirrorScheduler): MirrorScheduler
+
     companion object {
         @Provides
         fun clock(): Clock = Clock.systemUTC()
