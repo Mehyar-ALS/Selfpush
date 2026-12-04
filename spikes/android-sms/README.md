@@ -41,7 +41,7 @@ app `com.android.messaging`, 2026-12-04:
 | 3. Contact names | 3 of the 10 recent senders have a name; looked up in 53 ms. |
 | 4. SIMs | Two active (ids 1 and 2); id 1 (UK) is the default for SMS. |
 | 5. Receive | Reported as it arrived, with its SIM id; the default SMS app had stored it within 5 seconds. |
-| 6. Send | From SIM id 2 (German): sent and delivered OK, and Android stored it as sent on SIM 2, so it shows in the phone's own SMS app. From SIM id 1 (UK) it failed with `RESULT_RIL_SYSTEM_ERR` in the second SIM slot, alongside a LineageOS radio-layer error; this looks like the phone's radio software, not the app, and the failed message was not kept. |
+| 6. Send | From SIM id 2 (German): Android reported it sent and delivered and stored it as sent on SIM 2, so it shows in the phone's own SMS app; but it had not reached the Pixel 9's SMS store five minutes later, so the delivery report can't be trusted on its own. An earlier reply sent the same way through the SMS app's notification did arrive. From SIM id 1 (UK) it failed with `RESULT_RIL_SYSTEM_ERR` in the second SIM slot, alongside a LineageOS radio-layer error; this looks like the phone's radio software, not the app, and the failed message was not kept. |
 
 A content observer on the SMS store reported the store's changes during the
 test send. Whether it also reports changes made in the phone's own SMS app
