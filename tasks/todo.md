@@ -896,6 +896,27 @@ rather than offering a reply that can't be sent.
 
 Description: Route a permitted dismiss/reply action back to the originating phone.
 
+Decisions (owner, 2026-12-04):
+- A copy offers **Dismiss** and the source notification's own buttons that
+  run in the background: text replies and others such as Mark as read,
+  Archive or Delete. Buttons that open a screen are left out of the copy.
+- Swiping a copy away still hides it only on that device; the **Dismiss**
+  button clears the notification on the sending phone, and so everywhere.
+- The sending phone has a switch, **Let my other phones reply and dismiss**,
+  on by default; when it is off, copies show no buttons and commands are
+  refused.
+- The copy shows the result: "Sending…", then the source app's own update on
+  success, or a short reason on failure ("the notification is gone on
+  <phone>"), or "might not have been sent" when the outcome is unknown. No
+  command history.
+- A command older than 15 minutes when it reaches the sending phone is
+  refused, and so is one whose notification or button no longer exists
+  there; an update to the notification in between (a new chat message) does
+  not stop it.
+- Commands travel as a new encrypted payload type through the existing relay;
+  each has an id that the sending phone records before running it and never
+  runs twice.
+
 Acceptance:
 - Only a verified authorized device can invoke the advertised action.
 - Bind a command to source notification/revision; reject stale or expired commands.
