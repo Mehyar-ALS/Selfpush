@@ -805,7 +805,7 @@ Scope: Medium; protocol review may identify prerequisite work.
 
 ## T8: Mirror selected Android notifications
 
-- [ ] Complete
+- [x] Complete
 
 Progress:
 - Built on 2026-12-04 (branch `feat/t8-mirroring`): a tab bar (Inbox ·
@@ -833,6 +833,13 @@ Progress:
 - After rebooting the Pixel, a test notification from the Samsung appeared
   on it within about 9 seconds without opening Selfpush. Copies shown before
   the reboot were gone: Android clears notifications on restart.
+- Pausing on the Samsung removed the Pixel's copy within about 4 seconds;
+  turning it back on re-sent the active notifications. Copies are posted
+  as private with a content-free public version (checked in the
+  notification service); the Pixel shows full content on its lock screen
+  because it is set to. Mirroring from the Pixel to the Samsung was not run
+  (owner decision): both directions use the same code.
+- Marked complete on 2026-12-04.
 
 Description: Relay encrypted notification state for apps chosen on the phone.
 
