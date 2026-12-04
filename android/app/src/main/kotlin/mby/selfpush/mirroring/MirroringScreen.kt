@@ -232,9 +232,10 @@ private fun StatusCard(
 ) {
     val warning = problem != null && problem != MirrorProblem.NOT_PAIRED
     val colors = if (warning) {
+        // Something to do, not an error: the tertiary accent, as Android's own settings use.
         CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         )
     } else {
         CardDefaults.cardColors(
