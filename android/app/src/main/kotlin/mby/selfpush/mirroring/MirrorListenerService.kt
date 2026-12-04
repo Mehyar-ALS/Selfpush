@@ -3,6 +3,7 @@ package mby.selfpush.mirroring
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.pm.PackageManager
+import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import dagger.hilt.android.AndroidEntryPoint
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import mby.selfpush.core.data.MirrorAction
 import mby.selfpush.core.data.MirrorRepository
 import mby.selfpush.core.data.NotificationFacts
 
@@ -38,23 +40,26 @@ class MirrorListenerService : NotificationListenerService() {
     private val labels = HashMap<String, String>()
 
     override fun onListenerConnected() {
+        connected = this
         // A snapshot on every connect, and whenever what may be mirrored changes,
         // so a removal missed while disconnected can't leave a stale copy behind.
         settingsJob?.cancel()
         settingsJob = scope.launch {
             mirror.settings
-                .map { Triple(it.sendEnabled, it.allowedPackages, it.skipSilent) }
+                .map { listOf(it.sendEnabled, it.allowedPackages, it.skipSilent, it.allowActions) }
                 .distinctUntilChanged()
                 .collect { resync() }
         }
     }
 
     override fun onListenerDisconnected() {
+        if (connected === this) connected = null
         settingsJob?.cancel()
         settingsJob = null
     }
 
     override fun onDestroy() {
+        if (connected === this) connected = null
         scope.cancel()
         super.onDestroy()
     }
@@ -99,7 +104,25 @@ class MirrorListenerService : NotificationListenerService() {
             silent = silent,
             visibility = if (override != NO_OVERRIDE) minOf(override, n.visibility) else n.visibility,
             isTest = sbn.packageName == packageName && n.channelId == MirroredNotifications.TEST_CHANNEL,
+            actions = remoteActions(n),
+            clearable = sbn.isClearable,
         )
+    }
+
+    /**
+     * The buttons another phone can use: those that run in the background.
+     * One that opens a screen can't be started from there, and Android's own
+     * suggested replies aren't the app's. Android 10 and 11 can't tell which
+     * buttons open a screen, so they offer none.
+     */
+    private fun remoteActions(n: Notification): List<MirrorAction> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return emptyList()
+        return n.actions.orEmpty().withIndex().mapNotNull { (index, action) ->
+            val intent = action.actionIntent ?: return@mapNotNull null
+            val title = action.title?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            if (action.isContextual || intent.isActivity) return@mapNotNull null
+            MirrorAction(index, title, input = action.remoteInputs.orEmpty().any { it.allowFreeFormInput })
+        }
     }
 
     private fun label(pkg: String): String = synchronized(labels) {
@@ -112,8 +135,13 @@ class MirrorListenerService : NotificationListenerService() {
         }
     }
 
-    private companion object {
+    companion object {
+        /** The listener while Android has it connected, for running commands from other phones. */
+        @Volatile
+        var connected: MirrorListenerService? = null
+            private set
+
         /** Ranking.VISIBILITY_NO_OVERRIDE, named only from API 31; the value is older. */
-        const val NO_OVERRIDE = -1000
+        private const val NO_OVERRIDE = -1000
     }
 }

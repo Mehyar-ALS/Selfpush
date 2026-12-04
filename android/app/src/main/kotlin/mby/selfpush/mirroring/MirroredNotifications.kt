@@ -1,12 +1,14 @@
 package mby.selfpush.mirroring
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationChannelGroupCompat
 import androidx.core.app.NotificationCompat
@@ -22,6 +24,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import mby.selfpush.MainActivity
 import mby.selfpush.R
+import mby.selfpush.core.data.ActionOutcome
 import mby.selfpush.core.data.MirrorDisplay
 import mby.selfpush.core.data.MirrorItem
 
@@ -71,6 +74,12 @@ class MirroredNotifications @Inject constructor(
             .setGroup("mirror:$sourceId")
             .setContentIntent(open)
         item.text?.let { builder.setStyle(NotificationCompat.BigTextStyle().bigText(it)) }
+        // The usual line, kept so the copy can return to it after a status.
+        builder.addExtras(Bundle().apply { putString(EXTRA_FROM, from) })
+        for (action in item.actions) builder.addAction(button(sourceId, sourceName, item, action.index, action.title, action.input))
+        if (item.dismiss) {
+            builder.addAction(button(sourceId, sourceName, item, MirrorActionReceiver.DISMISS, context.getString(R.string.mirror_action_dismiss), false))
+        }
         if (item.private) {
             builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             builder.setPublicVersion(
@@ -85,6 +94,58 @@ class MirroredNotifications @Inject constructor(
     }
 
     override fun hide(sourceId: String, id: String) = manager.cancel(tag(sourceId), id.hashCode())
+
+    /**
+     * Shows on the copy how a command went, in the line that normally names
+     * the app and phone. Re-posting also ends the spinner Android shows after
+     * an inline reply. Success restores the line: the source app's own update,
+     * if it makes one, arrives as a new copy.
+     */
+    override fun status(sourceId: String, sourceName: String, id: String, outcome: ActionOutcome?) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val tag = tag(sourceId)
+        val current = context.getSystemService(NotificationManager::class.java).activeNotifications
+            .firstOrNull { it.tag == tag && it.id == id.hashCode() } ?: return
+        val line = when (outcome) {
+            null -> context.getString(R.string.mirror_status_sending, sourceName)
+            ActionOutcome.DONE -> current.notification.extras.getString(EXTRA_FROM)
+            ActionOutcome.GONE -> context.getString(R.string.mirror_status_gone, sourceName)
+            ActionOutcome.NOT_ALLOWED -> context.getString(R.string.mirror_status_not_allowed, sourceName)
+            ActionOutcome.EXPIRED -> context.getString(R.string.mirror_status_expired, sourceName)
+            ActionOutcome.UNSUPPORTED -> context.getString(R.string.mirror_status_unsupported_action, sourceName)
+            ActionOutcome.FAILED -> context.getString(R.string.mirror_status_failed, sourceName)
+            ActionOutcome.UNKNOWN -> context.getString(R.string.mirror_status_unknown, sourceName)
+        }
+        val updated = Notification.Builder.recoverBuilder(context, current.notification)
+            .setSubText(line)
+            .setOnlyAlertOnce(true)
+            .build()
+        manager.notify(tag, id.hashCode(), updated)
+    }
+
+    /** A button on the copy; one with a text field gets an inline reply. */
+    private fun button(sourceId: String, sourceName: String, item: MirrorItem, index: Int, title: String, input: Boolean): NotificationCompat.Action {
+        val intent = Intent(context, MirrorActionReceiver::class.java)
+            .putExtra(MirrorActionReceiver.EXTRA_SOURCE, sourceId)
+            .putExtra(MirrorActionReceiver.EXTRA_SOURCE_NAME, sourceName)
+            .putExtra(MirrorActionReceiver.EXTRA_ITEM, item.id)
+            .putExtra(MirrorActionReceiver.EXTRA_INDEX, index)
+            .putExtra(MirrorActionReceiver.EXTRA_TITLE, title)
+        // Android fills in the reply text, so a reply needs a mutable intent; it is explicit.
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (input) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE
+        val pending = PendingIntent.getBroadcast(context, "$sourceId/${item.id}/$index".hashCode(), intent, flags)
+        val builder = NotificationCompat.Action.Builder(null, title, pending)
+        if (input) {
+            builder.addRemoteInput(androidx.core.app.RemoteInput.Builder(MirrorActionReceiver.KEY_TEXT).setLabel(title).build())
+            builder.setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+            builder.setAllowGeneratedReplies(false)
+        }
+        return builder.build()
+    }
 
     override fun hideAll() {
         context.getSystemService(NotificationManager::class.java).activeNotifications
@@ -139,6 +200,7 @@ class MirroredNotifications @Inject constructor(
         private const val GROUP = "mirrored"
         private const val TIMEOUT_MILLIS = 24L * 60 * 60 * 1000
         private const val TEST_TIMEOUT_MILLIS = 10L * 60 * 1000
+        private const val EXTRA_FROM = "mby.selfpush.mirror.FROM"
     }
 }
 

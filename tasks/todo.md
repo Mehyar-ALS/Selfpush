@@ -901,6 +901,21 @@ background, which is when a remote reply arrives. Broadcast and service
 actions work. Mark activity actions as unsupported (`PendingIntent.isActivity`)
 rather than offering a reply that can't be sent.
 
+Progress:
+- Built on 2026-12-04 (branch `feat/t9-actions`): copies carry Dismiss and
+  up to two of the source's background buttons (three without Dismiss), with
+  an inline reply field where the button takes text. A tap queues a command
+  (payload type `notification-action`, 15-minute expiry) for the sending
+  phone alone; that phone checks the switch and the age, records the command
+  before running it, runs it through its notification listener only if the
+  notification and a button with the same title are still there, and answers
+  with a result (`notification-result`) that the copy shows in its app-and-
+  phone line. A command still running a minute later is answered as unknown
+  and never rerun. Android 10 and 11 offer no buttons, as they can't tell
+  which ones open a screen. JVM tests cover the item buttons, a command
+  running once with its result, late and refused commands, the interrupted
+  case and the round trip from a tap to the copy. Not yet run on phones.
+
 Description: Route a permitted dismiss/reply action back to the originating phone.
 
 Decisions (owner, 2026-12-04):

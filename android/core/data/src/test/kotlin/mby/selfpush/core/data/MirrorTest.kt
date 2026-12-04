@@ -53,6 +53,23 @@ class MirrorTest {
         assertTrue(Mirror.item(facts(visibility = 0)).private)
     }
 
+    @Test
+    fun actionsTravelOnlyWhenAllowedAndLeaveRoomForDismiss() {
+        val buttons = (0..3).map { MirrorAction(it, "Button $it".padEnd(60, '!')) }
+        val base = facts()
+        val withButtons = NotificationFacts(
+            base.key, base.packageName, base.appName, base.title, base.text, base.postedAtMillis,
+            base.ongoing, base.groupSummary, base.silent, base.visibility, base.isTest, actions = buttons,
+        )
+        val off = Mirror.item(withButtons, allowActions = false)
+        assertTrue(off.actions.isEmpty())
+        assertFalse(off.dismiss)
+        val on = Mirror.item(withButtons, allowActions = true)
+        assertTrue(on.dismiss)
+        assertEquals(listOf(0, 1), on.actions.map { it.index })
+        assertEquals(Mirror.MAX_ACTION_TITLE, on.actions.first().title.length)
+    }
+
     private fun item(n: Int, text: String = "text") = MirrorItem("id$n", "p", "App", "t$n", text, n.toLong())
 
     @Test

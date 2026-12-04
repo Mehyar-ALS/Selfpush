@@ -263,6 +263,8 @@
     </plurals>
     <string name="mirror_skip_silent">Skip silent notifications</string>
     <string name="mirror_skip_silent_help">Notifications that arrive without sound stay on this phone</string>
+    <string name="mirror_allow_actions">Let my other phones reply and dismiss</string>
+    <string name="mirror_allow_actions_help">They can clear these notifications here and use their reply and other buttons</string>
     <string name="mirror_test">Send a test notification</string>
     <string name="mirror_test_help">Posts one here; it should appear on your other phones</string>
     <string name="mirror_test_posted">Test notification posted. Check your other phones.</string>
@@ -282,6 +284,14 @@
     <string name="mirror_apps_all">All apps</string>
     <string name="mirror_apps_no_match">No apps match.</string>
     <string name="mirror_from">%1$s · %2$s</string>
+    <string name="mirror_action_dismiss">Dismiss</string>
+    <string name="mirror_status_sending">Sending to %1$s…</string>
+    <string name="mirror_status_gone">Not done: it\'s gone on %1$s</string>
+    <string name="mirror_status_not_allowed">Not done: %1$s doesn\'t allow it</string>
+    <string name="mirror_status_expired">Not done: %1$s was offline too long</string>
+    <string name="mirror_status_unsupported_action">Not done: use it on %1$s</string>
+    <string name="mirror_status_failed">Not done: something went wrong on %1$s</string>
+    <string name="mirror_status_unknown">Might not have been done on %1$s</string>
     <string name="mirror_private">New notification from %1$s</string>
     <string name="mirror_test_title">Selfpush test</string>
     <string name="mirror_test_text">If mirroring works, this notification also appears on your other phones.</string>

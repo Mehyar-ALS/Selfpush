@@ -118,8 +118,13 @@ class EncryptedMessages @Inject internal constructor(
                         )
                     }
                     if (fresh && show) notifier.testMessage(trust.name(opened.senderId), text)
-                    if (fresh && opened.payload.type == MIRROR_TYPE) {
-                        mirror.received(opened.senderId, trust.name(opened.senderId), opened.payload.body)
+                    if (fresh) {
+                        val from = opened.senderId
+                        when (opened.payload.type) {
+                            MIRROR_TYPE -> mirror.received(from, trust.name(from), opened.payload.body)
+                            ACTION_TYPE -> mirror.command(from, opened.payload.body)
+                            RESULT_TYPE -> mirror.result(from, trust.name(from), opened.payload.body)
+                        }
                     }
                 }
             }
