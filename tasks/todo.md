@@ -1040,6 +1040,28 @@ Acceptance:
 - Access is limited to authorized devices and can be revoked; sensitive message
   content is protected in transit and storage.
 
+Decisions (owner, 2026-12-04):
+- Shared: the whole SMS history and new messages as they arrive. One-time
+  codes are shared like any message; they are the main reason for the app.
+- The phone stays the only store: another device asks it for conversations
+  when the SMS screen opens and keeps nothing after it closes. New messages
+  are kept for 24 hours, like mirrored notifications.
+- Every paired device; never the website.
+- While SMS sharing is on, mirroring skips the default SMS app, so a text
+  doesn't arrive twice.
+- Replies in a conversation and new messages to any number or contact.
+  Contact names are read on the phone and never stored elsewhere.
+- Text only at first; a picture or other MMS part shows as a placeholder.
+- A new message shows on the other devices as an Android notification with an
+  inline reply, in a channel per phone.
+- The phone gets one switch, **Share SMS with my other phones**, off by
+  default; turning it on asks for the SMS and contacts permissions. Other
+  devices get an **SMS** tab (Inbox · Mirroring · SMS · Devices) once a paired
+  phone shares.
+- Android limits: only the default SMS app can mark messages read or delete
+  them, RCS chats can't be read, and sent texts appear in the phone's own SMS
+  app.
+
 Before implementation: investigate Android permissions, default SMS app and
 distribution-policy requirements, supported interactions, and privacy. SMS
 content uses the T7 Android-to-Android encryption; it is never shown in the web
