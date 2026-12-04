@@ -807,6 +807,19 @@ Scope: Medium; protocol review may identify prerequisite work.
 
 - [ ] Complete
 
+Progress:
+- Built on 2026-12-04 (branch `feat/t8-mirroring`): a tab bar (Inbox ·
+  Mirroring · Devices, a rail on large screens) and colors from the phone's
+  theme on Android 12 and newer; the Mirroring tab and app list; a
+  notification listener that queues changes and a worker that seals them as
+  numbered batches (payload type `notifications`, 24-hour expiry) to every
+  paired device; receivers apply batches in order, drop late ones, and show
+  each copy in a channel per sending phone until it is removed there or a day
+  passes. A snapshot after every reconnect or settings change removes copies
+  whose removal was missed; pausing sends an empty one. JVM tests cover the
+  filter, batch splitting, ordering and the encrypted send and receive. Not
+  yet run on phones.
+
 Description: Relay encrypted notification state for apps chosen on the phone.
 
 Decisions (owner, 2026-12-04):
