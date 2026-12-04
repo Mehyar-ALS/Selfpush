@@ -914,7 +914,15 @@ Progress:
   and never rerun. Android 10 and 11 offer no buttons, as they can't tell
   which ones open a screen. JVM tests cover the item buttons, a command
   running once with its result, late and refused commands, the interrupted
-  case and the round trip from a tap to the copy. Not yet run on phones.
+  case and the round trip from a tap to the copy.
+- Checked on 2026-12-04, Galaxy S20 FE sending and Pixel 9 showing, both
+  Android 17, with the T2 test app's chat chosen for mirroring: the Pixel's
+  copy offered Reply and Dismiss; an inline reply typed on the Pixel reached
+  the test app on the Samsung within seconds, and the copy then showed the
+  app's update ("Replied: …") with its normal app-and-phone line. Dismiss
+  cleared the chat on the Samsung (`listener-cancelled`) and the copy left
+  the Pixel. The switch turned off on a phone was not tried (covered by the
+  JVM tests).
 
 Description: Route a permitted dismiss/reply action back to the originating phone.
 
