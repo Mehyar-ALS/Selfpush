@@ -62,9 +62,9 @@ internal data class ActionCommand(
 @Serializable
 internal data class ActionResult(val v: Int = 1, val command: String, val item: String, val outcome: ActionOutcome)
 
-/** A command or result waiting to be sent to device [to]; [body] is its JSON. */
+/** A payload waiting to be sent to device [to], or to every paired device when it is null; [body] is its JSON. */
 @Serializable
-internal data class Outgoing(val to: String, val type: String, val body: String, val expiresAt: Long)
+internal data class Outgoing(val to: String?, val type: String, val body: String, val expiresAt: Long)
 
 /** A command this phone took on; [outcome] stays null while it runs. */
 @Serializable

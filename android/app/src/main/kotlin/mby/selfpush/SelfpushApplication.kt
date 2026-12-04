@@ -22,6 +22,7 @@ import mby.selfpush.core.model.SessionState
 import mby.selfpush.core.push.PushRegistrar
 import mby.selfpush.inbox.SystemIncomingNotifier
 import mby.selfpush.mirroring.MirroredNotifications
+import mby.selfpush.sms.SmsNotifications
 import mby.selfpush.pairing.JoinedDeviceNotifications
 import mby.selfpush.share.DirectShareTargets
 
@@ -51,6 +52,9 @@ class SelfpushApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var mirrored: MirroredNotifications
 
+    @Inject
+    lateinit var sharedTexts: SmsNotifications
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
@@ -77,7 +81,10 @@ class SelfpushApplication : Application(), Configuration.Provider {
         MainScope().launch {
             sessions.state
                 .filter { it is SessionState.SignedOut }
-                .collect { mirrored.hideAll() }
+                .collect {
+                    mirrored.hideAll()
+                    sharedTexts.hideAll()
+                }
         }
         // While any screen is visible, the live stream brings changes in at once.
         val process = ProcessLifecycleOwner.get()

@@ -188,6 +188,7 @@ class SessionRepository @Inject internal constructor(
                     seenEnvelopes = emptyList(),
                     rejectedEnvelopes = 0,
                     mirror = StoredMirror(),
+                    sms = StoredSms(),
                     push = current.push.copy(serverEndpoint = null, endpointRejected = null),
                 )
             }

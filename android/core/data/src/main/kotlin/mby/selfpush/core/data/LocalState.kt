@@ -34,6 +34,8 @@ internal data class LocalState(
     val rejectedEnvelopes: Int = 0,
     /** Notification mirroring settings, queue and receive order. Cleared with the session. */
     val mirror: StoredMirror = StoredMirror(),
+    /** SMS sharing (T12). Cleared with the session. */
+    val sms: StoredSms = StoredSms(),
 )
 
 @Serializable

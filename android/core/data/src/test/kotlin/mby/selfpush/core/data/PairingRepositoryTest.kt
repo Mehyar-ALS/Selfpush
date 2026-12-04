@@ -78,6 +78,8 @@ class PairingRepositoryTest {
     private var mirrorScheduled = 0
     private val displayed = CopyOnWriteArrayList<String>()
     private val executed = CopyOnWriteArrayList<String>()
+    private val smsSent = CopyOnWriteArrayList<String>()
+    private lateinit var sms: SmsRepository
 
     private lateinit var store: InMemoryStore
     private lateinit var sessions: SessionRepository
@@ -127,7 +129,21 @@ class PairingRepositoryTest {
             }
         }
         mirror = MirrorRepository(store, pairing, sender, { mirrorScheduled++ }, display, executor, clock)
-        messages = EncryptedMessages(store, sessions, api, pairing, clock, { from, text -> shown += from to text }, sender, mirror)
+        val smsDisplay = object : SmsDisplay {
+            override fun show(sourceId: String, sourceName: String, text: SmsText) {
+                displayed += "sms $sourceName ${text.name} ${text.text}"
+            }
+
+            override fun sending(sourceId: String, sourceName: String, address: String, text: String) {
+                displayed += "sms sending $sourceName $address $text"
+            }
+
+            override fun status(sourceId: String, sourceName: String, address: String, outcome: SmsOutcome, code: Int?) {
+                displayed += "sms status $sourceName $address $outcome $code"
+            }
+        }
+        sms = SmsRepository(store, smsDisplay, { id, to, text, sim -> smsSent += "$id $to $text $sim"; true }, { mirrorScheduled++ }, clock)
+        messages = EncryptedMessages(store, sessions, api, pairing, clock, { from, text -> shown += from to text }, sender, mirror, sms)
     }
 
     @After
@@ -690,5 +706,103 @@ class PairingRepositoryTest {
         assertEquals("hide all", displayed.last())
         assertEquals(RemoveResult.REMOVED, sessions.removeDevice())
         assertEquals(StoredMirror(), store.data.first().mirror)
+    }
+
+    private fun smsCommand(id: String, sentAt: Long = now.toEpochMilli()) =
+        SmsWire.encode(SmsSendCommand(id = id, to = "+4915100000000", text = "on my way", sim = 2, sentAt = sentAt)).encodeToByteArray()
+
+    private fun sentSmsStatus(): SmsStatus {
+        val payload = openPayload(envelopeSends.last())
+        assertEquals(SMS_STATUS_TYPE, payload.type)
+        return SmsWire.decodeStatus(payload.body)!!
+    }
+
+    @Test
+    fun aNewTextGoesToPairedDevicesOnlyWhileSharing() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
+        sms.incoming("+4915100000000", "Anna", "not shared", 1L, 2, "MEDIONmobile")
+        assertTrue(store.data.first().mirror.outgoing.isEmpty())
+
+        sms.setShareEnabled(true)
+        sms.incoming("+4915100000000", "Anna", "Your code is 482913", 1L, 2, "MEDIONmobile")
+        assertEquals(SyncOutcome.DONE, mirror.sendPending())
+        val payload = openPayload(envelopeSends.last())
+        assertEquals(SMS_TYPE, payload.type)
+        val text = SmsWire.decodeText(payload.body)!!
+        assertEquals("Your code is 482913", text.text)
+        assertEquals(2, text.sim)
+        // Once sent, nothing of it is kept.
+        assertFalse(store.raw().contains("482913"))
+    }
+
+    @Test
+    fun aReplyIsSentOnceAndItsStatusGoesBack() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
+        sms.setShareEnabled(true)
+
+        deliverFromTablet(SMS_SEND_TYPE, smsCommand("s1"))
+        messages.receive()
+        assertEquals(listOf("s1 +4915100000000 on my way 2"), smsSent.toList())
+        // A repeat is not sent again.
+        deliverFromTablet(SMS_SEND_TYPE, smsCommand("s1"))
+        messages.receive()
+        assertEquals(1, smsSent.size)
+
+        sms.sent("s1", null)
+        mirror.sendPending()
+        assertEquals(SmsStatus(command = "s1", to = "+4915100000000", outcome = SmsOutcome.SENT), sentSmsStatus())
+        assertFalse(store.raw().contains("on my way"))
+    }
+
+    @Test
+    fun repliesAreRefusedWhenLateOrNotSharingAndUnknownWhenInterrupted() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
+
+        deliverFromTablet(SMS_SEND_TYPE, smsCommand("off"))
+        messages.receive()
+        mirror.sendPending()
+        assertEquals(SmsOutcome.NOT_ALLOWED, sentSmsStatus().outcome)
+
+        sms.setShareEnabled(true)
+        deliverFromTablet(SMS_SEND_TYPE, smsCommand("late", sentAt = now.toEpochMilli() - 16 * 60 * 1000))
+        messages.receive()
+        mirror.sendPending()
+        assertEquals(SmsOutcome.EXPIRED, sentSmsStatus().outcome)
+        assertTrue(smsSent.isEmpty())
+
+        // Handed to Android, but the app stopped before Android reported.
+        store.updateData {
+            it.copy(sms = it.sms.copy(handled = it.sms.handled + ("lost" to HandledSend("dev_b", "+4915100000000", null, now.epochSecond - 600))))
+        }
+        sms.recover()
+        mirror.sendPending()
+        assertEquals(SmsOutcome.UNKNOWN, sentSmsStatus().outcome)
+    }
+
+    @Test
+    fun sharedTextsAndReplyStatusShowOnTheOtherDevice() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
+        val text = SmsText(id = "t1", address = "+4915100000000", name = "Anna", text = "hello", at = 1L)
+        deliverFromTablet(SMS_TYPE, SmsWire.encode(text).encodeToByteArray())
+        messages.receive()
+        assertEquals("sms Tablet Anna hello", displayed.last())
+
+        sms.reply("dev_b", "Tablet", "+4915100000000", "hi back", 2)
+        assertEquals("sms sending Tablet +4915100000000 hi back", displayed.last())
+        mirror.sendPending()
+        val payload = openPayload(envelopeSends.last())
+        assertEquals(SMS_SEND_TYPE, payload.type)
+        val command = SmsWire.decodeCommand(payload.body)!!
+        assertEquals(2, command.sim)
+
+        val status = SmsStatus(command = command.id, to = "+4915100000000", outcome = SmsOutcome.FAILED, code = 4)
+        deliverFromTablet(SMS_STATUS_TYPE, SmsWire.encode(status).encodeToByteArray())
+        messages.receive()
+        assertEquals("sms status Tablet +4915100000000 FAILED 4", displayed.last())
+        assertFalse(store.raw().contains("hello"))
     }
 }

@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Telephony
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import dagger.hilt.android.AndroidEntryPoint
@@ -46,7 +47,7 @@ class MirrorListenerService : NotificationListenerService() {
         settingsJob?.cancel()
         settingsJob = scope.launch {
             mirror.settings
-                .map { listOf(it.sendEnabled, it.allowedPackages, it.skipSilent, it.allowActions) }
+                .map { listOf(it.sendEnabled, it.allowedPackages, it.skipSilent, it.allowActions, it.smsShared) }
                 .distinctUntilChanged()
                 .collect { resync() }
         }
@@ -106,6 +107,7 @@ class MirrorListenerService : NotificationListenerService() {
             isTest = sbn.packageName == packageName && n.channelId == MirroredNotifications.TEST_CHANNEL,
             actions = remoteActions(n),
             clearable = sbn.isClearable,
+            defaultSms = sbn.packageName == Telephony.Sms.getDefaultSmsPackage(this),
         )
     }
 

@@ -65,6 +65,8 @@ data class MirrorSettings(
     val recentPackages: Map<String, Long> = emptyMap(),
     /** Let paired phones dismiss this phone's notifications and use their buttons. */
     val allowActions: Boolean = true,
+    /** SMS sharing is on, so the default SMS app's notifications aren't mirrored as well. */
+    val smsShared: Boolean = false,
 )
 
 /** A button of the source notification that a copy offers; [index] is its place there. */
@@ -107,6 +109,8 @@ class NotificationFacts(
     /** Buttons that run without opening a screen, so another phone can use them. */
     val actions: List<MirrorAction> = emptyList(),
     val clearable: Boolean = true,
+    /** From the phone's default SMS app. */
+    val defaultSms: Boolean = false,
 )
 
 /** One batch of changes from a sender; [seq] orders batches from the same sender. */
@@ -160,6 +164,7 @@ internal object Mirror {
         if (!settings.sendEnabled) return false
         val chosen = if (facts.packageName == ownPackage) facts.isTest else facts.packageName in settings.allowedPackages
         return chosen &&
+            !(settings.smsShared && facts.defaultSms) &&
             !facts.ongoing &&
             !facts.groupSummary &&
             !(settings.skipSilent && facts.silent && !facts.isTest) &&
@@ -321,7 +326,7 @@ class MirrorRepository @Inject internal constructor(
 
     val settings: Flow<MirrorSettings> = store.data.map { state ->
         val m = state.mirror
-        MirrorSettings(m.sendEnabled, m.allowedPackages, m.skipSilent, m.showFromOthers, m.recentPackages, m.allowActions)
+        MirrorSettings(m.sendEnabled, m.allowedPackages, m.skipSilent, m.showFromOthers, m.recentPackages, m.allowActions, state.sms.shareEnabled)
     }.distinctUntilChanged()
 
     /** How many devices this one would mirror to. */
@@ -476,14 +481,15 @@ class MirrorRepository @Inject internal constructor(
         }
     }
 
-    /** Sends each queued command or result to its one device; one that can't be delivered any more is dropped. */
+    /** Sends each queued command, result or text to its device; one that can't be delivered any more is dropped. */
     private suspend fun sendOutgoing(trust: Trust): SyncOutcome {
         for (out in store.data.first().mirror.outgoing) {
             val now = clock.millis() / 1000
-            val keys = trust.accepted[out.to]
-            if (keys != null && out.expiresAt > now) {
-                val one = Trust(trust.identity, trust.roster, mapOf(out.to to keys))
-                val sent = sender.send(one, out.type, out.body.encodeToByteArray(), out.expiresAt - now)
+            // No recipient means every paired device.
+            val to = if (out.to == null) trust.accepted else trust.accepted.filterKeys { it == out.to }
+            if (to.isNotEmpty() && out.expiresAt > now) {
+                val some = Trust(trust.identity, trust.roster, to)
+                val sent = sender.send(some, out.type, out.body.encodeToByteArray(), out.expiresAt - now)
                 // A device the server no longer lists won't get it later either.
                 if (sent is PairingOutcome.Failed && sent.error != PairingError.PEER_UNAVAILABLE) return SyncOutcome.RETRY
             }
@@ -611,7 +617,11 @@ internal class MirrorWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
     private val mirror: MirrorRepository,
+    private val sms: SmsRepository,
 ) : CoroutineWorker(context, params) {
     // Mirrored notifications go stale quickly; after about an hour of retries, give up.
-    override suspend fun doWork() = mirror.sendPending().toResult(runAttemptCount, maxAttempts = 7)
+    override suspend fun doWork(): Result {
+        sms.recover()
+        return mirror.sendPending().toResult(runAttemptCount, maxAttempts = 7)
+    }
 }

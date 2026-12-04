@@ -10,6 +10,17 @@
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
+    <!-- Sharing this phone's texts (T12): asked for only when it is turned on. -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- Optional: contact names for texts, and SIM names on dual-SIM phones. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
 
     <!-- Lists the apps with a launcher icon, to choose which ones to mirror. -->
     <queries>
@@ -78,6 +89,24 @@
 
         <!-- Notification mirroring (T8). Android binds it only after the user
              grants notification access in its settings. -->
+        <!-- New texts on this phone; only the system holds BROADCAST_SMS. -->
+        <receiver
+            android:name=".sms.SmsIncomingReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".sms.SmsSentReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".sms.SmsReplyReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".sms.CopyCodeReceiver"
+            android:exported="false" />
         <!-- Taps on the buttons of mirrored copies; only Selfpush's own notifications send to it. -->
         <receiver
             android:name=".mirroring.MirrorActionReceiver"
