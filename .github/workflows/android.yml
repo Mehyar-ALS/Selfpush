@@ -60,9 +60,12 @@ jobs:
             echo "::warning title=Unstable APK signature::ANDROID_DEBUG_KEYSTORE_BASE64 is not set, so this APK is signed with a one-time key and cannot update an installed copy."
             exit 0
           fi
-          mkdir -p ~/.android
-          printf '%s' "$DEBUG_KEYSTORE" | base64 --decode > ~/.android/debug.keystore
-          chmod 600 ~/.android/debug.keystore
+          # Passed to Gradle by path: the build tools don't reliably read
+          # ~/.android/debug.keystore on the runner.
+          keystore="$RUNNER_TEMP/debug.keystore"
+          printf '%s' "$DEBUG_KEYSTORE" | base64 --decode > "$keystore"
+          chmod 600 "$keystore"
+          echo "SELFPUSH_DEBUG_KEYSTORE=$keystore" >> "$GITHUB_ENV"
       - name: Build
         run: bash ./gradlew --no-daemon build
       - name: Name and describe the APK

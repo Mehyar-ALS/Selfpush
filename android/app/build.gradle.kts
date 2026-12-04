@@ -22,6 +22,9 @@ val appId = providers.gradleProperty("selfpush.applicationId").get()
 // Release builds are signed only when the release workflow provides the key.
 val releaseKeystore = providers.environmentVariable("SELFPUSH_RELEASE_KEYSTORE")
 val releasePassword = providers.environmentVariable("SELFPUSH_RELEASE_KEYSTORE_PASSWORD")
+// CI signs debug builds with one shared key so a new build installs as an
+// update. Without it the build tools use this machine's own debug key.
+val debugKeystore = providers.environmentVariable("SELFPUSH_DEBUG_KEYSTORE")
 
 android {
     namespace = "mby.selfpush"
@@ -38,6 +41,14 @@ android {
     }
 
     signingConfigs {
+        if (debugKeystore.isPresent) {
+            getByName("debug") {
+                storeFile = file(debugKeystore.get())
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         if (releaseKeystore.isPresent) {
             create("release") {
                 storeFile = file(releaseKeystore.get())
