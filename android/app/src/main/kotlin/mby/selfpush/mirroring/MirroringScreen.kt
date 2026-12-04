@@ -151,6 +151,15 @@ fun MirroringScreen(onOpenApps: () -> Unit, viewModel: MirroringViewModel = hilt
                         )
                     },
                     {
+                        SettingsSwitchRow(
+                            stringResource(R.string.mirror_allow_actions),
+                            checked = settings.allowActions,
+                            enabled = canSend,
+                            supporting = stringResource(R.string.mirror_allow_actions_help),
+                            onCheckedChange = { viewModel.setAllowActions(it) },
+                        )
+                    },
+                    {
                         SettingsRow(
                             stringResource(R.string.mirror_test),
                             supporting = stringResource(R.string.mirror_test_help),

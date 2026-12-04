@@ -78,6 +78,10 @@
 
         <!-- Notification mirroring (T8). Android binds it only after the user
              grants notification access in its settings. -->
+        <!-- Taps on the buttons of mirrored copies; only Selfpush's own notifications send to it. -->
+        <receiver
+            android:name=".mirroring.MirrorActionReceiver"
+            android:exported="false" />
         <service
             android:name=".mirroring.MirrorListenerService"
             android:exported="true"

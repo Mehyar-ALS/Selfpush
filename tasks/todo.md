@@ -811,7 +811,7 @@ Scope: Medium; protocol review may identify prerequisite work.
 
 ## T8: Mirror selected Android notifications
 
-- [ ] Complete
+- [x] Complete
 
 Progress:
 - Built on 2026-12-04 (branch `feat/t8-mirroring`): a tab bar (Inbox ·
@@ -839,6 +839,13 @@ Progress:
 - After rebooting the Pixel, a test notification from the Samsung appeared
   on it within about 9 seconds without opening Selfpush. Copies shown before
   the reboot were gone: Android clears notifications on restart.
+- Pausing on the Samsung removed the Pixel's copy within about 4 seconds;
+  turning it back on re-sent the active notifications. Copies are posted
+  as private with a content-free public version (checked in the
+  notification service); the Pixel shows full content on its lock screen
+  because it is set to. Mirroring from the Pixel to the Samsung was not run
+  (owner decision): both directions use the same code.
+- Marked complete on 2026-12-04.
 
 Description: Relay encrypted notification state for apps chosen on the phone.
 
@@ -900,7 +907,51 @@ background, which is when a remote reply arrives. Broadcast and service
 actions work. Mark activity actions as unsupported (`PendingIntent.isActivity`)
 rather than offering a reply that can't be sent.
 
+Progress:
+- Built on 2026-12-04 (branch `feat/t9-actions`): copies carry Dismiss and
+  up to two of the source's background buttons (three without Dismiss), with
+  an inline reply field where the button takes text. A tap queues a command
+  (payload type `notification-action`, 15-minute expiry) for the sending
+  phone alone; that phone checks the switch and the age, records the command
+  before running it, runs it through its notification listener only if the
+  notification and a button with the same title are still there, and answers
+  with a result (`notification-result`) that the copy shows in its app-and-
+  phone line. A command still running a minute later is answered as unknown
+  and never rerun. Android 10 and 11 offer no buttons, as they can't tell
+  which ones open a screen. JVM tests cover the item buttons, a command
+  running once with its result, late and refused commands, the interrupted
+  case and the round trip from a tap to the copy.
+- Checked on 2026-12-04, Galaxy S20 FE sending and Pixel 9 showing, both
+  Android 17, with the T2 test app's chat chosen for mirroring: the Pixel's
+  copy offered Reply and Dismiss; an inline reply typed on the Pixel reached
+  the test app on the Samsung within seconds, and the copy then showed the
+  app's update ("Replied: …") with its normal app-and-phone line. Dismiss
+  cleared the chat on the Samsung (`listener-cancelled`) and the copy left
+  the Pixel. The switch turned off on a phone was not tried (covered by the
+  JVM tests).
+
 Description: Route a permitted dismiss/reply action back to the originating phone.
+
+Decisions (owner, 2026-12-04):
+- A copy offers **Dismiss** and the source notification's own buttons that
+  run in the background: text replies and others such as Mark as read,
+  Archive or Delete. Buttons that open a screen are left out of the copy.
+- Swiping a copy away still hides it only on that device; the **Dismiss**
+  button clears the notification on the sending phone, and so everywhere.
+- The sending phone has a switch, **Let my other phones reply and dismiss**,
+  on by default; when it is off, copies show no buttons and commands are
+  refused.
+- The copy shows the result: "Sending…", then the source app's own update on
+  success, or a short reason on failure ("the notification is gone on
+  <phone>"), or "might not have been sent" when the outcome is unknown. No
+  command history.
+- A command older than 15 minutes when it reaches the sending phone is
+  refused, and so is one whose notification or button no longer exists
+  there; an update to the notification in between (a new chat message) does
+  not stop it.
+- Commands travel as a new encrypted payload type through the existing relay;
+  each has an id that the sending phone records before running it and never
+  runs twice.
 
 Acceptance:
 - Only a verified authorized device can invoke the advertised action.

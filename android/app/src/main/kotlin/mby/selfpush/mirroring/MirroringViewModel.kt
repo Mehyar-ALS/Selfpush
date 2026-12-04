@@ -65,6 +65,8 @@ class MirroringViewModel @Inject constructor(
 
     fun setSkipSilent(on: Boolean) = viewModelScope.launch { mirror.setSkipSilent(on) }
 
+    fun setAllowActions(on: Boolean) = viewModelScope.launch { mirror.setAllowActions(on) }
+
     fun setShow(on: Boolean) = viewModelScope.launch { mirror.setShowFromOthers(on) }
 
     suspend fun sendTest(): TestResult {

@@ -77,6 +77,7 @@ class PairingRepositoryTest {
     private lateinit var mirror: MirrorRepository
     private var mirrorScheduled = 0
     private val displayed = CopyOnWriteArrayList<String>()
+    private val executed = CopyOnWriteArrayList<String>()
 
     private lateinit var store: InMemoryStore
     private lateinit var sessions: SessionRepository
@@ -109,8 +110,23 @@ class PairingRepositoryTest {
             override fun hideAll() {
                 displayed += "hide all"
             }
+
+            override fun status(sourceId: String, sourceName: String, id: String, outcome: ActionOutcome?) {
+                displayed += "status $sourceName $id ${outcome ?: "sending"}"
+            }
         }
-        mirror = MirrorRepository(store, pairing, sender, { mirrorScheduled++ }, display, clock)
+        val executor = object : ActionExecutor {
+            override suspend fun dismiss(itemId: String): ActionOutcome {
+                executed += "dismiss $itemId"
+                return ActionOutcome.DONE
+            }
+
+            override suspend fun invoke(itemId: String, index: Int, title: String, text: String?): ActionOutcome {
+                executed += "invoke $itemId $index $title $text"
+                return ActionOutcome.DONE
+            }
+        }
+        mirror = MirrorRepository(store, pairing, sender, { mirrorScheduled++ }, display, executor, clock)
         messages = EncryptedMessages(store, sessions, api, pairing, clock, { from, text -> shown += from to text }, sender, mirror)
     }
 
@@ -479,14 +495,122 @@ class PairingRepositoryTest {
     private fun mirrorItem(key: String, title: String) = MirrorItem(Mirror.id(key), "com.example.chat", "Chat", title, "text", 1L)
 
     private fun openSent(send: kotlinx.serialization.json.JsonObject): MirrorBatch {
+        val payload = openPayload(send)
+        assertEquals(MIRROR_TYPE, payload.type)
+        return Mirror.decode(payload.body)!!
+    }
+
+    /** Opens a send to the tablet, the only recipient in these tests. */
+    private fun openPayload(send: kotlinx.serialization.json.JsonObject): mby.selfpush.core.crypto.Payload {
         val messageId = decoder.decode(send.getValue("message_id").jsonPrimitive.content)
         val item = send.getValue("envelopes").let { it as kotlinx.serialization.json.JsonArray }.single().jsonObject
         val opened = mby.selfpush.core.crypto.Envelopes.open(
             tablet, "dev_a", messageId, decoder.decode(item.getValue("body").jsonPrimitive.content),
             { if (it == "dev_a") myKeys else null }, now.epochSecond,
         ) as mby.selfpush.core.crypto.EnvelopeResult.Opened
-        assertEquals(MIRROR_TYPE, opened.envelope.payload.type)
-        return Mirror.decode(opened.envelope.payload.body)!!
+        return opened.envelope.payload
+    }
+
+    private var nextEnvelope = 100L
+
+    /** Puts a payload from the tablet in this device's mailbox. */
+    private fun deliverFromTablet(type: String, body: ByteArray) {
+        val me = mby.selfpush.core.crypto.PairedPeer("dev_a", myKeys!!)
+        val id = mby.selfpush.core.crypto.Envelopes.newMessageId()
+        val payload = mby.selfpush.core.crypto.Payload(type, body)
+        val sealed = mby.selfpush.core.crypto.Envelopes.seal(tablet, me, id, now.epochSecond, now.epochSecond + 3600, payload)
+        waiting.clear()
+        waiting += waitingEnvelope(nextEnvelope++, "dev_b", id, sealed)
+    }
+
+    private fun command(id: String, action: Int? = null, sentAt: Long = now.toEpochMilli(), text: String? = null) =
+        MirrorActions.encode(ActionCommand(id = id, item = Mirror.id("k1"), action = action, title = "Reply", text = text, sentAt = sentAt))
+            .encodeToByteArray()
+
+    private fun sentResult(): ActionResult {
+        val payload = openPayload(envelopeSends.last())
+        assertEquals(RESULT_TYPE, payload.type)
+        return MirrorActions.decodeResult(payload.body)!!
+    }
+
+    @Test
+    fun aCommandRunsOnceAndItsResultGoesBack() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
+        mirror.setSendEnabled(true)
+
+        deliverFromTablet(ACTION_TYPE, command("c1", action = 0, text = "on my way"))
+        messages.receive()
+        assertEquals(listOf("invoke ${Mirror.id("k1")} 0 Reply on my way"), executed.toList())
+        assertEquals(SyncOutcome.DONE, mirror.sendPending())
+        assertEquals(ActionResult(command = "c1", item = Mirror.id("k1"), outcome = ActionOutcome.DONE), sentResult())
+        assertTrue(store.data.first().mirror.outgoing.isEmpty())
+
+        // The same command again, in a new envelope: it doesn't run twice.
+        deliverFromTablet(ACTION_TYPE, command("c1", action = 0, text = "on my way"))
+        messages.receive()
+        assertEquals(1, executed.size)
+        // The reply text isn't kept.
+        assertFalse(store.raw().contains("on my way"))
+    }
+
+    @Test
+    fun lateOrUnpermittedCommandsAreRefusedWithoutRunning() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
+        mirror.setSendEnabled(true)
+
+        deliverFromTablet(ACTION_TYPE, command("late", sentAt = now.toEpochMilli() - 16 * 60 * 1000))
+        messages.receive()
+        mirror.sendPending()
+        assertEquals(ActionOutcome.EXPIRED, sentResult().outcome)
+
+        mirror.setAllowActions(false)
+        deliverFromTablet(ACTION_TYPE, command("off"))
+        messages.receive()
+        mirror.sendPending()
+        assertEquals(ActionOutcome.NOT_ALLOWED, sentResult().outcome)
+        assertTrue(executed.isEmpty())
+    }
+
+    @Test
+    fun aCommandInterruptedWhileRunningIsReportedUnknownAndNotRerun() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
+        mirror.setSendEnabled(true)
+        // As if the app stopped after recording the command and before finishing it.
+        store.updateData {
+            it.copy(mirror = it.mirror.copy(handled = mapOf("c1" to HandledCommand("dev_b", Mirror.id("k1"), null, now.epochSecond - 120))))
+        }
+        mirror.sendPending()
+        assertEquals(ActionOutcome.UNKNOWN, sentResult().outcome)
+
+        deliverFromTablet(ACTION_TYPE, command("c1"))
+        messages.receive()
+        assertTrue(executed.isEmpty())
+    }
+
+    @Test
+    fun aTapOnACopyGoesToItsPhoneAndTheResultShowsOnTheCopy() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
+        mirror.setShowFromOthers(true)
+        deliverFromTablet(MIRROR_TYPE, Mirror.encode(MirrorBatch(seq = 1, upserts = listOf(mirrorItem("k1", "chat")))))
+        messages.receive()
+
+        mirror.act("dev_b", "Tablet", Mirror.id("k1"), action = 0, title = "Reply", text = "hi")
+        assertEquals("status Tablet ${Mirror.id("k1")} sending", displayed.last())
+        assertEquals(SyncOutcome.DONE, mirror.sendPending())
+        val payload = openPayload(envelopeSends.last())
+        assertEquals(ACTION_TYPE, payload.type)
+        val sentCommand = MirrorActions.decodeCommand(payload.body)!!
+        assertEquals("hi", sentCommand.text)
+        assertEquals(0, sentCommand.action)
+
+        val answer = ActionResult(command = sentCommand.id, item = Mirror.id("k1"), outcome = ActionOutcome.GONE)
+        deliverFromTablet(RESULT_TYPE, MirrorActions.encode(answer).encodeToByteArray())
+        messages.receive()
+        assertEquals("status Tablet ${Mirror.id("k1")} GONE", displayed.last())
     }
 
     @Test
