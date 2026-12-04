@@ -135,7 +135,13 @@ Scope: Medium; keep the disposable spike separate from production clients.
 
 ## T2: Prove notification access
 
-- [ ] Complete
+- [x] Complete
+
+Done on 2026-12-04 (owner decision): checked on the Galaxy S20 FE, Android 17,
+with the test app in `spikes/android-notifications`; results in its README.
+Posting, updating, removal reasons, snapshots, dismiss, reply (also a real
+SMS), stale actions, revoked access and reboot all behaved as needed. One-time
+codes were not redacted on that phone. The Pixel 9 was not run as a listener.
 
 Description: Test opt-in Android notification listening and the available
 dismiss/reply actions using controlled notifications.
