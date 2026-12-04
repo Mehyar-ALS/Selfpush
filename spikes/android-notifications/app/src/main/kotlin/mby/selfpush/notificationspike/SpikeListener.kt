@@ -1,9 +1,11 @@
 package mby.selfpush.notificationspike
 
 import android.app.Notification
+import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -68,9 +70,25 @@ class SpikeListener : NotificationListenerService() {
             val results = Bundle().apply { inputs.forEach { putCharSequence(it.resultKey, text) } }
             RemoteInput.addResultsToIntent(inputs, intent, results)
             RemoteInput.setResultsSource(intent, RemoteInput.SOURCE_FREE_FORM_INPUT)
+            // Some apps reply through an activity. Since Android 14 the sender must
+            // allow it to start; Android still blocks it unless this app is in front.
+            val options = if (Build.VERSION.SDK_INT >= 34) {
+                ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                    .toBundle()
+            } else {
+                null
+            }
+            val kind = when {
+                Build.VERSION.SDK_INT < 31 -> "unknown"
+                action.actionIntent.isActivity -> "activity"
+                action.actionIntent.isBroadcast -> "broadcast"
+                action.actionIntent.isForegroundService || action.actionIntent.isService -> "service"
+                else -> "unknown"
+            }
             return try {
-                action.actionIntent.send(listener, 0, intent)
-                "sent"
+                action.actionIntent.send(listener, 0, intent, null, null, null, options)
+                "sent ($kind)"
             } catch (_: PendingIntent.CanceledException) {
                 "expired: the app cancelled the action"
             } catch (e: RuntimeException) {
