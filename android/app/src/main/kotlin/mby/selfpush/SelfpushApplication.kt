@@ -12,6 +12,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -20,6 +21,7 @@ import mby.selfpush.core.data.SessionRepository
 import mby.selfpush.core.model.SessionState
 import mby.selfpush.core.push.PushRegistrar
 import mby.selfpush.inbox.SystemIncomingNotifier
+import mby.selfpush.mirroring.MirroredNotifications
 import mby.selfpush.pairing.JoinedDeviceNotifications
 import mby.selfpush.share.DirectShareTargets
 
@@ -46,6 +48,9 @@ class SelfpushApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var joinedDevices: JoinedDeviceNotifications
 
+    @Inject
+    lateinit var mirrored: MirroredNotifications
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
@@ -67,6 +72,12 @@ class SelfpushApplication : Application(), Configuration.Provider {
                 .collect { signedIn ->
                     if (signedIn) pushRegistrar.refreshRegistration() else pushRegistrar.unregister()
                 }
+        }
+        // Mirrored notifications belong to the session; signing out removes them.
+        MainScope().launch {
+            sessions.state
+                .filter { it is SessionState.SignedOut }
+                .collect { mirrored.hideAll() }
         }
         // While any screen is visible, the live stream brings changes in at once.
         val process = ProcessLifecycleOwner.get()

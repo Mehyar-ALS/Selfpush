@@ -285,6 +285,24 @@ class MirrorRepository @Inject internal constructor(
         MirrorSettings(m.sendEnabled, m.allowedPackages, m.skipSilent, m.showFromOthers, m.recentPackages)
     }.distinctUntilChanged()
 
+    /** How many devices this one would mirror to. */
+    val pairedCount: Flow<Int> = store.data.map { it.pairedDevices.size }.distinctUntilChanged()
+
+    /** The listener saw [facts] posted or changed: mirror it, or remove it if it no longer qualifies. */
+    suspend fun observed(facts: NotificationFacts, ownPackage: String) {
+        if (facts.packageName != ownPackage) noticed(facts.packageName)
+        if (Mirror.accepts(settings.first(), facts, ownPackage)) posted(Mirror.item(facts)) else removed(Mirror.id(facts.key))
+    }
+
+    /** The notification with [key] is gone from the sending phone. */
+    suspend fun gone(key: String) = removed(Mirror.id(key))
+
+    /** Sends the full list of what should be mirrored now, after a reconnect or a settings change. */
+    suspend fun resync(active: List<NotificationFacts>, ownPackage: String) {
+        val current = settings.first()
+        snapshot(active.filter { Mirror.accepts(current, it, ownPackage) }.map(Mirror::item))
+    }
+
     suspend fun setSendEnabled(on: Boolean) = update { it.copy(sendEnabled = on) }
 
     suspend fun setAllowed(packageName: String, allowed: Boolean) = update {
@@ -299,7 +317,7 @@ class MirrorRepository @Inject internal constructor(
     }
 
     /** Records that [packageName] notified, at most every ten minutes, to order the app list. */
-    suspend fun noticed(packageName: String) {
+    internal suspend fun noticed(packageName: String) {
         val now = clock.millis()
         val last = store.data.first().mirror.recentPackages[packageName]
         if (last != null && now - last < 10 * 60 * 1000) return
@@ -311,24 +329,24 @@ class MirrorRepository @Inject internal constructor(
     }
 
     /** Queues a notification that may be mirrored and was posted or changed. */
-    suspend fun posted(item: MirrorItem) = queue { p, _ ->
+    internal suspend fun posted(item: MirrorItem) = queue { p, _ ->
         p.copy(upserts = p.upserts + (item.id to item), removes = p.removes - item.id)
     }
 
     /** Queues the removal of a notification, if the receivers were told about it. */
-    suspend fun removed(id: String) = queue { p, m ->
+    internal suspend fun removed(id: String) = queue { p, m ->
         if (id !in m.mirroredIds && id !in p.upserts) return@queue p
         p.copy(upserts = p.upserts - id, removes = if (id in m.mirroredIds) p.removes + id else p.removes)
     }
 
     /** Replaces everything queued with the full list of what should be mirrored now. */
-    suspend fun snapshot(items: List<MirrorItem>) = queue { _, m ->
+    internal suspend fun snapshot(items: List<MirrorItem>) = queue { _, m ->
         if (items.isEmpty() && m.mirroredIds.isEmpty()) return@queue MirrorPending()
         MirrorPending(snapshot = true, upserts = items.associateBy { it.id })
     }
 
     /** Sends what is queued. Called by the worker; RETRY asks it to try again later. */
-    suspend fun sendPending(): SyncOutcome = sendLock.withLock {
+    internal suspend fun sendPending(): SyncOutcome = sendLock.withLock {
         val start = store.data.first()
         if (start.session == null) return@withLock SyncOutcome.DONE
         val pending = start.mirror.pending

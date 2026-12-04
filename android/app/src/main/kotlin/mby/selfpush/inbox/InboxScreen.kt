@@ -84,9 +84,6 @@ fun InboxScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
-                actions = {
-                    TextButton(onClick = onOpenDevice) { Text(stringResource(R.string.device_title)) }
-                },
             )
         },
     ) { innerPadding ->

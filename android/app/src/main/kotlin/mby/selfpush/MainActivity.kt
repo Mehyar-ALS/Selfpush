@@ -23,6 +23,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // The tab bar draws its own color behind the gesture and button bar.
+        window.isNavigationBarContrastEnforced = false
         // A recreated activity still carries the original intent, which was already used.
         if (savedInstanceState == null) takeIntent(intent)
         setContent {

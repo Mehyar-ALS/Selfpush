@@ -1,5 +1,10 @@
 package mby.selfpush.navigation
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -8,21 +13,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.serialization.Serializable
+import mby.selfpush.R
 import mby.selfpush.RootViewModel
 import mby.selfpush.core.model.EnrollmentLink
 import mby.selfpush.core.model.SessionState
 import mby.selfpush.home.HomeScreen
 import mby.selfpush.inbox.InboxScreen
 import mby.selfpush.inbox.PushDetailScreen
+import mby.selfpush.mirroring.MirroringAppsScreen
+import mby.selfpush.mirroring.MirroringScreen
 import mby.selfpush.onboarding.OnboardingScreen
 import mby.selfpush.pairing.PairingScreen
 
@@ -42,6 +53,12 @@ data object Device : NavKey
 
 @Serializable
 data object Pairing : NavKey
+
+@Serializable
+data object Mirroring : NavKey
+
+@Serializable
+data object MirroringApps : NavKey
 
 /** Shows onboarding while signed out and the signed-in app otherwise. */
 @Composable
@@ -87,6 +104,18 @@ fun SelfpushApp(
     }
 }
 
+/** The app's top-level destinations, one tab each. */
+enum class Tab(val key: NavKey, @StringRes val label: Int, @DrawableRes val icon: Int) {
+    INBOX(Inbox, R.string.tab_inbox, R.drawable.ic_inbox),
+    MIRRORING(Mirroring, R.string.tab_mirroring, R.drawable.ic_notifications),
+    DEVICES(Device, R.string.tab_devices, R.drawable.ic_smartphone),
+}
+
+/**
+ * The signed-in app: a tab bar (a rail on large screens) over one back stack
+ * per tab. Back leaves a tab's own screens first, then returns to the inbox,
+ * the way out of the app.
+ */
 @Composable
 fun SelfpushNavDisplay(
     requestNotifications: Boolean,
@@ -95,42 +124,70 @@ fun SelfpushNavDisplay(
     onPushOpened: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val backStack = rememberNavBackStack(Inbox)
+    var tab by rememberSaveable { mutableStateOf(Tab.INBOX) }
+    val stacks = Tab.entries.associateWith { rememberNavBackStack(it.key) }
+    val stack = stacks.getValue(tab)
+
+    fun goBack() {
+        if (stack.size > 1) stack.removeLastOrNull() else tab = Tab.INBOX
+    }
 
     LaunchedEffect(openPush) {
         if (openPush != null) {
+            tab = Tab.INBOX
+            val inbox = stacks.getValue(Tab.INBOX)
             val key = PushDetail(openPush)
-            if (backStack.lastOrNull() != key) backStack.add(key)
+            if (inbox.lastOrNull() != key) inbox.add(key)
             onPushOpened()
         }
     }
 
-    NavDisplay(
-        backStack = backStack,
+    // Each tab keeps its own saved state and ViewModels while another tab is shown.
+    val entries = stacks.mapValues { (_, tabStack) ->
+        rememberDecoratedNavEntries(
+            backStack = tabStack,
+            entryDecorators = listOf(
+                rememberSaveableStateHolderNavEntryDecorator(),
+                rememberViewModelStoreNavEntryDecorator(),
+            ),
+            entryProvider = entryProvider {
+                entry<Inbox> {
+                    InboxScreen(
+                        requestNotifications = requestNotifications,
+                        onNotificationsRequested = onNotificationsRequested,
+                        onOpenPush = { stacks.getValue(Tab.INBOX).add(PushDetail(it)) },
+                        onOpenDevice = { tab = Tab.DEVICES },
+                    )
+                }
+                entry<PushDetail> { key -> PushDetailScreen(key.id, onBack = ::goBack) }
+                entry<Mirroring> {
+                    MirroringScreen(onOpenApps = { stacks.getValue(Tab.MIRRORING).add(MirroringApps) })
+                }
+                entry<MirroringApps> { MirroringAppsScreen(onBack = ::goBack) }
+                entry<Device> { HomeScreen(onOpenPairing = { stacks.getValue(Tab.DEVICES).add(Pairing) }) }
+                entry<Pairing> { PairingScreen(onBack = ::goBack) }
+            },
+        )
+    }
+    val shown = if (tab == Tab.INBOX) entries.getValue(Tab.INBOX) else entries.getValue(Tab.INBOX) + entries.getValue(tab)
+
+    NavigationSuiteScaffold(
         modifier = modifier,
-        onBack = { backStack.removeLastOrNull() },
-        // Each screen gets its own ViewModels, cleared when it leaves the back stack.
-        entryDecorators = listOf(
-            rememberSaveableStateHolderNavEntryDecorator(),
-            rememberViewModelStoreNavEntryDecorator(),
-        ),
-        entryProvider = entryProvider {
-            entry<Inbox> {
-                InboxScreen(
-                    requestNotifications = requestNotifications,
-                    onNotificationsRequested = onNotificationsRequested,
-                    onOpenPush = { backStack.add(PushDetail(it)) },
-                    onOpenDevice = { backStack.add(Device) },
+        navigationSuiteItems = {
+            Tab.entries.forEach { item ->
+                item(
+                    selected = item == tab,
+                    onClick = {
+                        // Selecting the open tab again goes back to its first screen.
+                        if (item == tab) stacks.getValue(item).let { s -> while (s.size > 1) s.removeLastOrNull() }
+                        tab = item
+                    },
+                    icon = { Icon(painterResource(item.icon), contentDescription = null) },
+                    label = { Text(stringResource(item.label)) },
                 )
             }
-            entry<PushDetail> { key -> PushDetailScreen(key.id, onBack = { backStack.removeLastOrNull() }) }
-            entry<Device> {
-                HomeScreen(
-                    onBack = { backStack.removeLastOrNull() },
-                    onOpenPairing = { backStack.add(Pairing) },
-                )
-            }
-            entry<Pairing> { PairingScreen(onBack = { backStack.removeLastOrNull() }) }
         },
-    )
+    ) {
+        NavDisplay(entries = shown, onBack = ::goBack)
+    }
 }
