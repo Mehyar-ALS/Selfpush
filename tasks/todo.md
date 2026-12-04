@@ -1047,8 +1047,9 @@ Decisions (owner, 2026-12-04):
   when the SMS screen opens and keeps nothing after it closes. New messages
   are kept for 24 hours, like mirrored notifications.
 - Every paired device; never the website.
-- While SMS sharing is on, mirroring skips the default SMS app, so a text
-  doesn't arrive twice.
+- SMS sharing doesn't change mirroring: the owner can keep the SMS app's
+  notifications mirrored as a fallback, or turn that app off in Mirroring ›
+  Apps (changed by the owner on 2026-12-04; first decided as skipping it).
 - Replies in a conversation and new messages to any number or contact.
   Contact names are read on the phone and never stored elsewhere.
 - Text only at first; a picture or other MMS part shows as a placeholder.
@@ -1061,6 +1062,79 @@ Decisions (owner, 2026-12-04):
 - Android limits: only the default SMS app can mark messages read or delete
   them, RCS chats can't be read, and sent texts appear in the phone's own SMS
   app.
+
+Decisions, second round (owner, 2026-12-04):
+- Split into T12a, T12b and T12c below, built in that order.
+- A new-text notification that contains a 4–8 digit code gets a **Copy
+  <code>** button.
+- When Android blocks the SMS permissions as a restricted setting, Selfpush
+  shows the three steps and a button to its App info page; the setup notes
+  also mention Obtainium, which avoids the block.
+- A reply goes from the SIM the conversation last used, a new message from
+  the phone's default SMS SIM, and a SIM button in the reply box switches.
+- Sent status is Sending, Sent or Failed with a reason; never Delivered,
+  since delivery reports can't be trusted (see `spikes/android-sms`).
+- The SMS tab lists conversations (name, last message, time, unread in bold)
+  and opens one as chat bubbles with a reply box; list and conversation side
+  by side on large screens.
+- Opening the tab fetches the 50 most recent conversations; a conversation
+  opens with its latest 100 messages and **Load older** fetches more.
+- While the phone doesn't answer, the tab shows "Asking <phone>…", and after
+  about 20 seconds "<phone> didn't answer: it may be offline or asleep" with
+  **Try again**; new texts from the last 24 hours still show.
+- With several sharing phones, a phone chooser sits at the top of the tab.
+
+Finding (2026-12-04): Android 17 hides a text that contains a one-time code
+from apps that read SMS and target API 37, for three hours after it arrives:
+the new-text broadcast is withheld and SMS store queries leave it out. The
+default SMS app, the assistant and companion-device apps are exempt; apps
+targeting API 36 or lower are not affected. Android 17 on the Galaxy S20 FE
+also hides codes from notification listeners, so mirroring can't carry them.
+Decision (owner): Selfpush targets API 36. If Android extends the rule to all
+apps, the fallback is making Selfpush the default SMS app.
+
+### T12a: Relay new texts with reply
+
+- [x] Complete
+
+The **Share SMS with my other phones** switch with its permission setup, new
+texts as notifications on the other devices with inline reply and Copy code,
+and replies sent from the right SIM with their status.
+
+Progress:
+- Built on 2026-12-04 (branch `docs/t12-plan`). Checked the same day with the
+  Galaxy S20 FE sharing and the Pixel 9 showing: Selfpush installed over adb
+  got the normal permission prompts; a text sent to the Samsung's UK SIM
+  appeared on the Pixel within seconds as a conversation notification
+  labelled with the phone and SIM ("SM-G780F dev · 3"), with Android's
+  suggested replies; an inline reply typed on the Pixel was sent from the
+  same SIM (stored as sent on SIM 1), the notification changed to "Sent from
+  SM-G780F dev", and the reply arrived on the Pixel as an SMS about two
+  seconds later. Copy code and the blocked-permission card were not tried on
+  the phones (code detection is covered by JVM tests).
+- A text with a code then never reached Selfpush on the Samsung, while
+  Pushbullet (the assistant there) saw it: the Android 17 rule above. Fixed
+  by targeting API 36 and by watching the SMS store as well as the new-text
+  broadcast (a WorkManager content trigger; a text found both ways is shared
+  once, and sharing starts after the newest stored text, never with the
+  history). Rechecked the same day: the code text reached the Pixel with
+  **Copy 12348**.
+- Tapping Copy and the blocked-permission card still need a check on the
+  phones.
+
+### T12b: Browse SMS conversations
+
+- [ ] Complete
+
+The SMS tab: conversations and messages fetched from the phone on demand,
+reply box with SIM button, list-detail on large screens, the phone chooser,
+and the waiting and offline states.
+
+### T12c: Send a new text
+
+- [ ] Complete
+
+**New message** to any number or contact, with contact search on the phone.
 
 Before implementation: investigate Android permissions, default SMS app and
 distribution-policy requirements, supported interactions, and privacy. SMS

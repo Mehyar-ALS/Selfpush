@@ -2,8 +2,12 @@ package mby.selfpush.mirroring
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,6 +65,12 @@ fun MirroringScreen(onOpenApps: () -> Unit, viewModel: MirroringViewModel = hilt
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var disclosure by rememberSaveable { mutableStateOf(false) }
+    var smsBlocked by rememberSaveable { mutableStateOf(false) }
+    val smsPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val granted = SMS_PERMISSIONS.all { result[it] == true || context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        smsBlocked = !granted
+        viewModel.setShareSms(granted)
+    }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     LifecycleResumeEffect(Unit) {
@@ -178,6 +188,37 @@ fun MirroringScreen(onOpenApps: () -> Unit, viewModel: MirroringViewModel = hilt
                 ),
             )
 
+            if (viewModel.smsCapable) {
+                val shared = settings.smsShared && ui.smsGranted
+                SettingsGroup(
+                    stringResource(R.string.sms_section),
+                    rows = listOf(
+                        {
+                            SettingsSwitchRow(
+                                stringResource(R.string.sms_share),
+                                checked = shared,
+                                supporting = stringResource(if (shared) R.string.sms_share_on else R.string.sms_share_help),
+                                onCheckedChange = { on ->
+                                    if (on) {
+                                        smsPermissions.launch((SMS_PERMISSIONS + SMS_OPTIONAL_PERMISSIONS).toTypedArray())
+                                    } else {
+                                        smsBlocked = false
+                                        viewModel.setShareSms(false)
+                                    }
+                                },
+                            )
+                        },
+                    ),
+                )
+                if (smsBlocked || (settings.smsShared && !ui.smsGranted)) {
+                    SmsBlockedCard(onOpenAppInfo = {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                        )
+                    })
+                }
+            }
+
             SettingsGroup(
                 stringResource(R.string.mirror_show_section),
                 rows = listOf(
@@ -226,6 +267,34 @@ fun MirroringScreen(onOpenApps: () -> Unit, viewModel: MirroringViewModel = hilt
                 TextButton(onClick = { disclosure = false }) { Text(stringResource(R.string.mirror_disclosure_cancel)) }
             },
         )
+    }
+}
+
+/**
+ * Android refused the SMS permissions. For an app installed from a file it
+ * does so without asking, as a "restricted setting", until the user allows it.
+ */
+@Composable
+private fun SmsBlockedCard(onOpenAppInfo: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ),
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                Icon(painterResource(R.drawable.ic_warning), contentDescription = null, modifier = Modifier.size(24.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.sms_blocked_title), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.sms_blocked_body), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            FilledTonalButton(onClick = onOpenAppInfo, modifier = Modifier.align(Alignment.End)) {
+                Text(stringResource(R.string.sms_blocked_open))
+            }
+        }
     }
 }
 

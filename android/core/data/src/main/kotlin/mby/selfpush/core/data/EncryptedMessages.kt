@@ -48,6 +48,7 @@ class EncryptedMessages @Inject internal constructor(
     private val notifier: EncryptedMessageNotifier,
     private val sender: EnvelopeSender,
     private val mirror: MirrorRepository,
+    private val sms: SmsRepository,
 ) : EnvelopeReceiver {
     private val receiveLock = Mutex()
 
@@ -124,6 +125,9 @@ class EncryptedMessages @Inject internal constructor(
                             MIRROR_TYPE -> mirror.received(from, trust.name(from), opened.payload.body)
                             ACTION_TYPE -> mirror.command(from, opened.payload.body)
                             RESULT_TYPE -> mirror.result(from, trust.name(from), opened.payload.body)
+                            SMS_TYPE -> sms.received(from, trust.name(from), opened.payload.body)
+                            SMS_SEND_TYPE -> sms.command(from, opened.payload.body)
+                            SMS_STATUS_TYPE -> sms.status(from, trust.name(from), opened.payload.body)
                         }
                     }
                 }

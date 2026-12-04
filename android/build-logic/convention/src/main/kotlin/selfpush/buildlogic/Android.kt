@@ -14,7 +14,12 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 // Compose 1.13 needs compileSdk 37.1 or newer, so compile against 37.2.
 internal const val COMPILE_SDK = 37
 internal const val COMPILE_SDK_MINOR = 2
-internal const val TARGET_SDK = 37
+// Target Android 16, not 17: apps targeting API 37 can't see a text with a
+// one-time code for three hours (SMS_RECEIVED is withheld and SMS store
+// queries are filtered), which would defeat SMS sharing (T12). Keep this at 36
+// unless Selfpush becomes the default SMS app or another exemption applies;
+// see tasks/todo.md, T12.
+internal const val TARGET_SDK = 36
 internal const val MIN_SDK = 29
 internal const val BUILD_TOOLS = "37.0.0"
 internal val JAVA_VERSION = JavaVersion.VERSION_17
