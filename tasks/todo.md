@@ -762,8 +762,9 @@ Progress:
   Pair devices screen plus receiving during sync, with deduplication,
   discarded-envelope count, and a notification. JVM, Go and Robolectric
   tests cover tampering, forged senders, wrong recipients, expiry, repeats,
-  and envelopes from a device accepted later. Not yet run on phones: send a
-  test message from each phone to the other.
+  and envelopes from a device accepted later. Checked on 2026-12-04 on the
+  two phones (dev build 71e9bb4): a test message sent from each phone
+  reached the other.
 - Next: T8, notification mirroring, on top of the envelopes.
 
 Description: Choose a maintained cryptographic implementation and define the
