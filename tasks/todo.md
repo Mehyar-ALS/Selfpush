@@ -1062,6 +1062,50 @@ Decisions (owner, 2026-12-04):
   them, RCS chats can't be read, and sent texts appear in the phone's own SMS
   app.
 
+Decisions, second round (owner, 2026-12-04):
+- Split into T12a, T12b and T12c below, built in that order.
+- A new-text notification that contains a 4–8 digit code gets a **Copy
+  <code>** button.
+- When Android blocks the SMS permissions as a restricted setting, Selfpush
+  shows the three steps and a button to its App info page; the setup notes
+  also mention Obtainium, which avoids the block.
+- A reply goes from the SIM the conversation last used, a new message from
+  the phone's default SMS SIM, and a SIM button in the reply box switches.
+- Sent status is Sending, Sent or Failed with a reason; never Delivered,
+  since delivery reports can't be trusted (see `spikes/android-sms`).
+- The SMS tab lists conversations (name, last message, time, unread in bold)
+  and opens one as chat bubbles with a reply box; list and conversation side
+  by side on large screens.
+- Opening the tab fetches the 50 most recent conversations; a conversation
+  opens with its latest 100 messages and **Load older** fetches more.
+- While the phone doesn't answer, the tab shows "Asking <phone>…", and after
+  about 20 seconds "<phone> didn't answer: it may be offline or asleep" with
+  **Try again**; new texts from the last 24 hours still show.
+- With several sharing phones, a phone chooser sits at the top of the tab.
+
+### T12a: Relay new texts with reply
+
+- [ ] Complete
+
+The **Share SMS with my other phones** switch with its permission setup, new
+texts as notifications on the other devices with inline reply and Copy code,
+replies sent from the right SIM with their status, and mirroring skipping the
+default SMS app while sharing is on.
+
+### T12b: Browse SMS conversations
+
+- [ ] Complete
+
+The SMS tab: conversations and messages fetched from the phone on demand,
+reply box with SIM button, list-detail on large screens, the phone chooser,
+and the waiting and offline states.
+
+### T12c: Send a new text
+
+- [ ] Complete
+
+**New message** to any number or contact, with contact search on the phone.
+
 Before implementation: investigate Android permissions, default SMS app and
 distribution-policy requirements, supported interactions, and privacy. SMS
 content uses the T7 Android-to-Android encryption; it is never shown in the web
