@@ -60,7 +60,7 @@ Galaxy S20 FE (SM-G780F), Android 17, 2026-12-04, access granted with adb:
 | --- | --- |
 | 1. Connect | Connected at once and listed a snapshot of the 9 active notifications. |
 | 2. Post, update, remove | `posted`, `updated` (same key), `removed (app-cancelled)`; adb-posted notifications behave the same. Android adds its own group summary (`g:Aggregate_AlertingSection`) once an app has several notifications; it is reported as a separate notification with no title or text. |
-| 3. Dismiss | **Dismiss** in the app: `removed (listener-cancelled)`. A swipe in the shade is not checked yet. |
+| 3. Dismiss | **Dismiss** in the app: `removed (listener-cancelled)`. A swipe in the shade works as expected (checked by the owner). |
 | 4. Reply | Sent; the test app received the text and updated its notification. |
 | 5. Stale action | The cancelled reply intent is reported as expired and nothing is sent. A missing notification is rejected before anything is sent (in code; not separately triggered). |
 | 6. One-time codes | Not redacted: the listener read "Your verification code is 482913" from both the app and adb. This phone does not seem to run the Android 15 OTP redaction for listeners, so mirrored notifications can carry codes here. |
@@ -70,4 +70,4 @@ Galaxy S20 FE (SM-G780F), Android 17, 2026-12-04, access granted with adb:
 
 Every notification, including the test app's own, reported visibility `private`: that is Android's default when an app doesn't set one, so "private" means "hide the content on a locked screen", not "sensitive". The listener sees no difference between a sensitive message and an ordinary one.
 
-Still to run: a swipe in the shade, a messaging app's reply, a reboot, and the Pixel 9.
+Still to run: a messaging app's reply, a reboot, and the Pixel 9.

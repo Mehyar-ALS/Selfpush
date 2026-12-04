@@ -825,6 +825,14 @@ Progress:
   removed the Pixel's copy. The Pixel's notification assistant filed the
   copy under Silent › Suggested; Android 17 classifies notifications itself,
   so a copy may not alert even when its channel would.
+- Checked on 2026-12-04 with a real SMS: with the Samsung's Messaging app
+  (`com.android.messaging`) chosen, an incoming SMS appeared on the Pixel as
+  an alerting notification labelled "Messaging · SM-G780F", sender as title
+  and message as text. Selfpush's icon stands in because that app isn't on
+  the Pixel.
+- After rebooting the Pixel, a test notification from the Samsung appeared
+  on it within about 9 seconds without opening Selfpush. Copies shown before
+  the reboot were gone: Android clears notifications on restart.
 
 Description: Relay encrypted notification state for apps chosen on the phone.
 
