@@ -11,6 +11,14 @@
         android:name="android.hardware.camera"
         android:required="false" />
 
+    <!-- Lists the apps with a launcher icon, to choose which ones to mirror. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <!-- Backup stays off until a slice decides what can be restored safely:
          credentials are wrapped with Keystore keys that never leave the
          device, so a restored copy could not be decrypted anyway. -->
@@ -67,6 +75,18 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+
+        <!-- Notification mirroring (T8). Android binds it only after the user
+             grants notification access in its settings. -->
+        <service
+            android:name=".mirroring.MirrorListenerService"
+            android:exported="true"
+            android:label="@string/mirror_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <!-- WorkManager starts on demand with Hilt's worker factory
              (SelfpushApplication), not through App Startup. -->

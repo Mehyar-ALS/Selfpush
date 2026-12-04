@@ -807,6 +807,25 @@ Scope: Medium; protocol review may identify prerequisite work.
 
 - [ ] Complete
 
+Progress:
+- Built on 2026-12-04 (branch `feat/t8-mirroring`): a tab bar (Inbox ·
+  Mirroring · Devices, a rail on large screens) and colors from the phone's
+  theme on Android 12 and newer; the Mirroring tab and app list; a
+  notification listener that queues changes and a worker that seals them as
+  numbered batches (payload type `notifications`, 24-hour expiry) to every
+  paired device; receivers apply batches in order, drop late ones, and show
+  each copy in a channel per sending phone until it is removed there or a day
+  passes. A snapshot after every reconnect or settings change removes copies
+  whose removal was missed; pausing sends an empty one. JVM tests cover the
+  filter, batch splitting, ordering and the encrypted send and receive.
+- Checked on 2026-12-04 on the Galaxy S20 FE (sending) and the Pixel 9
+  (showing), both Android 17: the disclosure opens Android's access page for
+  Selfpush, the app list loads, a test notification appeared on the Pixel
+  under "From SM-G780F" within seconds, and snoozing it on the Samsung
+  removed the Pixel's copy. The Pixel's notification assistant filed the
+  copy under Silent › Suggested; Android 17 classifies notifications itself,
+  so a copy may not alert even when its channel would.
+
 Description: Relay encrypted notification state for apps chosen on the phone.
 
 Decisions (owner, 2026-12-04):

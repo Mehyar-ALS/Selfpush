@@ -232,4 +232,60 @@
     <!-- Notifications -->
     <string name="channel_incoming">Pushes</string>
     <string name="channel_incoming_description">Notes, links and files sent to this phone</string>
+
+    <!-- Tabs -->
+    <string name="tab_inbox">Inbox</string>
+    <string name="tab_mirroring">Mirroring</string>
+    <string name="tab_devices">Devices</string>
+
+    <!-- Notification mirroring -->
+    <string name="mirror_listener_label">Selfpush notification mirroring</string>
+    <string name="mirror_status_intro">See this phone\'s notifications on your other phones. They are end-to-end encrypted: the server can\'t read them.</string>
+    <plurals name="mirror_status_on">
+        <item quantity="one">Mirroring notifications from %1$d chosen apps to %2$d phone. End-to-end encrypted.</item>
+        <item quantity="other">Mirroring notifications from %1$d chosen apps to %2$d phones. End-to-end encrypted.</item>
+    </plurals>
+    <string name="mirror_status_unsupported">This phone can\'t share its notifications: Android 10 doesn\'t allow it on low-memory phones. It can still show notifications from your other phones.</string>
+    <string name="mirror_status_not_paired">Pair this phone with another one first, on the Devices tab. Only paired phones receive mirrored notifications.</string>
+    <string name="mirror_status_no_access">Notification access is off, so nothing is being sent.</string>
+    <string name="mirror_status_grant">Turn on access</string>
+    <string name="mirror_status_no_apps">No apps are chosen yet, so nothing is being sent.</string>
+    <string name="mirror_status_choose">Choose apps</string>
+    <string name="mirror_send_section">Send from this phone</string>
+    <string name="mirror_send">Mirror notifications</string>
+    <string name="mirror_send_on">On. Turn off to pause; your chosen apps are kept.</string>
+    <string name="mirror_send_off">Off</string>
+    <string name="mirror_apps">Apps</string>
+    <string name="mirror_apps_none">None chosen</string>
+    <plurals name="mirror_apps_chosen">
+        <item quantity="one">%d chosen</item>
+        <item quantity="other">%d chosen</item>
+    </plurals>
+    <string name="mirror_skip_silent">Skip silent notifications</string>
+    <string name="mirror_skip_silent_help">Notifications that arrive without sound stay on this phone</string>
+    <string name="mirror_test">Send a test notification</string>
+    <string name="mirror_test_help">Posts one here; it should appear on your other phones</string>
+    <string name="mirror_test_posted">Test notification posted. Check your other phones.</string>
+    <string name="mirror_test_off">Turn on Mirror notifications and notification access first.</string>
+    <string name="mirror_test_notifications_off">Allow Selfpush to show notifications first.</string>
+    <string name="mirror_show_section">Show on this phone</string>
+    <string name="mirror_show">Show notifications from my other phones</string>
+    <string name="mirror_show_help">They disappear when they are cleared on the phone that sent them</string>
+    <string name="mirror_sound">Sound and vibration</string>
+    <string name="mirror_sound_help">Each phone has its own setting in Android</string>
+    <string name="mirror_disclosure_title">Allow notification access</string>
+    <string name="mirror_disclosure_body">Selfpush will read the notifications of the apps you choose (app name, title and text) and send them, end-to-end encrypted, to your paired phones. Nothing else is read, the server can\'t read what it relays, and copies disappear once you clear the notification here.\n\nOn the next screen, allow access for Selfpush.</string>
+    <string name="mirror_disclosure_continue">Continue</string>
+    <string name="mirror_disclosure_cancel">Not now</string>
+    <string name="mirror_apps_search">Search apps</string>
+    <string name="mirror_apps_recent">Recently notified</string>
+    <string name="mirror_apps_all">All apps</string>
+    <string name="mirror_apps_no_match">No apps match.</string>
+    <string name="mirror_from">%1$s · %2$s</string>
+    <string name="mirror_private">New notification from %1$s</string>
+    <string name="mirror_test_title">Selfpush test</string>
+    <string name="mirror_test_text">If mirroring works, this notification also appears on your other phones.</string>
+    <string name="channel_mirror_test">Mirroring test</string>
+    <string name="channel_group_mirrored">Mirrored notifications</string>
+    <string name="channel_mirror_from">From %1$s</string>
 </resources>

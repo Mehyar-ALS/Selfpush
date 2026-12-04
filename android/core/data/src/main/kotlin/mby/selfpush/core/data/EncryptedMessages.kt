@@ -46,6 +46,8 @@ class EncryptedMessages @Inject internal constructor(
     private val pairing: PairingRepository,
     private val clock: Clock,
     private val notifier: EncryptedMessageNotifier,
+    private val sender: EnvelopeSender,
+    private val mirror: MirrorRepository,
 ) : EnvelopeReceiver {
     private val receiveLock = Mutex()
 
@@ -66,22 +68,9 @@ class EncryptedMessages @Inject internal constructor(
             is PairingOutcome.Failed -> return r
             is PairingOutcome.Success -> r.value
         }
-        if (trust.accepted.isEmpty()) return PairingOutcome.Failed(PairingError.NO_RECIPIENTS)
-        val now = clock.millis() / 1000
-        val messageId = Envelopes.newMessageId()
-        val expiresAt = now + TEST_LIFETIME_SECONDS
-        val payload = Payload(TEST_TYPE, text.encodeToByteArray())
-        val envelopes = trust.accepted.map { (id, keys) ->
-            id to Envelopes.seal(trust.identity, PairedPeer(id, keys), messageId, now, expiresAt, payload)
-        }
-        // A retry repeats the exact same bytes, so the server stores the send once.
-        var result = sessions.authenticated { api.sendEnvelopes(it, messageId, expiresAt, envelopes) }
-        if (result is ApiResult.NetworkError) result = sessions.authenticated { api.sendEnvelopes(it, messageId, expiresAt, envelopes) }
-        return when {
-            result is ApiResult.Success -> PairingOutcome.Success(trust.accepted.keys.map(trust::name))
-            result is ApiResult.HttpError && result.code == "RECIPIENT_UNAVAILABLE" ->
-                PairingOutcome.Failed(PairingError.PEER_UNAVAILABLE)
-            else -> PairingOutcome.Failed(PairingError.UNAVAILABLE)
+        return when (val sent = sender.send(trust, TEST_TYPE, text.encodeToByteArray(), TEST_LIFETIME_SECONDS)) {
+            is PairingOutcome.Failed -> sent
+            is PairingOutcome.Success -> PairingOutcome.Success(trust.accepted.keys.map(trust::name))
         }
     }
 
@@ -129,16 +118,46 @@ class EncryptedMessages @Inject internal constructor(
                         )
                     }
                     if (fresh && show) notifier.testMessage(trust.name(opened.senderId), text)
+                    if (fresh && opened.payload.type == MIRROR_TYPE) {
+                        mirror.received(opened.senderId, trust.name(opened.senderId), opened.payload.body)
+                    }
                 }
             }
             sessions.authenticated { api.ackEnvelope(it, envelope.id) }
         }
     }
 
-    private companion object {
+    internal companion object {
         const val TEST_TYPE = "test"
         const val TEST_LIFETIME_SECONDS = 24L * 60 * 60
         const val MAX_MESSAGES = 20
         val encoder: Base64.Encoder = Base64.getUrlEncoder().withoutPadding()
+    }
+}
+
+/** Seals one payload to every accepted device and stores all envelopes or none. */
+internal class EnvelopeSender @Inject constructor(
+    private val sessions: SessionRepository,
+    private val api: mby.selfpush.core.network.SelfpushApi,
+    private val clock: Clock,
+) {
+    suspend fun send(trust: Trust, type: String, body: ByteArray, lifetimeSeconds: Long): PairingOutcome<Unit> {
+        if (trust.accepted.isEmpty()) return PairingOutcome.Failed(PairingError.NO_RECIPIENTS)
+        val now = clock.millis() / 1000
+        val messageId = Envelopes.newMessageId()
+        val expiresAt = now + lifetimeSeconds
+        val payload = Payload(type, body)
+        val envelopes = trust.accepted.map { (id, keys) ->
+            id to Envelopes.seal(trust.identity, PairedPeer(id, keys), messageId, now, expiresAt, payload)
+        }
+        // A retry repeats the exact same bytes, so the server stores the send once.
+        var result = sessions.authenticated { api.sendEnvelopes(it, messageId, expiresAt, envelopes) }
+        if (result is ApiResult.NetworkError) result = sessions.authenticated { api.sendEnvelopes(it, messageId, expiresAt, envelopes) }
+        return when {
+            result is ApiResult.Success -> PairingOutcome.Success(Unit)
+            result is ApiResult.HttpError && result.code == "RECIPIENT_UNAVAILABLE" ->
+                PairingOutcome.Failed(PairingError.PEER_UNAVAILABLE)
+            else -> PairingOutcome.Failed(PairingError.UNAVAILABLE)
+        }
     }
 }

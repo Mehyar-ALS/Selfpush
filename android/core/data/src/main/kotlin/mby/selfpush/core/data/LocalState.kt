@@ -32,6 +32,8 @@ internal data class LocalState(
     val seenEnvelopes: List<SeenEnvelope> = emptyList(),
     /** Envelopes that failed their checks and were discarded. */
     val rejectedEnvelopes: Int = 0,
+    /** Notification mirroring settings, queue and receive order. Cleared with the session. */
+    val mirror: StoredMirror = StoredMirror(),
 )
 
 @Serializable
