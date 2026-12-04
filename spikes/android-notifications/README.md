@@ -70,4 +70,6 @@ Galaxy S20 FE (SM-G780F), Android 17, 2026-12-04, access granted with adb:
 
 Every notification, including the test app's own, reported visibility `private`: that is Android's default when an app doesn't set one, so "private" means "hide the content on a locked screen", not "sensitive". The listener sees no difference between a sensitive message and an ordinary one.
 
-Still to run: a messaging app's reply, a reboot, and the Pixel 9.
+Still to run: a reboot of the sending phone (the Pixel 9 reboot only checked receiving), and the Pixel 9 as a listener.
+
+For T9: a reply action that opens an activity only works while Selfpush is in front, because Android lets an app start activities from the background only in narrow cases. A reply sent from another phone arrives while Selfpush is in the background, so it can drive broadcast and service actions (most chat apps) but not activity ones like this SMS app's; T9 must detect those (`PendingIntent.isActivity`, API 31) and report them as unsupported instead of failing silently.
