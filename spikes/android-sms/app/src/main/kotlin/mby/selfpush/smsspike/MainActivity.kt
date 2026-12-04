@@ -55,7 +55,8 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_NUMBER
         }
         column.addView(sim)
-        column.addView(button("Send a test SMS") { confirmSend() })
+        column.addView(button("Send a test SMS") { confirmSend(report = true) })
+        column.addView(button("Send without a delivery report") { confirmSend(report = false) })
         log = TextView(this).apply { setTextIsSelectable(true) }
         column.addView(log)
         setContentView(ScrollView(this).apply { addView(column, MATCH_PARENT, WRAP_CONTENT) })
@@ -94,18 +95,18 @@ class MainActivity : Activity() {
         observing = true
     }
 
-    private fun confirmSend() {
+    private fun confirmSend(report: Boolean) {
         val to = number.text.toString().trim()
         if (to.isEmpty()) return
         AlertDialog.Builder(this)
             .setTitle("Send a real SMS")
             .setMessage("This sends \"Selfpush SMS spike test\" to the number you typed. Use one of your own; your carrier may charge for it.")
-            .setPositiveButton("Send") { _, _ -> send(to) }
+            .setPositiveButton("Send") { _, _ -> send(to, report) }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    private fun send(to: String) {
+    private fun send(to: String, report: Boolean) {
         if (!SmsFacts.granted(this, android.Manifest.permission.SEND_SMS)) {
             EventLog.add("send: no SEND_SMS")
             return
@@ -121,9 +122,9 @@ class MainActivity : Activity() {
         try {
             manager.sendTextMessage(
                 to, null, "Selfpush SMS spike test",
-                result(SendResultReceiver.STAGE_SENT, 1), result(SendResultReceiver.STAGE_DELIVERED, 2),
+                result(SendResultReceiver.STAGE_SENT, 1), if (report) result(SendResultReceiver.STAGE_DELIVERED, 2) else null,
             )
-            EventLog.add("send: handed to Android, to #${SmsFacts.tag(to)}, SIM id ${chosen ?: "default"}")
+            EventLog.add("send: handed to Android, to #${SmsFacts.tag(to)}, SIM id ${chosen ?: "default"}, delivery report ${if (report) "asked" else "not asked"}")
         } catch (e: RuntimeException) {
             EventLog.add("send failed: ${e.javaClass.simpleName}")
         }
