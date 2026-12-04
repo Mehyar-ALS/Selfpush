@@ -86,6 +86,10 @@ internal data class HandledSend(val from: String, val to: String, val outcome: S
 internal data class StoredSms(
     val shareEnabled: Boolean = false,
     val handled: Map<String, HandledSend> = emptyMap(),
+    /** The newest message in the phone's SMS store that was looked at. */
+    val lastStoreId: Long = 0,
+    /** Fingerprints of recently forwarded texts to when they were seen, so a text found twice goes once. */
+    val forwarded: Map<String, Long> = emptyMap(),
 )
 
 /** Shows texts from other phones and how replies to them went. Implemented by the app. */
@@ -122,6 +126,15 @@ internal object SmsWire {
     const val RUNNING_SECONDS = 5L * 60
     const val MAX_TEXT = 2000
 
+    /** How long a forwarded text's fingerprint is kept. */
+    const val REMEMBER_SECONDS = 24L * 60 * 60
+
+    /** Identifies a text without keeping it: the sender, its timestamp and a hash of the text. */
+    fun fingerprint(address: String, sentAtMillis: Long, text: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest("$address\n$sentAtMillis\n$text".encodeToByteArray())
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest.copyOf(16))
+    }
+
     fun encode(text: SmsText): String = Mirror.json.encodeToString(SmsText.serializer(), text)
 
     fun encode(command: SmsSendCommand): String = Mirror.json.encodeToString(SmsSendCommand.serializer(), command)
@@ -154,20 +167,57 @@ class SmsRepository @Inject internal constructor(
     /** Whether this phone shares its SMS with the paired devices. */
     val shareEnabled: Flow<Boolean> = store.data.map { it.sms.shareEnabled }.distinctUntilChanged()
 
-    suspend fun setShareEnabled(on: Boolean) {
-        store.updateData { it.copy(sms = it.sms.copy(shareEnabled = on)) }
+    /**
+     * Turns sharing on or off. [newestStoreId] is the newest message already
+     * in the phone's SMS store: only texts after it are shared.
+     */
+    suspend fun setShareEnabled(on: Boolean, newestStoreId: Long = 0) {
+        store.updateData { it.copy(sms = it.sms.copy(shareEnabled = on, lastStoreId = if (on) newestStoreId else 0, forwarded = emptyMap())) }
     }
 
-    /** A text arrived on this phone: send it to every paired device, if sharing is on. */
-    suspend fun incoming(address: String, name: String?, text: String, atMillis: Long, sim: Int?, simName: String?) {
+    /** Where to continue reading the phone's SMS store, or null when not sharing. */
+    suspend fun storePosition(): Long? = store.data.first().sms.takeIf { it.shareEnabled }?.lastStoreId
+
+    /**
+     * A text arrived on this phone, seen either as Android announced it or in
+     * the SMS store. [sentAtMillis] is the sender's timestamp, the same in
+     * both. While sharing is on, it goes to every paired device, once.
+     */
+    suspend fun incoming(
+        address: String,
+        name: String?,
+        text: String,
+        sentAtMillis: Long,
+        sim: Int?,
+        simName: String?,
+        storeId: Long? = null,
+    ) {
         val now = clock.millis() / 1000
+        val key = SmsWire.fingerprint(address, sentAtMillis, text)
         val sms = SmsText(
             id = MirrorActions.newId(), address = address, name = name, text = text.take(SmsWire.MAX_TEXT),
-            at = atMillis, sim = sim, simName = simName,
+            at = sentAtMillis, sim = sim, simName = simName,
         )
-        if (enqueue(Outgoing(null, SMS_TYPE, SmsWire.encode(sms), now + SMS_LIFETIME_SECONDS), requireSharing = true)) {
-            scheduler.send()
+        val out = Outgoing(null, SMS_TYPE, SmsWire.encode(sms), now + SMS_LIFETIME_SECONDS)
+        var queued = false
+        store.updateData { state ->
+            val s = state.sms
+            if (state.session == null || !s.shareEnabled) return@updateData state
+            val forwarded = s.forwarded.filterValues { it >= now - SmsWire.REMEMBER_SECONDS }
+            val position = maxOf(s.lastStoreId, storeId ?: 0)
+            if (key in forwarded) return@updateData state.copy(sms = s.copy(forwarded = forwarded, lastStoreId = position))
+            queued = true
+            state.copy(
+                sms = s.copy(forwarded = forwarded + (key to now), lastStoreId = position),
+                mirror = state.mirror.copy(outgoing = state.mirror.outgoing + out),
+            )
         }
+        if (queued) scheduler.send()
+    }
+
+    /** The SMS store was read up to [storeId] without anything to share. */
+    suspend fun storeRead(storeId: Long) {
+        store.updateData { it.copy(sms = it.sms.copy(lastStoreId = maxOf(it.sms.lastStoreId, storeId))) }
     }
 
     /** The user replied on this device to a text from [sourceId]'s phone. */
@@ -256,10 +306,10 @@ class SmsRepository @Inject internal constructor(
     }
 
     /** Queues a payload in the relay queue that the mirroring worker sends. */
-    private suspend fun enqueue(out: Outgoing, requireSharing: Boolean = false): Boolean {
+    private suspend fun enqueue(out: Outgoing): Boolean {
         var queued = false
         store.updateData { state ->
-            if (state.session == null || (requireSharing && !state.sms.shareEnabled)) return@updateData state
+            if (state.session == null) return@updateData state
             queued = true
             state.copy(mirror = state.mirror.copy(outgoing = state.mirror.outgoing + out))
         }

@@ -1,12 +1,8 @@
 package mby.selfpush.sms
 
-import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.ContactsContract
 import android.provider.Telephony
 import android.telephony.SubscriptionManager
 import dagger.hilt.EntryPoint
@@ -44,30 +40,10 @@ class SmsIncomingReceiver : BroadcastReceiver() {
         val result = goAsync()
         scope.launch {
             try {
-                sms.incoming(address, contactName(app, address), text, at, sim, simName(app, sim))
+                sms.incoming(address, SmsLookup.contactName(app, address), text, at, sim, SmsLookup.simName(app, sim))
             } finally {
                 result.finish()
             }
-        }
-    }
-
-    private fun contactName(context: Context, address: String): String? {
-        if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
-        val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(address))
-        return context.contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)
-            ?.use { if (it.moveToFirst()) it.getString(0) else null }
-    }
-
-    /** The SIM's name, only when the phone has more than one. */
-    private fun simName(context: Context, sim: Int?): String? {
-        if (sim == null) return null
-        if (context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return null
-        val subscriptions = context.getSystemService(SubscriptionManager::class.java)
-        return try {
-            val active = subscriptions.activeSubscriptionInfoList.orEmpty()
-            if (active.size < 2) null else active.firstOrNull { it.subscriptionId == sim }?.displayName?.toString()
-        } catch (_: SecurityException) {
-            null
         }
     }
 

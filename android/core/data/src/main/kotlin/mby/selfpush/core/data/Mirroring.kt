@@ -65,7 +65,7 @@ data class MirrorSettings(
     val recentPackages: Map<String, Long> = emptyMap(),
     /** Let paired phones dismiss this phone's notifications and use their buttons. */
     val allowActions: Boolean = true,
-    /** SMS sharing is on, so the default SMS app's notifications aren't mirrored as well. */
+    /** This phone shares its SMS (T12). */
     val smsShared: Boolean = false,
 )
 
@@ -109,8 +109,6 @@ class NotificationFacts(
     /** Buttons that run without opening a screen, so another phone can use them. */
     val actions: List<MirrorAction> = emptyList(),
     val clearable: Boolean = true,
-    /** From the phone's default SMS app. */
-    val defaultSms: Boolean = false,
 )
 
 /** One batch of changes from a sender; [seq] orders batches from the same sender. */
@@ -164,7 +162,6 @@ internal object Mirror {
         if (!settings.sendEnabled) return false
         val chosen = if (facts.packageName == ownPackage) facts.isTest else facts.packageName in settings.allowedPackages
         return chosen &&
-            !(settings.smsShared && facts.defaultSms) &&
             !facts.ongoing &&
             !facts.groupSummary &&
             !(settings.skipSilent && facts.silent && !facts.isTest) &&

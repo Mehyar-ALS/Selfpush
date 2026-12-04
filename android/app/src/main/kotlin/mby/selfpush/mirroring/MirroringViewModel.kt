@@ -21,7 +21,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import mby.selfpush.core.data.MirrorRepository
+import androidx.work.ExistingWorkPolicy
 import mby.selfpush.core.data.SmsRepository
+import mby.selfpush.sms.SmsStoreWatcher
 import mby.selfpush.core.data.MirrorSettings
 
 /** Why mirroring from this phone isn't working, or null when it is. */
@@ -78,7 +80,9 @@ class MirroringViewModel @Inject constructor(
     /** Sharing turns on only once Android allows the SMS permissions. */
     fun setShareSms(on: Boolean) = viewModelScope.launch {
         smsAccess.value = smsGranted()
-        sms.setShareEnabled(on && smsAccess.value)
+        val share = on && smsAccess.value
+        sms.setShareEnabled(share, if (share) SmsStoreWatcher.newestId(context) else 0)
+        if (share) SmsStoreWatcher.watch(context, ExistingWorkPolicy.REPLACE) else SmsStoreWatcher.stop(context)
     }
 
     private fun smsGranted() = SMS_PERMISSIONS.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }

@@ -23,6 +23,9 @@ import mby.selfpush.core.push.PushRegistrar
 import mby.selfpush.inbox.SystemIncomingNotifier
 import mby.selfpush.mirroring.MirroredNotifications
 import mby.selfpush.sms.SmsNotifications
+import mby.selfpush.sms.SmsStoreWatcher
+import mby.selfpush.core.data.SmsRepository
+import androidx.work.ExistingWorkPolicy
 import mby.selfpush.pairing.JoinedDeviceNotifications
 import mby.selfpush.share.DirectShareTargets
 
@@ -55,6 +58,9 @@ class SelfpushApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var sharedTexts: SmsNotifications
 
+    @Inject
+    lateinit var sms: SmsRepository
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
@@ -62,6 +68,18 @@ class SelfpushApplication : Application(), Configuration.Provider {
         super.onCreate()
         notifier.createChannel()
         joinedDevices.createChannel()
+        // Keeps watching the SMS store across restarts while this phone shares its texts.
+        MainScope().launch {
+            sms.shareEnabled.distinctUntilChanged().collect { on ->
+                if (on) {
+                    // Sharing from before the store was watched: start after the newest text.
+                    if (sms.storePosition() == 0L) sms.storeRead(SmsStoreWatcher.newestId(this@SelfpushApplication))
+                    SmsStoreWatcher.watch(this@SelfpushApplication, ExistingWorkPolicy.KEEP)
+                } else {
+                    SmsStoreWatcher.stop(this@SelfpushApplication)
+                }
+            }
+        }
         MainScope().launch {
             sessions.state.filterNot { it is SessionState.Loading }
                 .collect { shareTargets.refresh() }

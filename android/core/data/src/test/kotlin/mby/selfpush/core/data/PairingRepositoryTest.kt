@@ -724,8 +724,13 @@ class PairingRepositoryTest {
         sms.incoming("+4915100000000", "Anna", "not shared", 1L, 2, "MEDIONmobile")
         assertTrue(store.data.first().mirror.outgoing.isEmpty())
 
-        sms.setShareEnabled(true)
+        sms.setShareEnabled(true, newestStoreId = 40)
+        assertEquals(40L, sms.storePosition())
         sms.incoming("+4915100000000", "Anna", "Your code is 482913", 1L, 2, "MEDIONmobile")
+        // The same text found again in the SMS store isn't sent twice, but moves the position on.
+        sms.incoming("+4915100000000", "Anna", "Your code is 482913", 1L, 2, "MEDIONmobile", storeId = 41)
+        assertEquals(1, store.data.first().mirror.outgoing.size)
+        assertEquals(41L, sms.storePosition())
         assertEquals(SyncOutcome.DONE, mirror.sendPending())
         val payload = openPayload(envelopeSends.last())
         assertEquals(SMS_TYPE, payload.type)
