@@ -1092,6 +1092,18 @@ texts as notifications on the other devices with inline reply and Copy code,
 replies sent from the right SIM with their status, and mirroring skipping the
 default SMS app while sharing is on.
 
+Progress:
+- Built on 2026-12-04 (branch `docs/t12-plan`). Checked the same day with the
+  Galaxy S20 FE sharing and the Pixel 9 showing: Selfpush installed over adb
+  got the normal permission prompts; a text sent to the Samsung's UK SIM
+  appeared on the Pixel within seconds as a conversation notification
+  labelled with the phone and SIM ("SM-G780F dev · 3"), with Android's
+  suggested replies; an inline reply typed on the Pixel was sent from the
+  same SIM (stored as sent on SIM 1), the notification changed to "Sent from
+  SM-G780F dev", and the reply arrived on the Pixel as an SMS about two
+  seconds later. Copy code and the blocked-permission card were not tried on
+  the phones (code detection is covered by JVM tests).
+
 ### T12b: Browse SMS conversations
 
 - [ ] Complete
