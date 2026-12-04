@@ -54,11 +54,17 @@ private const val LATE_MILLIS = 100_000L
  * seconds, and an answer that comes later is still returned. Null when there
  * was none at all or the app is signed out.
  */
-private suspend fun SmsRepository.request(phoneId: String, thread: Long?, before: Long?, onNoAnswer: () -> Unit): SmsReply? = coroutineScope {
+internal suspend fun SmsRepository.request(
+    phoneId: String,
+    thread: Long?,
+    before: Long?,
+    search: String? = null,
+    onNoAnswer: () -> Unit,
+): SmsReply? = coroutineScope {
     val id = CompletableDeferred<String>()
     // Listen before asking, so even an instant answer is caught.
     val reply = async(start = CoroutineStart.UNDISPATCHED) { replies.first { it.from == phoneId && it.queryId == id.await() } }
-    val asked = ask(phoneId, thread, before)
+    val asked = ask(phoneId, thread, before, search)
     if (asked == null) {
         reply.cancel()
         return@coroutineScope null

@@ -92,6 +92,10 @@ class PairingRepositoryTest {
         override fun messages(thread: Long, before: Long?, limit: Int) =
             storeMessages?.filter { before == null || it.at < before }?.take(limit)
 
+        override fun contacts(search: String, limit: Int) =
+            listOf(SmsContact("Anna", "+4915100000000", "Mobile"), SmsContact("Ben", "+447700900000"))
+                .filter { it.name.contains(search, ignoreCase = true) || it.number.contains(search) }.take(limit)
+
         override fun sims() = listOf(SmsSim(1, "Three"), SmsSim(2, "MEDIONmobile"))
 
         override fun defaultSim() = 1
@@ -901,6 +905,12 @@ class PairingRepositoryTest {
         assertEquals(got.last().id + 1, older.messages!!.first().id)
 
         assertEquals(SmsAnswerOutcome.EXPIRED, ask(SmsQuery(id = "q4", sentAt = now.toEpochMilli() - 3 * 60 * 1000)).outcome)
+
+        // A search answers with matching contacts only.
+        val found = ask(SmsQuery(id = "q5", search = "ann", sentAt = now.toEpochMilli()))
+        assertEquals(listOf(SmsContact("Anna", "+4915100000000", "Mobile")), found.contacts)
+        assertNull(found.conversations)
+        assertFalse(store.raw().contains("Anna"))
         assertFalse(store.raw().contains("yyyy"))
     }
 

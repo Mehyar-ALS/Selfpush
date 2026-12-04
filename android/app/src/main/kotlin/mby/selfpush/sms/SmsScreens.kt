@@ -33,6 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -83,15 +85,34 @@ import mby.selfpush.core.data.SmsOutcome
 @Composable
 fun SmsListScreen(
     selectedThread: Long?,
+    detailOpen: Boolean,
     onOpen: (phoneId: String, conversation: SmsConversation) -> Unit,
+    onNewMessage: (phoneId: String) -> Unit,
     viewModel: SmsListViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val phoneName = ui.phone?.name.orEmpty()
 
+    // Back from a conversation or a new message: what was sent there shows in the list.
+    var wasOpen by rememberSaveable { mutableStateOf(detailOpen) }
+    LaunchedEffect(detailOpen) {
+        if (wasOpen && !detailOpen) viewModel.refresh()
+        wasOpen = detailOpen
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { TopAppBar(title = { Text(stringResource(R.string.sms_title)) }) },
+        floatingActionButton = {
+            val phone = ui.phone
+            if (phone != null && ui.answer != PhoneAnswer.NotAllowed) {
+                ExtendedFloatingActionButton(
+                    onClick = { onNewMessage(phone.id) },
+                    icon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
+                    text = { Text(stringResource(R.string.sms_new_message)) },
+                )
+            }
+        },
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
             if (ui.phones.size > 1) {
@@ -109,7 +130,7 @@ fun SmsListScreen(
                         empty = stringResource(R.string.sms_no_conversations, phoneName),
                         onRetry = viewModel::refresh,
                     )
-                    else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
                         if (ui.answer == PhoneAnswer.NoAnswer || ui.answer == PhoneAnswer.NotAllowed) {
                             item(key = "problem") { ProblemBanner(ui.answer, phoneName, viewModel::refresh) }
                         }
@@ -176,7 +197,7 @@ private fun ConversationRow(conversation: SmsConversation, selected: Boolean, on
 }
 
 @Composable
-private fun Avatar(title: String) {
+internal fun Avatar(title: String) {
     Box(
         Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
         contentAlignment = Alignment.Center,
@@ -192,7 +213,7 @@ private fun Avatar(title: String) {
 
 /** Shown instead of a list: asking, no answer, not allowed, or nothing there. */
 @Composable
-private fun WaitingOrEmpty(answer: PhoneAnswer, phoneName: String, empty: String, onRetry: () -> Unit) {
+internal fun WaitingOrEmpty(answer: PhoneAnswer, phoneName: String, empty: String, onRetry: () -> Unit) {
     // Scrollable, so pull to refresh works on it too.
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         item {
@@ -354,7 +375,7 @@ private fun messageFooter(message: SmsMessage): String {
 }
 
 @Composable
-private fun sentFooter(sent: SentHere): String = when (sent.outcome) {
+internal fun sentFooter(sent: SentHere): String = when (sent.outcome) {
     null -> stringResource(R.string.sms_state_sending)
     SmsOutcome.SENT -> stringResource(R.string.sms_state_sent)
     SmsOutcome.FAILED -> stringResource(R.string.sms_state_failed_reason, stringResource(failureReason(sent.code)))
@@ -372,7 +393,7 @@ internal fun failureReason(code: Int?) = when (code) {
 }
 
 @Composable
-private fun Bubble(text: String, mine: Boolean, mms: Boolean, footer: String) {
+internal fun Bubble(text: String, mine: Boolean, mms: Boolean, footer: String) {
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
@@ -408,13 +429,14 @@ private fun Bubble(text: String, mine: Boolean, mms: Boolean, footer: String) {
 }
 
 @Composable
-private fun ReplyBar(
+internal fun ReplyBar(
     draft: String,
     onDraft: (String) -> Unit,
     phone: SharingPhone?,
     sim: Int?,
     onSim: (Int) -> Unit,
     onSend: () -> Unit,
+    canSend: Boolean = true,
 ) {
     val simName = phone?.sims?.firstOrNull { it.id == sim }?.name
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -464,7 +486,7 @@ private fun ReplyBar(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
             Spacer(Modifier.size(4.dp))
-            FilledIconButton(onClick = onSend, enabled = draft.isNotBlank() && phone != null) {
+            FilledIconButton(onClick = onSend, enabled = canSend && draft.isNotBlank() && phone != null) {
                 Icon(painterResource(R.drawable.ic_send), contentDescription = stringResource(R.string.sms_send))
             }
         }
