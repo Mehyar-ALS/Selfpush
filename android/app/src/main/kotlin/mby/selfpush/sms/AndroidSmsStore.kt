@@ -3,6 +3,8 @@ package mby.selfpush.sms
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.ContactsContract
 import android.provider.Telephony
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
@@ -13,6 +15,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
+import mby.selfpush.core.data.SmsContact
 import mby.selfpush.core.data.SmsConversation
 import mby.selfpush.core.data.SmsMessage
 import mby.selfpush.core.data.SmsMessageState
@@ -127,6 +130,30 @@ class AndroidSmsStore @Inject constructor(
         resolver.query(
             "content://mms/part".toUri(), arrayOf("text"), "mid = ? AND ct = ?", arrayOf(id.toString(), "text/plain"), null,
         )?.use { c -> buildString { while (c.moveToNext()) c.getString(0)?.let(::append) } }.orEmpty()
+
+    override fun contacts(search: String, limit: Int): List<SmsContact> {
+        if (!granted(Manifest.permission.READ_CONTACTS)) return emptyList()
+        val found = LinkedHashMap<String, SmsContact>()
+        context.contentResolver.query(
+            Uri.withAppendedPath(ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI, Uri.encode(search)),
+            arrayOf(
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ContactsContract.CommonDataKinds.Phone.TYPE,
+                ContactsContract.CommonDataKinds.Phone.LABEL,
+            ),
+            null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC",
+        )?.use { c ->
+            while (c.moveToNext() && found.size < limit) {
+                val number = c.getString(1) ?: continue
+                val name = c.getString(0) ?: number
+                val label = ContactsContract.CommonDataKinds.Phone.getTypeLabel(context.resources, c.getInt(2), c.getString(3)).toString()
+                // The same number saved twice shows once.
+                found.putIfAbsent(name + "\n" + number.filter { it.isDigit() || it == '+' }, SmsContact(name, number, label))
+            }
+        }
+        return found.values.toList()
+    }
 
     override fun sims(): List<SmsSim> {
         if (!granted(Manifest.permission.READ_PHONE_STATE)) return emptyList()

@@ -42,6 +42,7 @@ import mby.selfpush.mirroring.MirroringAppsScreen
 import mby.selfpush.mirroring.MirroringScreen
 import mby.selfpush.onboarding.OnboardingScreen
 import mby.selfpush.pairing.PairingScreen
+import mby.selfpush.sms.NewMessageScreen
 import mby.selfpush.sms.SmsListScreen
 import mby.selfpush.sms.SmsPlaceholder
 import mby.selfpush.sms.SmsThreadScreen
@@ -76,6 +77,10 @@ data object SmsList : NavKey
 /** A conversation of sharing phone [phoneId]; [title] is its contact name or number. */
 @Serializable
 data class SmsThread(val phoneId: String, val thread: Long, val address: String, val title: String, val sim: Int?) : NavKey
+
+/** A text to any number or contact, sent from sharing phone [phoneId]. */
+@Serializable
+data class NewSms(val phoneId: String) : NavKey
 
 /** Shows onboarding while signed out and the signed-in app otherwise. */
 @Composable
@@ -160,7 +165,7 @@ fun SelfpushNavDisplay(
     val listDetail = rememberListDetailSceneStrategy<NavKey>(directive = directive)
     // A conversation on a phone takes the whole screen, like a messaging app; the keyboard sits under the reply box.
     val navigation = rememberNavigationSuiteScaffoldState()
-    val hideNavigation = tab == Tab.SMS && !twoPane && stack.lastOrNull() is SmsThread
+    val hideNavigation = tab == Tab.SMS && !twoPane && (stack.lastOrNull() is SmsThread || stack.lastOrNull() is NewSms)
     LaunchedEffect(hideNavigation) {
         if (hideNavigation) navigation.hide() else navigation.show()
     }
@@ -205,6 +210,11 @@ fun SelfpushNavDisplay(
                     val smsStack = stacks.getValue(Tab.SMS)
                     SmsListScreen(
                         selectedThread = (smsStack.lastOrNull() as? SmsThread)?.thread,
+                        detailOpen = smsStack.size > 1,
+                        onNewMessage = { phoneId ->
+                            while (smsStack.size > 1) smsStack.removeLastOrNull()
+                            smsStack.add(NewSms(phoneId))
+                        },
                         onOpen = { phoneId, conversation ->
                             val key = SmsThread(
                                 phoneId, conversation.thread, conversation.address, conversation.name ?: conversation.address, conversation.sim,
@@ -214,6 +224,9 @@ fun SelfpushNavDisplay(
                             smsStack.add(key)
                         },
                     )
+                }
+                entry<NewSms>(metadata = ListDetailSceneStrategy.detailPane()) { key ->
+                    NewMessageScreen(phoneId = key.phoneId, showBack = !twoPane, onBack = ::goBack)
                 }
                 entry<SmsThread>(metadata = ListDetailSceneStrategy.detailPane()) { key ->
                     SmsThreadScreen(

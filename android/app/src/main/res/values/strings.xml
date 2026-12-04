@@ -338,6 +338,14 @@
     <string name="sms_state_expired">Not sent: the phone was offline too long</string>
     <string name="sms_state_unknown">Might not have been sent</string>
     <string name="sms_back">Back</string>
+    <string name="sms_new_message">New message</string>
+    <string name="sms_to_hint">To: name or number</string>
+    <string name="sms_to_recipient">To: %1$s</string>
+    <string name="sms_remove_recipient">Remove recipient</string>
+    <string name="sms_searching">Searching contacts on %1$s…</string>
+    <string name="sms_no_contacts">No contacts on %1$s match</string>
+    <string name="sms_write_to_number">Text %1$s</string>
+    <string name="sms_write_to_number_help">Write the message below</string>
     <string name="mirror_action_dismiss">Dismiss</string>
     <string name="mirror_status_sending">Sending to %1$s…</string>
     <string name="mirror_status_gone">Not done: it\'s gone on %1$s</string>

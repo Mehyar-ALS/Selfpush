@@ -66,13 +66,21 @@ data class SmsMessage(
     val mms: Boolean = false,
 )
 
-/** Asks for the recent conversations when [thread] is null, otherwise for that conversation's messages before [before]. */
+/** A contact's phone number on the sharing phone; [label] is its type there, such as Mobile. */
+@Serializable
+data class SmsContact(val name: String, val number: String, val label: String? = null)
+
+/**
+ * Asks for contacts matching [search] when it is set; otherwise for the recent
+ * conversations when [thread] is null, or that conversation's messages before [before].
+ */
 @Serializable
 internal data class SmsQuery(
     val v: Int = 1,
     val id: String,
     val thread: Long? = null,
     val before: Long? = null,
+    val search: String? = null,
     val sentAt: Long,
 )
 
@@ -95,6 +103,7 @@ internal data class SmsAnswer(
     val outcome: SmsAnswerOutcome,
     val conversations: List<SmsConversation>? = null,
     val messages: List<SmsMessage>? = null,
+    val contacts: List<SmsContact>? = null,
     val more: Boolean = false,
     val sims: List<SmsSim>? = null,
     val defaultSim: Int? = null,
@@ -115,6 +124,7 @@ data class SmsReply(
     val conversations: List<SmsConversation>,
     val messages: List<SmsMessage>,
     val more: Boolean,
+    val contacts: List<SmsContact> = emptyList(),
 )
 
 /** How a text sent from this device went, by the command id [SmsRepository.reply] returned. */
@@ -128,6 +138,9 @@ interface SmsStore {
     /** Up to [limit] messages of [thread] older than [before] (all when null), newest first. */
     fun messages(thread: Long, before: Long?, limit: Int): List<SmsMessage>?
 
+    /** Up to [limit] phone numbers of contacts whose name or number matches [search]; empty when contacts can't be read. */
+    fun contacts(search: String, limit: Int): List<SmsContact>
+
     fun sims(): List<SmsSim>
 
     fun defaultSim(): Int?
@@ -137,6 +150,8 @@ internal object SmsBrowse {
     const val CONVERSATIONS = 50
     const val MESSAGES = 100
     const val SNIPPET = 120
+    const val CONTACTS = 20
+    const val MAX_SEARCH = 64
 
     /** Room for the envelope's own fields under [mby.selfpush.core.crypto.Envelopes.MAX_BODY_SIZE]. */
     const val MAX_ANSWER_BYTES = 15 * 1024
@@ -165,7 +180,9 @@ internal object SmsBrowse {
             if (encoded.encodeToByteArray().size <= MAX_ANSWER_BYTES) return encoded
             val conversations = current.conversations.orEmpty()
             val messages = current.messages.orEmpty()
+            val contacts = current.contacts.orEmpty()
             current = when {
+                contacts.size > 1 -> current.copy(contacts = contacts.dropLast(maxOf(1, contacts.size / 4)))
                 messages.size > 1 -> current.copy(messages = messages.dropLast(maxOf(1, messages.size / 4)), more = true)
                 conversations.size > 1 -> current.copy(conversations = conversations.dropLast(maxOf(1, conversations.size / 4)), more = true)
                 // One message too long for an envelope: keep its start.

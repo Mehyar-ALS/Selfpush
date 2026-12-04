@@ -320,8 +320,10 @@ class SmsRepository @Inject internal constructor(
      * conversation's messages older than [before]. Returns the question's id
      * its answer comes back under in [replies], or null when signed out.
      */
-    suspend fun ask(phoneId: String, thread: Long? = null, before: Long? = null): String? {
-        val query = SmsQuery(id = MirrorActions.newId(), thread = thread, before = before, sentAt = clock.millis())
+    suspend fun ask(phoneId: String, thread: Long? = null, before: Long? = null, search: String? = null): String? {
+        val query = SmsQuery(
+            id = MirrorActions.newId(), thread = thread, before = before, search = search?.take(SmsBrowse.MAX_SEARCH), sentAt = clock.millis(),
+        )
         val now = clock.millis() / 1000
         if (!enqueue(Outgoing(phoneId, SMS_QUERY_TYPE, SmsBrowse.encode(query), now + SMS_QUERY_LIFETIME_SECONDS))) return null
         scheduler.send()
@@ -374,6 +376,11 @@ class SmsRepository @Inject internal constructor(
 
     private fun look(query: SmsQuery): SmsAnswer {
         val notAllowed = SmsAnswer(query = query.id, outcome = SmsAnswerOutcome.NOT_ALLOWED)
+        if (query.search != null) {
+            val search = query.search.take(SmsBrowse.MAX_SEARCH).trim()
+            val contacts = if (search.isEmpty()) emptyList() else smsStore.contacts(search, SmsBrowse.CONTACTS)
+            return SmsAnswer(query = query.id, outcome = SmsAnswerOutcome.OK, contacts = contacts.take(SmsBrowse.CONTACTS))
+        }
         return if (query.thread == null) {
             val found = smsStore.conversations(SmsBrowse.CONVERSATIONS + 1) ?: return notAllowed
             SmsAnswer(
@@ -405,7 +412,10 @@ class SmsRepository @Inject internal constructor(
             SmsAnswerOutcome.EXPIRED -> Unit
         }
         replyFlow.emit(
-            SmsReply(from, answer.query, answer.outcome, answer.conversations.orEmpty(), answer.messages.orEmpty(), answer.more),
+            SmsReply(
+                from, answer.query, answer.outcome, answer.conversations.orEmpty(), answer.messages.orEmpty(), answer.more,
+                answer.contacts.orEmpty(),
+            ),
         )
     }
 

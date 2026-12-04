@@ -1152,6 +1152,16 @@ Progress:
 
 **New message** to any number or contact, with contact search on the phone.
 
+Progress:
+- Built on 2026-12-04 (branch `feat/t12c-new-message`), not yet checked on
+  the phones. **New message** on the SMS list opens a To field: typing two
+  or more characters searches the sharing phone's contacts (name or number,
+  up to 20 numbers, answered like other questions and kept in memory only);
+  choosing one, or typing a number, enables Send. The text goes from the
+  phone's default SMS SIM unless the SIM button picks another, and shows
+  Sending, Sent or Not sent. After the first send the recipient is fixed;
+  back on the list, it asks the phone again so the new conversation shows.
+
 Before implementation: investigate Android permissions, default SMS app and
 distribution-policy requirements, supported interactions, and privacy. SMS
 content uses the T7 Android-to-Android encryption; it is never shown in the web
