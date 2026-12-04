@@ -830,6 +830,9 @@ Progress:
   an alerting notification labelled "Messaging · SM-G780F", sender as title
   and message as text. Selfpush's icon stands in because that app isn't on
   the Pixel.
+- After rebooting the Pixel, a test notification from the Samsung appeared
+  on it within about 9 seconds without opening Selfpush. Copies shown before
+  the reboot were gone: Android clears notifications on restart.
 
 Description: Relay encrypted notification state for apps chosen on the phone.
 
