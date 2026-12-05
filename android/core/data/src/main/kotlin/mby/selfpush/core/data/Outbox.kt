@@ -41,6 +41,10 @@ class OutboxRepository @Inject internal constructor(
     suspend fun otherDevices(): List<AccountDevice>? =
         (sessions.authenticated { api.otherDevices(it) } as? ApiResult.Success)?.value
 
+    /** Stores [color] for [deviceId] on the server, for all the account's devices. */
+    suspend fun setDeviceColor(deviceId: String, color: String): Boolean =
+        sessions.authenticated { api.setDeviceColor(it, deviceId, color) } is ApiResult.Success
+
     /** Queues [push] and returns once it is stored. Returns false when signed out. */
     suspend fun send(push: OutgoingPush, target: SendTarget): Boolean {
         if (sessions.state.first() !is SessionState.SignedIn) return false

@@ -5,7 +5,8 @@ import java.net.URISyntaxException
 import java.time.Instant
 
 /** One of the account's active devices, as a place to send to. */
-data class AccountDevice(val id: String, val name: String)
+/** Another device of the account; [color] is the one all the account's devices show it in, null until one is chosen. */
+data class AccountDevice(val id: String, val name: String, val color: String? = null)
 
 /** Where a push from this phone goes. */
 sealed interface SendTarget {

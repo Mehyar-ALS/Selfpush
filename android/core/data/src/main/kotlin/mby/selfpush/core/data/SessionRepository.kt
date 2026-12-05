@@ -180,6 +180,7 @@ class SessionRepository @Inject internal constructor(
                     signOutReason = reason,
                     accountDisabled = false,
                     shareTargetColors = emptyMap(),
+                    unsentShareTargetColors = emptySet(),
                     // Without the sealed blob the private keys are gone for good.
                     crypto = null,
                     cryptoProblem = null,

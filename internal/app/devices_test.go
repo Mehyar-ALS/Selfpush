@@ -568,3 +568,35 @@ func TestCryptoPublicKeysRequireCanonicalUnpaddedBase64URL(t *testing.T) {
 		t.Fatalf("trailing data = %d %s", response.Code, response.Body)
 	}
 }
+
+func TestDeviceColor(t *testing.T) {
+	f := mustFixture(t, t.TempDir(), "")
+	alice, bob := f.signIn("alice"), f.signIn("bob")
+	phone, tablet := f.enroll(alice, "Phone"), f.enroll(alice, "Tablet")
+	laptop := f.enroll(bob, "Laptop")
+	path := "/api/v1/devices/" + phone.Device.ID + "/color"
+	color := func() string {
+		return decode[deviceJSON](t, f.api("GET", "/api/v1/devices/"+phone.Device.ID, nil, alice, "")).Color
+	}
+	if color() != "" {
+		t.Fatal("a new device has no color")
+	}
+	// Another of the user's devices sets it, and every device sees it.
+	if w := f.api("PUT", path, map[string]string{"color": "red"}, "", tablet.Token); w.Code != http.StatusNoContent {
+		t.Fatalf("set by tablet = %d %s", w.Code, w.Body)
+	}
+	if color() != "red" || !strings.Contains(f.api("GET", "/api/v1/devices", nil, "", phone.Token).Body.String(), `"color":"red"`) {
+		t.Fatal("color not listed")
+	}
+	if w := f.api("PUT", path, map[string]string{"color": "teal"}, alice, ""); w.Code != http.StatusNoContent || color() != "teal" {
+		t.Fatalf("set by web session = %d", w.Code)
+	}
+	for _, body := range []any{map[string]string{"color": "#ff0000"}, map[string]string{"color": ""}, "red"} {
+		if w := f.api("PUT", path, body, "", tablet.Token); w.Code != http.StatusBadRequest || errorCode(t, w) != "INVALID_COLOR" {
+			t.Fatalf("%v = %d %s", body, w.Code, w.Body)
+		}
+	}
+	if w := f.api("PUT", path, map[string]string{"color": "blue"}, "", laptop.Token); w.Code != http.StatusNotFound || color() != "teal" {
+		t.Fatalf("another user's device = %d", w.Code)
+	}
+}

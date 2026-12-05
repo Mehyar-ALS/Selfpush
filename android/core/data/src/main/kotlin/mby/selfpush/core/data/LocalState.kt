@@ -17,7 +17,10 @@ internal data class LocalState(
     val signOutReason: SignOutReason? = null,
     val accountDisabled: Boolean = false,
     val push: StoredPush = StoredPush(),
+    /** The color of each other device, as last read from the server or chosen here. */
     val shareTargetColors: Map<String, String> = emptyMap(),
+    /** Devices whose color was chosen here and hasn't reached the server yet. */
+    val unsentShareTargetColors: Set<String> = emptySet(),
     /** SHA-256 of the last enrollment key that worked, so a replayed link doesn't refill a spent key. */
     val usedKeyHash: String? = null,
     /** This enrollment's end-to-end encryption keys; cleared with the session. */

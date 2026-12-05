@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -43,6 +44,7 @@ type deviceJSON struct {
 	CreatedAt      time.Time `json:"created_at"`
 	LastSeenAt     time.Time `json:"last_seen_at"`
 	PushRegistered bool      `json:"push_registered"`
+	Color          string    `json:"color,omitempty"`
 	Current        bool      `json:"current,omitempty"`
 }
 
@@ -64,6 +66,7 @@ func (a *Auth) registerDevices(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/devices", a.handleListDevices)
 	mux.HandleFunc("GET /api/v1/devices/{id}", a.handleGetDevice)
 	mux.HandleFunc("DELETE /api/v1/devices/{id}", a.handleRevokeDevice)
+	mux.HandleFunc("PUT /api/v1/devices/{id}/color", a.handlePutDeviceColor)
 	mux.HandleFunc("PUT /api/v1/devices/{id}/push-endpoint", a.handlePutPushEndpoint)
 	mux.HandleFunc("DELETE /api/v1/devices/{id}/push-endpoint", a.handleDeletePushEndpoint)
 	a.registerCrypto(mux)
@@ -140,7 +143,7 @@ func (a *Auth) requireWebSession(w http.ResponseWriter, r *http.Request) *User {
 
 func toDeviceJSON(d Device, current *Device) deviceJSON {
 	return deviceJSON{ID: d.ID, Name: d.Name, CreatedAt: d.CreatedAt.UTC(), LastSeenAt: d.LastSeenAt.UTC(),
-		PushRegistered: d.PushRegistered, Current: current != nil && current.ID == d.ID}
+		PushRegistered: d.PushRegistered, Color: d.Color, Current: current != nil && current.ID == d.ID}
 }
 
 func (a *Auth) rateLimitedEnrollment(w http.ResponseWriter, r *http.Request, userID string) bool {
@@ -276,6 +279,34 @@ func (a *Auth) handleGetDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, toDeviceJSON(d, p.device))
+}
+
+// handlePutDeviceColor lets any of the user's devices, or a web session, set
+// the color every device of the account shows a device in.
+func (a *Auth) handlePutDeviceColor(w http.ResponseWriter, r *http.Request) {
+	p := a.authenticateAPI(w, r)
+	if p == nil {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+	var req struct {
+		Color string `json:"color"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !slices.Contains(deviceColors, req.Color) {
+		writeError(w, http.StatusBadRequest, "INVALID_COLOR", "Send a JSON object with color, one of "+strings.Join(deviceColors, ", "))
+		return
+	}
+	id := r.PathValue("id")
+	switch err := a.setDeviceColor(r.Context(), p.user.ID, id, req.Color); {
+	case errors.Is(err, errNotFound):
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Device not found")
+	case err != nil:
+		a.serverError(w, "set device color", err)
+	default:
+		// Open apps refresh their device list on the hint.
+		a.live.notify(p.user.ID)
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // handleRevokeDevice lets a web session revoke any of its user's devices and

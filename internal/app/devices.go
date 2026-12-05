@@ -47,7 +47,13 @@ type Device struct {
 	LastSeenAt time.Time
 	// PushRegistered reports whether the device has a UnifiedPush endpoint.
 	PushRegistered bool
+	// Color is the one of deviceColors the account's devices show this
+	// device in, or empty when none was chosen.
+	Color string
 }
+
+// deviceColors are the colors a device can be given, by the names the apps use.
+var deviceColors = []string{"emerald", "blue", "purple", "pink", "red", "orange", "gold", "teal", "slate"}
 
 type Enrollment struct {
 	ID        string
@@ -245,12 +251,12 @@ func (a *Auth) deviceForToken(ctx context.Context, token string) (*Device, *User
 	return &d, &u, nil
 }
 
-const deviceColumns = "id, name, created_at, last_seen_at, push_endpoint IS NOT NULL"
+const deviceColumns = "id, name, created_at, last_seen_at, push_endpoint IS NOT NULL, coalesce(color, '')"
 
 func scanDevice(row interface{ Scan(...any) error }) (Device, error) {
 	var d Device
 	var created, lastSeen int64
-	err := row.Scan(&d.ID, &d.Name, &created, &lastSeen, &d.PushRegistered)
+	err := row.Scan(&d.ID, &d.Name, &created, &lastSeen, &d.PushRegistered, &d.Color)
 	d.CreatedAt, d.LastSeenAt = time.Unix(created, 0), time.Unix(lastSeen, 0)
 	return d, err
 }
@@ -280,6 +286,22 @@ func (a *Auth) getDevice(ctx context.Context, userID, id string) (Device, error)
 		return Device{}, errNotFound
 	}
 	return d, err
+}
+
+// setDeviceColor gives one of the user's devices a color from deviceColors.
+func (a *Auth) setDeviceColor(ctx context.Context, userID, id, color string) error {
+	res, err := a.db.ExecContext(ctx, `UPDATE devices SET color = ?
+		WHERE id = ? AND user_id = ? AND revoked_at IS NULL`, color, id, userID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		if err == nil {
+			err = errNotFound
+		}
+		return err
+	}
+	return nil
 }
 
 // revokeDevice is idempotent for devices that are already revoked. Revoked

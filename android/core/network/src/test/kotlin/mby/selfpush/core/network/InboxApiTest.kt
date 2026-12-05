@@ -151,13 +151,25 @@ class InboxApiTest {
             200,
             """{"devices":[{"id":"dev_1","name":"Phone","current":true},
                            {"id":"dev_2","name":"Laptop","push_registered":true,"current":false},
-                           {"id":"dev_3","name":"Tablet"}]}""",
+                           {"id":"dev_3","name":"Tablet","color":"red"}]}""",
         )
 
         val devices = (api.otherDevices(credential) as ApiResult.Success).value
 
-        assertEquals(listOf(AccountDevice("dev_2", "Laptop"), AccountDevice("dev_3", "Tablet")), devices)
+        assertEquals(listOf(AccountDevice("dev_2", "Laptop"), AccountDevice("dev_3", "Tablet", "red")), devices)
         assertEquals("/api/v1/devices", server.takeRequest().url.encodedPath)
+    }
+
+    @Test
+    fun setDeviceColorPutsTheColor() = runTest {
+        respond(204, "")
+
+        assertTrue(api.setDeviceColor(credential, "dev_3", "teal") is ApiResult.Success)
+
+        val request = server.takeRequest()
+        assertEquals("PUT", request.method)
+        assertEquals("/api/v1/devices/dev_3/color", request.url.encodedPath)
+        assertEquals("""{"color":"teal"}""", request.body?.utf8())
     }
 
     @Test

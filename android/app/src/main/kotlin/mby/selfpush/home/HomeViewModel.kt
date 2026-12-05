@@ -142,6 +142,14 @@ class HomeViewModel @Inject constructor(
             val current = sessions.state.first() as? SessionState.SignedIn
             if (current == null || current.accountDisabled || !session.session.sameEnrollment(current.session)) return@launch
             local.update { it.copy(devices = devices, devicesFailed = devices == null) }
+            // Picks up colors chosen on the account's other devices.
+            if (devices != null) {
+                try {
+                    shareTargets.refresh()
+                } catch (_: IOException) {
+                    // The next sync tries again.
+                }
+            }
         }
 
     }
