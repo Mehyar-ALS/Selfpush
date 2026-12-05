@@ -7,14 +7,17 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import mby.selfpush.core.data.DownloadResult
+import mby.selfpush.core.data.DownloadStatus
 import mby.selfpush.core.data.FileDownloads
 import mby.selfpush.core.data.InboxRepository
 import mby.selfpush.core.data.SessionRepository
@@ -57,27 +60,29 @@ class PushDetailViewModel @AssistedInject constructor(
         if (item == null || me == null) PushDetailUiState.Missing else PushDetailUiState.Shown(item, me)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PushDetailUiState.Loading)
 
-    private val downloadState = MutableStateFlow<DownloadState>(DownloadState.Idle)
-    val download: StateFlow<DownloadState> = downloadState.asStateFlow()
+    /** The file's download runs for the app, so it carries on and is remembered when this screen closes. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val download: StateFlow<DownloadState> = ui
+        .map { (it as? PushDetailUiState.Shown)?.item?.push?.file?.id }
+        .distinctUntilChanged()
+        .flatMapLatest { id -> if (id == null) flowOf(null) else downloads.status(id) }
+        .map { status ->
+            when (status) {
+                null -> DownloadState.Idle
+                DownloadStatus.Running -> DownloadState.Running
+                is DownloadStatus.Saved -> DownloadState.Saved(status.uri, status.mediaType)
+                DownloadStatus.Expired -> DownloadState.Expired
+                is DownloadStatus.Failed -> DownloadState.Failed(status.reason)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadState.Idle)
 
     init {
         // Showing a push is opening it.
         viewModelScope.launch { inbox.markOpened(pushId) }
     }
 
-    fun download(file: PushFile) {
-        if (downloadState.value == DownloadState.Running) return
-        downloadState.value = DownloadState.Running
-        viewModelScope.launch {
-            downloadState.value = when (val result = downloads.save(file)) {
-                is DownloadResult.Saved -> DownloadState.Saved(result.uri, result.mediaType)
-                DownloadResult.Expired -> DownloadState.Expired
-                // The screen closes on its own once the sign-out reaches the inbox.
-                DownloadResult.SignedOut -> DownloadState.Idle
-                is DownloadResult.Failed -> DownloadState.Failed(result.reason)
-            }
-        }
-    }
+    fun download(file: PushFile) = downloads.start(file)
 
     @AssistedFactory
     interface Factory {

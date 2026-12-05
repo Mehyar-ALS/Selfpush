@@ -39,6 +39,8 @@ internal data class LocalState(
     val mirror: StoredMirror = StoredMirror(),
     /** SMS sharing (T12). Cleared with the session. */
     val sms: StoredSms = StoredSms(),
+    /** Received files saved to Downloads, by file ID, so their screens can open them later. */
+    val downloads: Map<String, SavedDownload> = emptyMap(),
 )
 
 @Serializable
@@ -115,3 +117,7 @@ internal object LocalStateSerializer : Serializer<LocalState> {
         output.write(json.encodeToString(LocalState.serializer(), t).encodeToByteArray())
     }
 }
+
+/** Where a received file was saved, and the type to open it as. */
+@Serializable
+internal data class SavedDownload(val uri: String, val mediaType: String)

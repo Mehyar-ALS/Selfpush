@@ -634,8 +634,11 @@ Known limits:
   reason.
 - Uploads run as expedited background work, which Android may stop; a
   stopped upload is sent again in full. There is no foreground service yet.
-- A download stops when its screen is left, and the screen does not
-  remember a finished download after it is left.
+- Downloads run for the app, not the screen (2026-12-05): leaving the
+  screen doesn't stop one, and a saved file is remembered (shown with
+  **Open**) until it is deleted from Downloads or the phone signs out. A
+  download still stops if Android ends the app; there is no foreground
+  service for it.
 - An upload abandoned after its reservation expires on the server after 24
   hours.
 
