@@ -699,6 +699,15 @@ selected text. The device targets appear, and each sends to the right
 device. Revoke a device on the website and confirm its shortcut is gone
 after the next sync.
 
+Update 2026-12-05 (owner): a device's color is the account's, not each
+phone's. Giving the Samsung red makes it red on every signed-in device. The
+server stores the color with the device and lists it; a color chosen offline
+waits on the phone and is sent at the next sync, and colors chosen before
+this change are sent once where the server has none. Other phones pick a
+change up at their next sync or when Devices opens. To check on the phones:
+change a color on one phone and see it in Devices and in the share sheet on
+the other.
+
 Dependencies: T5e, T6.
 Likely files: `res/xml/shortcuts.xml`, `AndroidManifest.xml`, a shortcut
 publisher in `share/`, `ShareActivity.kt`, `ShareViewModel.kt`, tests.

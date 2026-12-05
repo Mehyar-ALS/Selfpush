@@ -25,6 +25,9 @@ internal data class ExchangeRequest(val key: String, val name: String)
 @Serializable
 internal data class PushEndpointRequest(val endpoint: String)
 
+@Serializable
+internal data class DeviceColorRequest(val color: String)
+
 /**
  * The server's list of the account's active devices and their public keys.
  * It is a lookup hint, never proof of identity; pairing proves the keys.
@@ -119,6 +122,7 @@ internal data class DeviceJson(
     val id: String,
     val name: String,
     @SerialName("push_registered") val pushRegistered: Boolean = false,
+    val color: String? = null,
     val current: Boolean = false,
 )
 

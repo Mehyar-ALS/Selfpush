@@ -77,6 +77,11 @@ class DirectShareTargets @Inject constructor(
             return@withLock false
         }
         if (sessions.state.first() != signedIn) return@withLock false
+        // Colors are the account's: take the server's, and send the ones chosen here.
+        for ((id, color) in colors.merge(session, devices)) {
+            if (outbox.setDeviceColor(id, color)) colors.sent(session, id, color)
+        }
+        if (sessions.state.first() != signedIn) return@withLock false
         val chosenColors = colors.colors.first()
         if (sessions.state.first() != signedIn) return@withLock false
         val max = ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)

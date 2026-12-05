@@ -244,8 +244,15 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
         return call(authorized(url, credential).get().build(), DevicesResponse.serializer()) { r ->
             r.devices
                 .filter { !it.current && it.id != credential.deviceId }
-                .map { AccountDevice(it.id, it.name) }
+                .map { AccountDevice(it.id, it.name, it.color) }
         }
+    }
+
+    /** Sets the color every device of the account shows [deviceId] in. */
+    suspend fun setDeviceColor(credential: DeviceCredential, deviceId: String, color: String): ApiResult<Unit> {
+        val url = apiUrl(credential.server, "devices", deviceId, "color") ?: return invalidServer(credential.server)
+        val body = jsonBody(DeviceColorRequest.serializer(), DeviceColorRequest(color))
+        return callNoContent(authorized(url, credential).put(body).build())
     }
 
     /**

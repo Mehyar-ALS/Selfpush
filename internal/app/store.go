@@ -249,6 +249,7 @@ var migrations = []string{
 	) STRICT;
 	CREATE INDEX envelopes_recipient ON envelopes(recipient_device_id, id);
 	CREATE INDEX envelopes_expiry ON envelopes(expires_at);`,
+	`ALTER TABLE devices ADD COLUMN color TEXT;`,
 }
 
 var schemaVersion = len(migrations)
