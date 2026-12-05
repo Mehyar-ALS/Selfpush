@@ -120,6 +120,14 @@ open: sustained Doze (the session was likely too short to enter it), battery
 behavior, force-stop behavior, Android 17 LAN permission, recording the
 phone's OS/distributor versions, and selecting the initial transport.
 
+Progress (2026-12-05): ntfy is no longer needed. Without a distributor, the
+app keeps the server's live stream open in a foreground service (`specialUse`,
+silent "Connection" notification, started at boot and after updates) and
+offers **Allow background use** (battery optimization exemption); a
+distributor still takes over once its address reaches the server (PR #43).
+To check on the phones: the matrix below with the built-in connection, with
+and without the exemption, and its battery use.
+
 Acceptance:
 - Receive and fetch a test item under Doze, screen-off, reboot, and network changes.
 - Record observed latency, battery behavior, and force-stop limitations.
