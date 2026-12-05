@@ -282,7 +282,7 @@ Scope: Medium; split linking from general account administration if needed.
 
 ## T3: Enroll and revoke a device
 
-- [ ] Complete
+- [x] Complete
 
 Progress: Implemented ahead of T3b/T3c at the user's request, for local sign-in
 only. Server: single-use 10-minute keys shown as text, QR code, and app link;
@@ -357,7 +357,7 @@ Scope: Medium; split event transport if it exceeds the file budget.
 
 ## T5: Share a link with Android
 
-- [ ] Complete
+- [x] Complete
 
 Description: Build the Android share-target/inbox slice using the selected
 transport and the established enrollment API.
@@ -506,7 +506,7 @@ website, and see the app return to onboarding.
 
 #### T5d: Inbox and sync engine (A4)
 
-- [ ] Complete
+- [x] Complete
 
 Progress: Implemented and checked on an API 37 emulator against a local
 server: a note and a link sent from the website appear live, post a
@@ -542,7 +542,7 @@ showing cached items.
 
 #### T5e: Share target and outbox (A5)
 
-- [ ] Complete
+- [x] Complete
 
 Progress: Implemented and checked on an API 37 emulator against a local
 server. Installing over the T5d build migrated the database (version 1 to 2)
@@ -588,7 +588,7 @@ the network toggled during the send, confirming one item arrives on the web.
 
 ## T6: Transfer a file
 
-- [ ] Complete
+- [x] Complete
 
 Progress: The server side is done and checked in a local browser; the
 Android side is built and unit-tested (see below). Files go through a reserved upload (`POST
@@ -722,7 +722,7 @@ Scope: Small to medium.
 
 ## T7: Establish verified encrypted device pairing
 
-- [ ] Complete
+- [x] Complete
 
 Progress:
 - T7a (server, d5467f6): device public-key registration and the crypto
@@ -915,7 +915,7 @@ Scope: Medium.
 
 ## T9: Invoke a supported notification action
 
-- [ ] Complete
+- [x] Complete
 
 Finding from T2 (2026-12-04): reply actions that open an activity, like the
 Galaxy S20 FE's SMS app, are blocked by Android while Selfpush is in the
