@@ -118,7 +118,6 @@ fun SelfpushApp(
             onLinkConsumed = onLinkConsumed,
         )
         is SessionState.SignedIn -> SelfpushNavDisplay(
-            showSms = viewModel.showSms.collectAsStateWithLifecycle().value,
             requestNotifications = justEnrolled,
             onNotificationsRequested = { justEnrolled = false },
             openPush = openPush,
@@ -138,13 +137,12 @@ enum class Tab(val key: NavKey, @StringRes val label: Int, @DrawableRes val icon
 /**
  * The signed-in app: a tab bar (a rail on large screens) over one back stack
  * per tab. Back leaves a tab's own screens first, then returns to the inbox,
- * the way out of the app. The SMS tab shows while [showSms]; its list and
- * conversation sit side by side on large screens.
+ * the way out of the app. The SMS tab opens the texts of a paired phone that
+ * shares them; its list and conversation sit side by side on large screens.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun SelfpushNavDisplay(
-    showSms: Boolean,
     requestNotifications: Boolean,
     onNotificationsRequested: () -> Unit,
     openPush: String?,
@@ -154,11 +152,6 @@ fun SelfpushNavDisplay(
     var tab by rememberSaveable { mutableStateOf(Tab.INBOX) }
     val stacks = Tab.entries.associateWith { rememberNavBackStack(it.key) }
     val stack = stacks.getValue(tab)
-    val tabs = Tab.entries.filter { it != Tab.SMS || showSms }
-    // The phone stopped sharing while its tab was open.
-    LaunchedEffect(showSms) {
-        if (!showSms && tab == Tab.SMS) tab = Tab.INBOX
-    }
 
     val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfo())
     val twoPane = directive.maxHorizontalPartitions > 1
@@ -211,6 +204,7 @@ fun SelfpushNavDisplay(
                     SmsListScreen(
                         selectedThread = (smsStack.lastOrNull() as? SmsThread)?.thread,
                         detailOpen = smsStack.size > 1,
+                        onOpenSharing = { tab = Tab.MIRRORING },
                         onNewMessage = { phoneId ->
                             while (smsStack.size > 1) smsStack.removeLastOrNull()
                             smsStack.add(NewSms(phoneId))
@@ -248,7 +242,7 @@ fun SelfpushNavDisplay(
         modifier = modifier,
         state = navigation,
         navigationSuiteItems = {
-            tabs.forEach { item ->
+            Tab.entries.forEach { item ->
                 item(
                     selected = item == tab,
                     onClick = {

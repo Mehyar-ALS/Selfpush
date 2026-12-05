@@ -1,5 +1,7 @@
 package mby.selfpush.sms
 
+import android.content.pm.PackageManager
+import android.os.Build
 import android.telephony.SmsManager
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
@@ -25,6 +27,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,6 +44,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
@@ -55,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,7 +86,10 @@ import mby.selfpush.core.data.SmsMessage
 import mby.selfpush.core.data.SmsMessageState
 import mby.selfpush.core.data.SmsOutcome
 
-/** The SMS tab's list: conversations of the chosen sharing phone, asked of it when the tab opens. */
+/**
+ * The SMS tab's list: conversations of the chosen sharing phone, asked of it when the tab opens.
+ * Until a paired phone shares its texts, it says how to set that up.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SmsListScreen(
@@ -88,6 +97,7 @@ fun SmsListScreen(
     detailOpen: Boolean,
     onOpen: (phoneId: String, conversation: SmsConversation) -> Unit,
     onNewMessage: (phoneId: String) -> Unit,
+    onOpenSharing: () -> Unit,
     viewModel: SmsListViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -114,6 +124,11 @@ fun SmsListScreen(
             }
         },
     ) { innerPadding ->
+        if (!ui.loaded) return@Scaffold
+        if (ui.phones.isEmpty()) {
+            NoSharingPhone(onOpenSharing, Modifier.padding(innerPadding))
+            return@Scaffold
+        }
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
             if (ui.phones.size > 1) {
                 PhoneChooser(ui.phones, ui.phone, viewModel::choose)
@@ -144,6 +159,44 @@ fun SmsListScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** No paired phone shares its texts: how to turn that on, and a way to this phone's own switch when it has SMS. */
+@Composable
+private fun NoSharingPhone(onOpenSharing: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val smsCapable = remember {
+        context.packageManager.hasSystemFeature(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) PackageManager.FEATURE_TELEPHONY_MESSAGING else PackageManager.FEATURE_TELEPHONY,
+        )
+    }
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_sms),
+            contentDescription = null,
+            modifier = Modifier.size(48.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            stringResource(R.string.sms_no_phone_title),
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            stringResource(R.string.sms_no_phone_body),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 480.dp),
+        )
+        if (smsCapable) {
+            OutlinedButton(onClick = onOpenSharing) { Text(stringResource(R.string.sms_no_phone_share_here)) }
         }
     }
 }
