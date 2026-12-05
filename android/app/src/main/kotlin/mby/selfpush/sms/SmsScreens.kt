@@ -49,9 +49,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,6 +70,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -131,9 +133,7 @@ fun SmsListScreen(
             return@Scaffold
         }
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
-            if (ui.phones.size > 1) {
-                PhoneChooser(ui.phones, ui.phone, viewModel::choose)
-            }
+            ui.phone?.let { PhoneChooser(ui.phones, it, viewModel::choose) }
             PullToRefreshBox(
                 isRefreshing = ui.answer == PhoneAnswer.Asking && ui.conversations.isNotEmpty(),
                 onRefresh = viewModel::refresh,
@@ -224,17 +224,59 @@ private fun NoSharingPhone(onOpenSharing: () -> Unit, modifier: Modifier = Modif
     }
 }
 
+/**
+ * Which phone's texts the tab shows, always visible once a phone shares,
+ * even when it is the only one; the menu lists every sharing phone.
+ */
 @Composable
-private fun PhoneChooser(phones: List<SharingPhone>, chosen: SharingPhone?, onChoose: (String) -> Unit) {
-    SingleChoiceSegmentedButtonRow(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        phones.forEachIndexed { index, phone ->
-            SegmentedButton(
-                selected = phone.id == chosen?.id,
-                onClick = { onChoose(phone.id) },
-                shape = SegmentedButtonDefaults.itemShape(index, phones.size),
-            ) { Text(phone.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+private fun PhoneChooser(phones: List<SharingPhone>, chosen: SharingPhone, onChoose: (String) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val label = stringResource(R.string.sms_choose_phone, chosen.name)
+    Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Surface(
+            onClick = { open = true },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.heightIn(min = 48.dp).semantics {
+                contentDescription = label
+                role = Role.DropdownList
+            },
+        ) {
+            Row(
+                Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_smartphone), contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    chosen.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null)
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            phones.forEach { phone ->
+                val selected = phone.id == chosen.id
+                DropdownMenuItem(
+                    text = { Text(phone.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_smartphone), contentDescription = null) },
+                    trailingIcon = if (selected) {
+                        { Icon(painterResource(R.drawable.ic_check), contentDescription = stringResource(R.string.sms_phone_chosen)) }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        onChoose(phone.id)
+                        open = false
+                    },
+                    modifier = Modifier.semantics { this.selected = selected },
+                )
+            }
         }
     }
 }

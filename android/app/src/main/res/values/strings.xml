@@ -334,6 +334,8 @@
     <string name="sms_not_allowed">%1$s no longer shares its texts</string>
     <string name="sms_try_again">Try again</string>
     <string name="sms_no_conversations">No conversations on %1$s</string>
+    <string name="sms_choose_phone">Texts on %1$s. Choose a phone</string>
+    <string name="sms_phone_chosen">Shown</string>
     <string name="sms_you_prefix">You: %1$s</string>
     <string name="sms_unread">Unread</string>
     <string name="sms_choose_conversation">Choose a conversation</string>
