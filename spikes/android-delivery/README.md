@@ -132,16 +132,11 @@ browser when asked. Later releases update it in place.
 Release builds allow only HTTPS connections, so use them with the deployed
 server. For the plain-HTTP LAN relay below, use a debug build.
 
-## Download a CI build
+## CI builds
 
-Every run of the `Server` workflow builds Selfpush Debug next to the
-container image. Open the run in GitHub Actions, download the
-`selfpush-debug-<commit>` artifact, and unzip it. Install the APK with
-`adb install -r selfpush-debug-<short-commit>.apk`, or copy it to the phone
-and open it there (allow installs from that app when asked). The build is
-universal: it has no native code and installs on Android 10 or newer,
-including a Pixel 9. The run summary lists the APK's SHA-256 and its signing
-certificate.
+CI no longer builds this spike: APKs are published on GitHub only with
+releases, to keep the private repository within its free Actions minutes and
+storage. Build it locally instead.
 
 Android installs an update only if it is signed with the same key as the
 installed app. Debug builds use `~/.android/debug.keystore` (on Windows,

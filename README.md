@@ -42,12 +42,9 @@ releases shipped the delivery spike) and tags the server image as
 `ghcr.io/mehyar-als/selfpush:v<version>`, which `APP_IMAGE` can pin.
 `docs/releasing.md` describes how releases are made.
 
-When started by hand (**Run workflow**), the same workflow also builds the
-delivery spike as a debug APK ("Selfpush Debug", package `mby.selfpush.debug`)
-and attaches it to the run as the `selfpush-debug-<commit>` artifact (kept 3
-days). It installs next to the release app. See
-`spikes/android-delivery/README.md` for installing it and for the signing key
-that lets CI builds update an installed copy.
+APKs are published on GitHub only with releases. To try the delivery spike
+or a development build, build it locally (see
+`spikes/android-delivery/README.md`).
 
 The production Android app is built in `android/` and ships in releases from
 v0.2.0. It can sign in with
@@ -60,10 +57,8 @@ or a note to all devices or one device; sends made offline wait in the inbox
 as "Sending…" and go out once the phone is online, and refused sends show the
 server's reason with **Try again** and **Discard**. The `Android app` workflow
 builds and tests it when a pull request or `main` changes `android/`,
-`VERSION`, or the workflow. Runs started by hand also attach a debug APK
-("Selfpush Dev", package `mby.selfpush.dev`) as the `selfpush-dev-<commit>`
-artifact, kept 3 days; to save Actions minutes and storage (the repository is
-private), other runs don't. It installs next to both spike apps and uses the same debug signing key secret.
+`VERSION`, or the workflow. It keeps no APK; a local debug build installs as
+"Selfpush Dev" (package `mby.selfpush.dev`) next to the release app.
 
 Copy `compose.yaml` and `.env.example` to a directory on the Docker host;
 the host does not need Git or Go. For a Linux shell:
