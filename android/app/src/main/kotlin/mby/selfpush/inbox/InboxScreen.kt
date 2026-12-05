@@ -499,7 +499,12 @@ private fun Picture(saved: DownloadStatus.Saved, name: String, context: Context)
 @Composable
 private fun FileRow(file: PushFile, context: Context, now: Instant, download: DownloadStatus?, onDownload: (PushFile) -> Unit) {
     val picture = file.mediaType.startsWith("image/")
-    val kind = if (picture) stringResource(R.string.inbox_file_picture) else file.mediaType
+    // The extension reads better than a media type such as application/pdf.
+    val kind = if (picture) {
+        stringResource(R.string.inbox_file_picture)
+    } else {
+        file.name.substringAfterLast('.', "").takeIf { it.length in 1..5 }?.uppercase() ?: file.mediaType
+    }
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
