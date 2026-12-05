@@ -1,13 +1,14 @@
 # Selfpush
 
-A self-hosted service for sharing content between your own devices.
-This implementation is a **deployment foundation with sign-in, device
-enrollment, and a note inbox**: a Go HTTP server, embedded web pages, SQLite
-database, persistent attachment directory, username/password or Authelia
-accounts, revocable device credentials, and plain-text notes and links sent
-between the website and enrolled phones over UnifiedPush. Files are not
-implemented. There is no public registration.
-A disposable Android test app in `spikes/android-delivery` receives the notes.
+A self-hosted service for sharing content between your own devices: a Go
+HTTP server with embedded web pages and SQLite, and an Android app in
+`android/`. Accounts sign in with a password or through Authelia; there is no
+public registration. Enrolled phones send and receive notes, links and files
+over UnifiedPush, and paired phones mirror notifications and share SMS,
+end-to-end encrypted. Scripts can send notes with automation tokens.
+
+Running a server: see the [operations guide](docs/operations.md) for TLS,
+secrets, recovery, revoking access and what happens when data is lost.
 
 Notes and links are stored unencrypted in the server database, so do not send passwords
 or other sensitive data. Serve any public instance only over HTTPS through a
@@ -271,6 +272,26 @@ claim the `selfpush` scheme, so the app shows the server from a link and enrolls
 only after a tap; enroll only with keys from your own server. Revoking a device
 also closes its live connections and cancels its unsent notes.
 
+### Automation tokens
+
+On `/devices`, **Create token** gives a script or service its own bearer
+token (`spa_…`). It is shown once and stored hashed; each user can have 20,
+each listed with when it was created and last used, and **Revoke** stops it
+at once. A token can only send notes and links:
+
+```sh
+curl -X POST https://selfpush.example.com/api/v1/pushes \
+  -H "Authorization: Bearer $SELFPUSH_TOKEN" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{"type":"note","title":"Backup","body":"Finished","all_devices":true}'
+```
+
+Every other API call with a token gets `403 TOKEN_SCOPE`, and so does sending
+a file. Pushes it sent show the token's name, as "Backup script
+(automation)", even after it is revoked. Tokens of a disabled account get
+`403 ACCOUNT_DISABLED`; deleting the account deletes them.
+
 ### Inbox
 
 Signed-in users send notes and links at `/inbox`: an optional title (up to
@@ -359,9 +380,11 @@ in `.env`, then run the same pull/up commands. A failed health check does
 not automatically roll back. Newer database schemas are rejected; once
 migrations change the schema, an older image may require its matching backup.
 
-### Back up test storage
+### Copy the data volume
 
-Stop the service before copying the whole volume, including SQLite sidecar
+Selfpush has no built-in backup; its data is disposable (see the
+[operations guide](docs/operations.md#data-and-backups)). To keep a copy
+anyway, stop the service before copying the whole volume, including SQLite sidecar
 files and attachments. For example, on a Linux Docker host:
 
 ```sh
@@ -495,7 +518,7 @@ push endpoint until the network passes the check.
 | `GET /code.js` | Moves an invitation code from the URL fragment into the form |
 | `GET`, `POST /inbox` | Inbox page and its send form (multipart, with an optional `file`); redirects to `/login` when signed out. `413` for a file over the limit, `422` for a file and a link together |
 | `GET /inbox.js` | Live-update script for the inbox page |
-| `POST /api/v1/pushes` | `{"type":"note","title","body","device_ids":[…]}` or `"all_devices":true` (every other active device; with none, the push reaches only the web inbox), or `{"type":"link","url","title","body",…}` with an optional body, with an `Idempotency-Key` header → `201`, or `200` with `Idempotent-Replayed: true` for a retry; `400 INVALID_REQUEST`/`INVALID_RECIPIENT`/`IDEMPOTENCY_KEY_REQUIRED`, `422 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED` |
+| `POST /api/v1/pushes` | `{"type":"note","title","body","device_ids":[…]}` or `"all_devices":true` (every other active device; with none, the push reaches only the web inbox), or `{"type":"link","url","title","body",…}` with an optional body, with an `Idempotency-Key` header → `201`, or `200` with `Idempotent-Replayed: true` for a retry; `400 INVALID_REQUEST`/`INVALID_RECIPIENT`/`IDEMPOTENCY_KEY_REQUIRED`, `422 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`. The one endpoint an automation token may call, for notes and links: a file gets `403 TOKEN_SCOPE`, and its pushes have `"sender":{"kind":"automation","name":"…"}` |
 | `POST /api/v1/pushes` with a file | `{"type":"file","upload_id","title","body",…}` for a completed upload; the push gets a `file` object (`id`, `name`, `media_type`, `size`, `sha256`, `expires_at`, `expired`, `content_url`); `409 UPLOAD_NOT_READY` |
 | `POST /api/v1/uploads` | `{"file_name","media_type","size"}` → `201` with `Location` and the upload (`id`, `state`, `expires_at`, `content_url`); `413 FILE_TOO_LARGE`, `429 TOO_MANY_UPLOADS` |
 | `GET /api/v1/uploads/{id}` | The user's upload and its `state` (`reserved`, `uploaded`, `complete`, `attached`, `expired`) |

@@ -15,12 +15,23 @@ var devicesTemplate = template.Must(template.ParseFS(assets, "web/devices.html")
 const displayTime = "2006-01-02 15:04 UTC"
 
 type devicesPage struct {
-	Name    string
-	User    *User
-	Devices []deviceView
-	Pending *enrollmentView
-	New     *newEnrollmentView
-	Error   string
+	Name     string
+	User     *User
+	Devices  []deviceView
+	Pending  *enrollmentView
+	New      *newEnrollmentView
+	Tokens   []tokenView
+	NewToken *newTokenView
+	Error    string
+}
+
+type tokenView struct {
+	ID, Name, Created, LastUsed string
+}
+
+// newTokenView shows a token's secret once, in the response that created it.
+type newTokenView struct {
+	Name, Secret, Server string
 }
 
 type deviceView struct {
@@ -48,11 +59,12 @@ type deviceJSON struct {
 	Current        bool      `json:"current,omitempty"`
 }
 
-// principal is the caller of a JSON API request: a web session, or a device
-// when device is set.
+// principal is the caller of a JSON API request: a web session, a device
+// when device is set, or an automation token when automation is set.
 type principal struct {
-	user   *User
-	device *Device
+	user       *User
+	device     *Device
+	automation *AutomationToken
 }
 
 func (a *Auth) registerDevices(mux *http.ServeMux) {
@@ -60,6 +72,8 @@ func (a *Auth) registerDevices(mux *http.ServeMux) {
 	mux.HandleFunc("POST /devices/enrollments", a.handleCreateEnrollmentPage)
 	mux.HandleFunc("POST /devices/enrollments/{id}/cancel", a.handleCancelEnrollmentPage)
 	mux.HandleFunc("POST /devices/{id}/revoke", a.handleRevokeDevicePage)
+	mux.HandleFunc("POST /devices/tokens", a.handleCreateTokenPage)
+	mux.HandleFunc("POST /devices/tokens/{id}/revoke", a.handleRevokeTokenPage)
 	mux.HandleFunc("POST /api/v1/enrollments", a.handleCreateEnrollment)
 	mux.HandleFunc("DELETE /api/v1/enrollments/{id}", a.handleCancelEnrollment)
 	mux.HandleFunc("POST /api/v1/enrollments/exchange", a.handleExchange)
@@ -92,7 +106,38 @@ func bearerToken(r *http.Request) (string, bool) {
 
 // authenticateAPI resolves a device bearer token, or else the web session.
 // It writes the error response and returns nil when the caller is unknown.
+// Automation tokens are refused here: only authenticateSender admits them.
 func (a *Auth) authenticateAPI(w http.ResponseWriter, r *http.Request) *principal {
+	return a.authenticateCaller(w, r, false)
+}
+
+// authenticateSender is authenticateAPI for sending a push, the one action an
+// automation token may take.
+func (a *Auth) authenticateSender(w http.ResponseWriter, r *http.Request) *principal {
+	return a.authenticateCaller(w, r, true)
+}
+
+func (a *Auth) authenticateCaller(w http.ResponseWriter, r *http.Request, allowAutomation bool) *principal {
+	if token, ok := bearerToken(r); ok && isAutomationToken(token) {
+		if !allowAutomation {
+			writeError(w, http.StatusForbidden, "TOKEN_SCOPE", "An automation token can only send notes and links")
+			return nil
+		}
+		t, user, err := a.automationForToken(r.Context(), token)
+		switch {
+		case errors.Is(err, errAccountDisabled):
+			writeError(w, http.StatusForbidden, "ACCOUNT_DISABLED", "This account is disabled; ask an administrator")
+			return nil
+		case err != nil:
+			a.serverError(w, "load automation token", err)
+			return nil
+		case t == nil:
+			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+			writeError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Automation token not recognized")
+			return nil
+		}
+		return &principal{user: user, automation: t}
+	}
 	if token, ok := bearerToken(r); ok {
 		device, user, err := a.deviceForToken(r.Context(), token)
 		switch {
@@ -356,6 +401,18 @@ func (a *Auth) renderDevices(w http.ResponseWriter, r *http.Request, status int,
 		page.Devices = append(page.Devices, deviceView{ID: d.ID, Name: d.Name, PushRegistered: d.PushRegistered,
 			Added: d.CreatedAt.UTC().Format(displayTime), LastSeen: d.LastSeenAt.UTC().Format(displayTime)})
 	}
+	tokens, err := a.listAutomationTokens(r.Context(), user.ID)
+	if err != nil {
+		a.serverError(w, "list automation tokens", err)
+		return
+	}
+	for _, t := range tokens {
+		v := tokenView{ID: t.ID, Name: t.Name, Created: t.CreatedAt.UTC().Format(displayTime), LastUsed: "never"}
+		if !t.LastUsedAt.IsZero() {
+			v.LastUsed = t.LastUsedAt.UTC().Format(displayTime)
+		}
+		page.Tokens = append(page.Tokens, v)
+	}
 	if page.New == nil {
 		pending, err := a.pendingEnrollment(r.Context(), user.ID)
 		if err != nil {
@@ -437,6 +494,50 @@ func (a *Auth) handleRevokeDevicePage(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, "revoke device", err)
 	default:
 		a.logger.Info("device revoked", "user", user.Username, "device", id, "by_device", false)
+		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+	}
+}
+
+// handleCreateTokenPage shows the new token in the POST response only, like
+// an enrollment key, so it never appears in a URL or a cached page.
+func (a *Auth) handleCreateTokenPage(w http.ResponseWriter, r *http.Request) {
+	user := a.webUser(w, r)
+	if user == nil {
+		return
+	}
+	name, ok := cleanDeviceName(r.PostFormValue("name"))
+	if !ok {
+		a.renderDevices(w, r, http.StatusBadRequest, user,
+			devicesPage{Error: "Give the token a name of 1 to 64 characters, such as the script that uses it."})
+		return
+	}
+	t, secret, err := a.createAutomationToken(r.Context(), user.ID, name)
+	if errors.Is(err, errTooManyTokens) {
+		a.renderDevices(w, r, http.StatusConflict, user,
+			devicesPage{Error: "You have the most automation tokens allowed. Revoke one you no longer use first."})
+		return
+	}
+	if err != nil {
+		a.serverError(w, "create automation token", err)
+		return
+	}
+	a.logger.Info("automation token created", "user", user.Username, "token", t.ID)
+	a.renderDevices(w, r, http.StatusOK, user, devicesPage{NewToken: &newTokenView{Name: t.Name, Secret: secret, Server: a.publicURL}})
+}
+
+func (a *Auth) handleRevokeTokenPage(w http.ResponseWriter, r *http.Request) {
+	user := a.webUser(w, r)
+	if user == nil {
+		return
+	}
+	id := r.PathValue("id")
+	switch err := a.revokeAutomationToken(r.Context(), user.ID, id); {
+	case errors.Is(err, errNotFound):
+		a.renderDevices(w, r, http.StatusNotFound, user, devicesPage{Error: "That automation token no longer exists."})
+	case err != nil:
+		a.serverError(w, "revoke automation token", err)
+	default:
+		a.logger.Info("automation token revoked", "user", user.Username, "token", id)
 		http.Redirect(w, r, "/devices", http.StatusSeeOther)
 	}
 }

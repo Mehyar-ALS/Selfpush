@@ -250,6 +250,41 @@ var migrations = []string{
 	CREATE INDEX envelopes_recipient ON envelopes(recipient_device_id, id);
 	CREATE INDEX envelopes_expiry ON envelopes(expires_at);`,
 	`ALTER TABLE devices ADD COLUMN color TEXT;`,
+	// Automation tokens send notes and links for scripts. pushes is rebuilt
+	// as in the file migration to allow the automation sender; sender_name
+	// keeps the token's name, so the push still says who sent it after the
+	// token is revoked.
+	`CREATE TABLE automation_tokens (
+		id TEXT PRIMARY KEY NOT NULL,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		token_hash BLOB NOT NULL UNIQUE,
+		created_at INTEGER NOT NULL,
+		last_used_at INTEGER
+	) STRICT;
+	CREATE INDEX automation_tokens_user ON automation_tokens(user_id);
+	CREATE TABLE pushes_new (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT,
+		id TEXT NOT NULL UNIQUE,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		sender_kind TEXT NOT NULL CHECK (sender_kind IN ('web', 'device', 'automation')),
+		sender_device_id TEXT REFERENCES devices(id) ON DELETE SET NULL,
+		sender_name TEXT CHECK ((sender_kind = 'automation') = (sender_name IS NOT NULL)),
+		type TEXT NOT NULL CHECK (type IN ('note', 'link', 'file')),
+		title TEXT NOT NULL,
+		body TEXT NOT NULL,
+		url TEXT CHECK ((type = 'link') = (url IS NOT NULL)),
+		attachment_id TEXT UNIQUE REFERENCES uploads(id)
+			CHECK ((type = 'file') = (attachment_id IS NOT NULL)),
+		created_at INTEGER NOT NULL
+	) STRICT;
+	INSERT INTO pushes_new (seq, id, user_id, sender_kind, sender_device_id, type, title, body, url, attachment_id, created_at)
+		SELECT seq, id, user_id, sender_kind, sender_device_id, type, title, body, url, attachment_id, created_at FROM pushes;
+	DELETE FROM sqlite_sequence WHERE name = 'pushes_new';
+	INSERT INTO sqlite_sequence (name, seq) SELECT 'pushes_new', seq FROM sqlite_sequence WHERE name = 'pushes';
+	DROP TABLE pushes;
+	ALTER TABLE pushes_new RENAME TO pushes;
+	CREATE INDEX pushes_user_seq ON pushes(user_id, seq);`,
 }
 
 var schemaVersion = len(migrations)

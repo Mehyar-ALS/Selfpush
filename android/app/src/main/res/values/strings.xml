@@ -159,6 +159,7 @@
     <!-- Inbox -->
     <string name="inbox_overline">%1$s · %2$s</string>
     <string name="inbox_from_web">From the website</string>
+    <string name="inbox_from_automation">From %1$s (automation)</string>
     <string name="inbox_from_device">From %1$s</string>
     <string name="inbox_from_removed">From a removed device</string>
     <string name="inbox_to">To %1$s</string>

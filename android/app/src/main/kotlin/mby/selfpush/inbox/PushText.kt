@@ -77,6 +77,7 @@ internal fun Resources.originLabel(item: InboxItem): String {
     val sender = item.push.sender
     return when {
         sender.kind == Sender.Kind.WEB -> getString(R.string.inbox_from_web)
+        sender.kind == Sender.Kind.AUTOMATION -> getString(R.string.inbox_from_automation, sender.deviceName.orEmpty())
         sender.deviceName != null -> getString(R.string.inbox_from_device, sender.deviceName)
         else -> getString(R.string.inbox_from_removed)
     }
