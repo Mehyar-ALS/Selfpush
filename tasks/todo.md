@@ -624,7 +624,11 @@ reservation, a refused file, and damaged, short and oversized downloads.
 On 2026-11-30 the owner sent files between a physical phone and the
 production server (v0.4.0) and they arrived. No hash comparison was recorded.
 Known limits:
-- Sharing several files at once (`ACTION_SEND_MULTIPLE`) is not supported.
+- Sharing several files at once (`ACTION_SEND_MULTIPLE`): built on 2026-12-05.
+  Each file becomes its own push, queued in the order shared; the shared text
+  goes with the first. Files that can't be read are left out and counted. To
+  check on a phone: share several photos from the gallery, to all devices and
+  through a device's direct-share target.
 - The phone does not know the server's size limit, so it copies a large
   file before the server refuses it; the outbox then shows the server's
   reason.
