@@ -99,6 +99,10 @@ class PairingRepositoryTest {
         override fun sims() = listOf(SmsSim(1, "Three"), SmsSim(2, "MEDIONmobile"))
 
         override fun defaultSim() = 1
+
+        override fun threadOf(address: String) = 7L
+
+        override fun nameOf(address: String) = "Anna"
     }
 
     private lateinit var store: InMemoryStore
