@@ -3,11 +3,11 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # Only release changes; the Android app workflow already builds every app change.
   pull_request:
     paths:
       - .github/workflows/release.yml
       - VERSION
-      - android/**
   workflow_dispatch:
     inputs:
       tag:
