@@ -1,0 +1,44 @@
+services:
+  app:
+    # The server permits plaintext discovery only on loopback.
+    network_mode: service:oidc
+    ports: !reset []
+    depends_on:
+      oidc:
+        condition: service_healthy
+  oidc:
+    image: python:3.13.13-alpine
+    ports:
+      - "127.0.0.1:8080:8080"
+    command:
+      - python
+      - -c
+      - |
+        import json
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        issuer = "http://127.0.0.1:9090"
+
+        class Discovery(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path != "/.well-known/openid-configuration":
+                    self.send_error(404)
+                    return
+                body = json.dumps({
+                    "issuer": issuer,
+                    "authorization_endpoint": issuer + "/authorize",
+                    "token_endpoint": issuer + "/token",
+                    "jwks_uri": issuer + "/jwks",
+                    "id_token_signing_alg_values_supported": ["RS256"],
+                }).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+
+        HTTPServer(("127.0.0.1", 9090), Discovery).serve_forever()
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:9090/.well-known/openid-configuration', timeout=2).close()"]
+      interval: 1s
+      timeout: 3s
+      retries: 10
