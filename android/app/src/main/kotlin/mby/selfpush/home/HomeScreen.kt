@@ -24,6 +24,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +65,8 @@ import mby.selfpush.core.model.PushStatus
 import mby.selfpush.core.model.AccountDevice
 import mby.selfpush.core.push.DistributorState
 import mby.selfpush.share.ShareTargetColor
+import mby.selfpush.ui.SettingsRow
+import mby.selfpush.ui.clickableRow
 import mby.selfpush.ui.rememberNotificationAccess
 
 private const val DISTRIBUTORS_URL = "https://unifiedpush.org/users/distributors/"
@@ -147,6 +150,18 @@ fun HomeScreen(
                 }
             }
 
+            if (ui.encryption == EncryptionStatus.READY && !ui.accountDisabled) {
+                Card(Modifier.fillMaxWidth()) {
+                    SettingsRow(
+                        headline = stringResource(R.string.home_encryption_pair),
+                        supporting = stringResource(R.string.home_encryption_pair_help),
+                        leading = { Icon(painterResource(R.drawable.ic_smartphone), contentDescription = null) },
+                        trailing = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) },
+                        modifier = Modifier.heightIn(min = 48.dp).clickableRow(onClick = onOpenPairing),
+                    )
+                }
+            }
+
             if (ui.session != null && !ui.accountDisabled) {
                 Section(stringResource(R.string.home_share_colors_title)) {
                     Text(stringResource(R.string.home_share_colors_help))
@@ -180,9 +195,6 @@ fun HomeScreen(
             ui.encryption?.let { encryption ->
                 Section(stringResource(R.string.home_encryption_title)) {
                     Text(stringResource(encryption.message()))
-                    if (encryption == EncryptionStatus.READY && !ui.accountDisabled) {
-                        Button(onClick = onOpenPairing) { Text(stringResource(R.string.home_encryption_pair)) }
-                    }
                 }
             }
 
