@@ -1018,7 +1018,7 @@ Scope: Medium.
 
 ## T11: Harden the deployment
 
-- [ ] Complete
+- [x] Complete
 
 Description: Harden the T0 Compose deployment and add persistent operational
 settings to the admin web interface. Backup and restore are out of scope
@@ -1043,8 +1043,11 @@ Progress (2026-12-05): automation tokens and the operations guide
 2026-12-03, retention and upload limits stay in Docker Compose, so the admin
 settings pages from the acceptance above are dropped. Tokens are created and
 revoked on `/devices`, send notes and links only (every other call and files
-get `403 TOKEN_SCOPE`), and their pushes show the token's name. Still to do:
-the fresh-host Compose smoke runs in both login modes.
+get `403 TOKEN_SCOPE`), and their pushes show the token's name. The
+fresh-host Compose smoke runs in both login modes now run in CI on every
+server change (`scripts/container-smoke.sh`, merged 2026-12-05): each starts a
+new stack, checks that mode's login and first-run setup, tries a wrong
+password and a cross-site login, and fails if the logs hold the password.
 
 Dependencies: T6.
 Likely files: proposed admin settings routes/views, operations guide,
@@ -1174,10 +1177,24 @@ Progress:
   sharing. The list shows them grouped by sender under the asking or
   no-answer state; a conversation opened from them shows its recent texts and
   finds its thread once the phone answers.
-- To check on the phones: the tab's no-phone state, then the list once the
-  Samsung shares, the list and a
-  conversation load, Load older, a reply with each SIM, the no-answer state
-  with the Samsung offline, and the conversation hiding the tab bar.
+- Checked on the phones on 2026-12-05 (v0.6.1, Galaxy S20 FE sharing, Pixel
+  9 showing, both Android 17): the list and a conversation load, the
+  conversation hides the tab bar, a reply goes from each SIM, and with the
+  Samsung in airplane mode the tab says it didn't answer while the last 24
+  hours' texts still show, and a conversation opened from them shows its
+  texts. A new text reached the Pixel in about 1.3 seconds.
+- Not checked: **Load older**, since no conversation was long enough.
+- Found on the phones:
+  - Android 17 hides texts that Selfpush sends from Selfpush's own reads.
+    They are stored as restricted, and only the default SMS, dialer and
+    assistant apps can read them. A sent text arrived but never showed in the
+    list or the conversation. Fix: the sharing phone keeps a sealed record of
+    the texts it sent and adds them to its answers (PR #37, to check on the
+    phones).
+  - The **Try again** action on the no-answer banner was hard to read in the
+    dark theme (fixed in PR #36).
+  - Once, the first question to one conversation got no answer; **Try again**
+    worked.
 
 ### T12c: Send a new text
 
@@ -1194,6 +1211,11 @@ Progress:
   phone's default SMS SIM unless the SIM button picks another, and shows
   Sending, Sent or Not sent. After the first send the recipient is fixed;
   back on the list, it asks the phone again so the new conversation shows.
+- Checked on the phones on 2026-12-05: contact search finds names and
+  numbers, a text to a typed number went Sending → Sent with the recipient
+  fixed, and arrived about 9 seconds later, and texts sent from each SIM
+  (3 and MEDIONmobile) both arrived on an iPhone. The new conversation
+  didn't show on the list because of the Android 17 rule under T12b (PR #37).
 
 Before implementation: investigate Android permissions, default SMS app and
 distribution-policy requirements, supported interactions, and privacy. SMS
