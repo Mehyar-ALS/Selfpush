@@ -4,6 +4,7 @@ import android.text.format.DateUtils
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -24,6 +25,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -56,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import mby.selfpush.core.model.EncryptionStatus
 import mby.selfpush.BuildConfig
 import mby.selfpush.R
+import mby.selfpush.core.data.ThemeMode
 import mby.selfpush.core.model.PushProblem
 import mby.selfpush.core.model.PushStatus
 import mby.selfpush.core.model.AccountDevice
@@ -74,6 +78,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val theme by viewModel.theme.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
     val uriHandler = LocalUriHandler.current
     val snackbar = remember { SnackbarHostState() }
@@ -250,6 +255,8 @@ fun HomeScreen(
                 }
             }
 
+            AppearanceSection(theme, viewModel::setTheme)
+
             Text(
                 stringResource(R.string.home_app_version, BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.bodyMedium,
@@ -286,6 +293,61 @@ fun HomeScreen(
         )
     }
 }
+
+@Composable
+private fun AppearanceSection(theme: ThemeMode, onThemeSelected: (ThemeMode) -> Unit) {
+    var showThemes by rememberSaveable { mutableStateOf(false) }
+
+    Section(stringResource(R.string.home_appearance_title)) {
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.home_theme)) },
+            supportingContent = { Text(stringResource(theme.label)) },
+            modifier = Modifier.clickable(role = Role.Button) { showThemes = true },
+            colors = ListItemDefaults.colors(
+                containerColor = Color.Transparent,
+                headlineColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        )
+    }
+
+    if (showThemes) {
+        AlertDialog(
+            onDismissRequest = { showThemes = false },
+            title = { Text(stringResource(R.string.home_theme)) },
+            text = {
+                Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
+                    ThemeMode.entries.forEach { mode ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .selectable(selected = mode == theme, role = Role.RadioButton) {
+                                    showThemes = false
+                                    onThemeSelected(mode)
+                                },
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = mode == theme, onClick = null)
+                            Text(stringResource(mode.label), style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemes = false }) { Text(stringResource(R.string.home_theme_cancel)) }
+            },
+        )
+    }
+}
+
+private val ThemeMode.label: Int
+    get() = when (this) {
+        ThemeMode.SYSTEM -> R.string.home_theme_system
+        ThemeMode.LIGHT -> R.string.home_theme_light
+        ThemeMode.DARK -> R.string.home_theme_dark
+        ThemeMode.BLACK -> R.string.home_theme_black
+    }
 
 @Composable
 private fun ColorPreview(color: ShareTargetColor) {
@@ -347,7 +409,7 @@ private fun PushContent(
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)

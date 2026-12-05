@@ -8,7 +8,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import mby.selfpush.core.data.ThemeMode
+import mby.selfpush.core.data.ThemeRepository
 import mby.selfpush.core.model.parseEnrollmentLink
 import mby.selfpush.inbox.SystemIncomingNotifier
 import mby.selfpush.navigation.IncomingLink
@@ -17,6 +21,9 @@ import mby.selfpush.ui.theme.SelfpushTheme
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject
+    lateinit var themes: ThemeRepository
+
     private var pendingLink by mutableStateOf<IncomingLink?>(null)
     private var pendingPush by mutableStateOf<String?>(null)
 
@@ -28,7 +35,8 @@ class MainActivity : ComponentActivity() {
         // A recreated activity still carries the original intent, which was already used.
         if (savedInstanceState == null) takeIntent(intent)
         setContent {
-            SelfpushTheme {
+            val theme by themes.theme.collectAsStateWithLifecycle(ThemeMode.SYSTEM)
+            SelfpushTheme(theme) {
                 SelfpushApp(
                     incomingLink = pendingLink,
                     onLinkConsumed = { pendingLink = null },

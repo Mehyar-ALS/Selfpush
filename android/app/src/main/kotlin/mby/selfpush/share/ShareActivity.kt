@@ -55,8 +55,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import java.text.NumberFormat
+import javax.inject.Inject
 import mby.selfpush.MainActivity
 import mby.selfpush.R
+import mby.selfpush.core.data.ThemeMode
+import mby.selfpush.core.data.ThemeRepository
 import mby.selfpush.core.model.OutgoingPush
 import mby.selfpush.core.model.PushLimits
 import mby.selfpush.core.model.SendTarget
@@ -74,6 +77,9 @@ import mby.selfpush.ui.theme.SelfpushTheme
  */
 @AndroidEntryPoint
 class ShareActivity : ComponentActivity() {
+    @Inject
+    lateinit var themes: ThemeRepository
+
     private val viewModel: ShareViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,7 +97,8 @@ class ShareActivity : ComponentActivity() {
             intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID),
         )
         setContent {
-            SelfpushTheme {
+            val theme by themes.theme.collectAsStateWithLifecycle(ThemeMode.SYSTEM)
+            SelfpushTheme(theme) {
                 ShareSheet(viewModel, onClose = ::finish, onOpenApp = ::openApp)
             }
         }

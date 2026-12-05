@@ -82,6 +82,7 @@ class SessionRepository @Inject internal constructor(
                 ),
                 push = current.push.copy(serverEndpoint = null, endpointRejected = null),
                 usedKeyHash = keyHash(key),
+                theme = current.theme,
             )
         }
         if (updated.push.endpoint != null) scheduler.schedule()

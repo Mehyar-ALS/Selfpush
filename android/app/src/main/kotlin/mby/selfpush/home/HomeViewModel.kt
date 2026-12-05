@@ -21,6 +21,8 @@ import mby.selfpush.core.data.OutboxRepository
 import mby.selfpush.core.data.RemoveResult
 import mby.selfpush.core.data.SessionRepository
 import mby.selfpush.core.data.ShareTargetColors
+import mby.selfpush.core.data.ThemeMode
+import mby.selfpush.core.data.ThemeRepository
 import mby.selfpush.core.model.AccountDevice
 import mby.selfpush.core.model.EncryptionStatus
 import mby.selfpush.core.model.PushStatus
@@ -69,7 +71,14 @@ class HomeViewModel @Inject constructor(
     private val shareColors: ShareTargetColors,
     private val shareTargets: DirectShareTargets,
     deviceKeys: DeviceKeysRepository,
+    private val themes: ThemeRepository,
 ) : ViewModel() {
+    val theme: StateFlow<ThemeMode> = themes.theme.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
+
+    fun setTheme(mode: ThemeMode) {
+        viewModelScope.launch { themes.setTheme(mode) }
+    }
+
     private val local = MutableStateFlow(HomeLocal())
     private var deviceLoad: Job? = null
 
