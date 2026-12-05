@@ -11,6 +11,7 @@ import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNot
@@ -27,6 +28,8 @@ import mby.selfpush.sms.SmsStoreWatcher
 import mby.selfpush.core.data.SmsRepository
 import androidx.work.ExistingWorkPolicy
 import mby.selfpush.pairing.JoinedDeviceNotifications
+import mby.selfpush.push.BuiltInConnection
+import mby.selfpush.push.ConnectionService
 import mby.selfpush.share.DirectShareTargets
 
 @HiltAndroidApp
@@ -42,6 +45,9 @@ class SelfpushApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var liveUpdates: LiveUpdates
+
+    @Inject
+    lateinit var connection: BuiltInConnection
 
     @Inject
     lateinit var notifier: SystemIncomingNotifier
@@ -106,14 +112,29 @@ class SelfpushApplication : Application(), Configuration.Provider {
                     sharedTexts.hideAll()
                 }
         }
-        // While any screen is visible, the live stream brings changes in at once.
+        // Without a distributor, Selfpush's own connection delivers pushes in the background.
+        MainScope().launch {
+            connection.needed.collect { needed ->
+                when (needed) {
+                    true -> ConnectionService.start(this@SelfpushApplication)
+                    false -> ConnectionService.stop(this@SelfpushApplication)
+                    null -> Unit
+                }
+            }
+        }
+        // While any screen is visible, the live stream brings changes in at once. The
+        // connection already holds it open, and may start now if the background refused it.
         val process = ProcessLifecycleOwner.get()
         process.lifecycleScope.launch {
             process.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                sessions.state
-                    .map { it is SessionState.SignedIn }
+                combine(sessions.state.map { it is SessionState.SignedIn }, connection.needed) { signedIn, needed -> signedIn to needed }
                     .distinctUntilChanged()
-                    .collectLatest { signedIn -> if (signedIn) liveUpdates.run() }
+                    .collectLatest { (signedIn, needed) ->
+                        when {
+                            needed == true -> ConnectionService.start(this@SelfpushApplication)
+                            signedIn -> liveUpdates.run()
+                        }
+                    }
             }
         }
     }
