@@ -110,6 +110,8 @@ jobs:
   # a Pixel 9.
   android:
     name: Android APK
+    # The disposable delivery spike (T1): built only on request, to save Actions minutes.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -169,7 +171,7 @@ jobs:
           name: selfpush-debug-${{ github.sha }}
           path: spikes/android-delivery/dist/*.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
 
   publish:
     name: Publish GHCR image
