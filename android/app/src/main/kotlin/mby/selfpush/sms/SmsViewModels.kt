@@ -16,8 +16,14 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -29,6 +35,25 @@ import mby.selfpush.core.data.SmsMessage
 import mby.selfpush.core.data.SmsOutcome
 import mby.selfpush.core.data.SmsReply
 import mby.selfpush.core.data.SmsRepository
+import mby.selfpush.core.data.SmsText
+
+/**
+ * A conversation of recent texts only, before the phone answers: it has no
+ * thread yet, so opening it finds the thread by [SmsConversation.address].
+ */
+internal const val UNKNOWN_THREAD = 0L
+
+/** The recent texts as one row per sender, newest first. */
+internal fun recentConversations(texts: List<SmsText>): List<SmsConversation> =
+    texts.groupBy { it.address }.values
+        .map { byAddress -> byAddress.maxBy { it.at } }
+        .sortedByDescending { it.at }
+        .map { SmsConversation(UNKNOWN_THREAD, it.address, it.name, it.text, it.at, sim = it.sim) }
+
+/** Texts from [address] as messages, newest first. Their IDs are negative, apart from the phone's own. */
+internal fun recentMessages(texts: List<SmsText>, address: String): List<SmsMessage> =
+    texts.filter { it.address == address }.sortedByDescending { it.at }
+        .mapIndexed { index, text -> SmsMessage(-(index + 1L), text.text, text.at, sim = text.sim) }
 
 /** Where an answer from the sharing phone stands. */
 sealed interface PhoneAnswer {
@@ -83,6 +108,8 @@ data class SmsListUi(
     val phone: SharingPhone? = null,
     val answer: PhoneAnswer = PhoneAnswer.Asking,
     val conversations: List<SmsConversation> = emptyList(),
+    /** The chosen phone's texts from the last day, one row per sender; shown until it answers. */
+    val recent: List<SmsConversation> = emptyList(),
 )
 
 /** The SMS tab's conversation list, asked of the chosen sharing phone each time the tab opens. */
@@ -100,8 +127,15 @@ class SmsListViewModel @Inject constructor(
         refresh()
     }
 
-    val ui: StateFlow<SmsListUi> = combine(sms.sharingPhones, chosen, answer, conversations) { phones, id, answer, list ->
-        SmsListUi(true, phones, phones.firstOrNull { it.id == id } ?: phones.firstOrNull(), answer, list)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val recent: Flow<List<SmsConversation>> = combine(sms.sharingPhones, chosen) { phones, id ->
+        (phones.firstOrNull { it.id == id } ?: phones.firstOrNull())?.id
+    }.distinctUntilChanged().flatMapLatest { id ->
+        if (id == null) flowOf(emptyList()) else sms.recentTexts(id).map(::recentConversations)
+    }
+
+    val ui: StateFlow<SmsListUi> = combine(sms.sharingPhones, chosen, answer, conversations, recent) { phones, id, answer, list, recent ->
+        SmsListUi(true, phones, phones.firstOrNull { it.id == id } ?: phones.firstOrNull(), answer, list, recent)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SmsListUi())
 
     fun choose(phoneId: String) {
@@ -143,6 +177,8 @@ data class SmsThreadUi(
     val answer: PhoneAnswer = PhoneAnswer.Asking,
     /** Newest first. */
     val messages: List<SmsMessage> = emptyList(),
+    /** Texts from this conversation shared here in the last day, newest first; shown until the phone answers. */
+    val recent: List<SmsMessage> = emptyList(),
     val more: Boolean = false,
     val loadingOlder: Boolean = false,
     val olderFailed: Boolean = false,
@@ -166,11 +202,13 @@ class SmsThreadViewModel @AssistedInject constructor(
 
     private val state = MutableStateFlow(SmsThreadUi(sim = key.sim))
     private var job: Job? = null
+    /** The conversation's thread on the phone; found by address when it was opened from recent texts. */
+    private var thread: Long? = key.thread.takeIf { it != UNKNOWN_THREAD }
 
-    val ui: StateFlow<SmsThreadUi> = combine(sms.sharingPhones, state) { phones, s ->
+    val ui: StateFlow<SmsThreadUi> = combine(sms.sharingPhones, state, sms.recentTexts(key.phoneId)) { phones, s, recent ->
         val phone = phones.firstOrNull { it.id == key.phoneId }
         // Without a SIM from the conversation, the phone's default one.
-        s.copy(phone = phone, sim = s.sim ?: phone?.defaultSim)
+        s.copy(phone = phone, sim = s.sim ?: phone?.defaultSim, recent = recentMessages(recent, key.address))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), state.value)
 
     init {
@@ -188,7 +226,22 @@ class SmsThreadViewModel @AssistedInject constructor(
         job?.cancel()
         job = viewModelScope.launch {
             state.update { it.copy(answer = PhoneAnswer.Asking) }
-            val reply = sms.request(key.phoneId, key.thread, null) { state.update { it.copy(answer = PhoneAnswer.NoAnswer) } }
+            val onNoAnswer = { state.update { it.copy(answer = PhoneAnswer.NoAnswer) } }
+            if (thread == null) {
+                // Opened from recent texts: find the conversation among the phone's.
+                val list = sms.request(key.phoneId, null, null, onNoAnswer = onNoAnswer)
+                if (list?.outcome == SmsAnswerOutcome.OK) {
+                    thread = list.conversations.firstOrNull { it.address == key.address }?.thread
+                    if (thread == null) {
+                        state.update { it.copy(answer = PhoneAnswer.Answered) }
+                        return@launch
+                    }
+                } else {
+                    state.update { it.copy(answer = if (list?.outcome == SmsAnswerOutcome.NOT_ALLOWED) PhoneAnswer.NotAllowed else PhoneAnswer.NoAnswer) }
+                    return@launch
+                }
+            }
+            val reply = sms.request(key.phoneId, thread, null, onNoAnswer = onNoAnswer)
             state.update { s ->
                 when (reply?.outcome) {
                     null, SmsAnswerOutcome.EXPIRED -> s.copy(answer = PhoneAnswer.NoAnswer)
@@ -207,10 +260,11 @@ class SmsThreadViewModel @AssistedInject constructor(
 
     fun loadOlder() {
         val oldest = state.value.messages.lastOrNull() ?: return
+        val thread = thread ?: return
         if (state.value.loadingOlder) return
         viewModelScope.launch {
             state.update { it.copy(loadingOlder = true, olderFailed = false) }
-            val reply = sms.request(key.phoneId, key.thread, oldest.at) { }
+            val reply = sms.request(key.phoneId, thread, oldest.at) { }
             state.update { s ->
                 if (reply?.outcome == SmsAnswerOutcome.OK) {
                     val known = s.messages.mapTo(HashSet()) { it.id }
