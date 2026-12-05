@@ -407,3 +407,45 @@ func TestEnvelopesEndWithRevocationExpiryAndDisable(t *testing.T) {
 		t.Fatalf("envelopes after disable = %d", n)
 	}
 }
+
+func TestAVouchWakesTheOtherDevicesWithKeys(t *testing.T) {
+	f := mustFixture(t, t.TempDir(), "")
+	session := f.signIn("alice")
+	phone, tablet := f.enroll(session, "Phone"), f.enroll(session, "Tablet")
+	laptop, watch := f.enroll(session, "Laptop"), f.enroll(session, "Watch")
+	f.registerKeys(t, phone, 1)
+	f.registerKeys(t, tablet, 3)
+	f.registerKeys(t, watch, 5)
+	for _, d := range []exchangeResponse{phone, tablet, laptop} {
+		f.registerPush(d.Token, d.Device.ID, "https://push.example.net/up/"+d.Device.Name)
+	}
+	bob := f.enroll(f.signIn("bob"), "Bob's phone")
+	f.registerKeys(t, bob, 7)
+	f.registerPush(bob.Token, bob.Device.ID, "https://push.example.net/up/bob")
+
+	// Not the voucher, nor devices without keys or a push endpoint, nor another account's.
+	endpoints, err := f.auth.cryptoWakeEndpoints(context.Background(), f.userID("alice"), phone.Device.ID)
+	if err != nil || len(endpoints) != 1 || endpoints[0] != "https://push.example.net/up/Tablet" {
+		t.Fatalf("endpoints = %v, %v", endpoints, err)
+	}
+	woken := make(chan string, 4)
+	f.auth.pushClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		woken <- r.URL.String()
+		return &http.Response{StatusCode: http.StatusCreated, Body: http.NoBody, Request: r}, nil
+	})}
+	if w := f.api("PUT", "/api/v1/crypto/vouches/"+tablet.Device.ID, vouchRequest{Signature: signature(1)}, "", phone.Token); w.Code != http.StatusNoContent {
+		t.Fatalf("vouch = %d %s", w.Code, w.Body)
+	}
+	select {
+	case got := <-woken:
+		if got != "https://push.example.net/up/Tablet" {
+			t.Fatalf("woke %s", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the tablet was not woken")
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
