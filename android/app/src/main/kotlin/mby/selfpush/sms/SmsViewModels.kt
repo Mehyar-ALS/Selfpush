@@ -77,6 +77,8 @@ internal suspend fun SmsRepository.request(
 }
 
 data class SmsListUi(
+    /** False until the sharing phones are read, so the screen doesn't flash its no-phone state. */
+    val loaded: Boolean = false,
     val phones: List<SharingPhone> = emptyList(),
     val phone: SharingPhone? = null,
     val answer: PhoneAnswer = PhoneAnswer.Asking,
@@ -99,7 +101,7 @@ class SmsListViewModel @Inject constructor(
     }
 
     val ui: StateFlow<SmsListUi> = combine(sms.sharingPhones, chosen, answer, conversations) { phones, id, answer, list ->
-        SmsListUi(phones, phones.firstOrNull { it.id == id } ?: phones.firstOrNull(), answer, list)
+        SmsListUi(true, phones, phones.firstOrNull { it.id == id } ?: phones.firstOrNull(), answer, list)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SmsListUi())
 
     fun choose(phoneId: String) {

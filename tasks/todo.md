@@ -1056,9 +1056,11 @@ Decisions (owner, 2026-12-04):
 - A new message shows on the other devices as an Android notification with an
   inline reply, in a channel per phone.
 - The phone gets one switch, **Share SMS with my other phones**, off by
-  default; turning it on asks for the SMS and contacts permissions. Other
-  devices get an **SMS** tab (Inbox · Mirroring · SMS · Devices) once a paired
-  phone shares.
+  default; turning it on asks for the SMS and contacts permissions. Every
+  device has an **SMS** tab (Inbox · Mirroring · SMS · Devices). Until a
+  paired phone shares, it says how to turn sharing on, with a button to this
+  phone's own switch when it has SMS (changed on 2026-12-05: a hidden tab
+  left nothing to find).
 - Android limits: only the default SMS app can mark messages read or delete
   them, RCS chats can't be read, and sent texts appear in the phone's own SMS
   app.
@@ -1142,7 +1144,8 @@ Progress:
 - Not done: the decision that new texts from the last 24 hours still show
   while the phone doesn't answer. They stay in the notifications; the tab
   shows the waiting and no-answer states only.
-- To check on the phones: the tab appears on the Pixel, the list and a
+- To check on the phones: the tab's no-phone state, then the list once the
+  Samsung shares, the list and a
   conversation load, Load older, a reply with each SIM, the no-answer state
   with the Samsung offline, and the conversation hiding the tab bar.
 
