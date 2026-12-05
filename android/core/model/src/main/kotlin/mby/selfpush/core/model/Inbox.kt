@@ -7,11 +7,12 @@ enum class PushType { NOTE, LINK, FILE }
 /** Who created a push: the website, or one of the user's devices. */
 data class Sender(
     val kind: Kind,
-    /** Empty when the sender is the website, or a device that has since been removed. */
+    /** Empty when the sender is the website, an automation token, or a device that has since been removed. */
     val deviceId: String?,
+    /** The device's name, or the automation token's name. */
     val deviceName: String?,
 ) {
-    enum class Kind { WEB, DEVICE }
+    enum class Kind { WEB, DEVICE, AUTOMATION }
 }
 
 enum class DeliveryState { PENDING, SENT, FAILED, NO_ENDPOINT }

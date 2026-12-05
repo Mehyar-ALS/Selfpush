@@ -31,11 +31,12 @@ internal fun PushJson.toModel(): InboxPush? {
         body = body,
         url = url,
         createdAt = created,
-        sender = Sender(
-            kind = if (sender.kind == "device") Sender.Kind.DEVICE else Sender.Kind.WEB,
-            deviceId = sender.deviceId?.takeIf(String::isNotEmpty),
-            deviceName = sender.deviceName?.takeIf(String::isNotEmpty),
-        ),
+        sender = when (sender.kind) {
+            "device" -> Sender(Sender.Kind.DEVICE, sender.deviceId?.takeIf(String::isNotEmpty), sender.deviceName?.takeIf(String::isNotEmpty))
+            // The token's name stands where a device's would.
+            "automation" -> Sender(Sender.Kind.AUTOMATION, null, sender.name?.takeIf(String::isNotEmpty))
+            else -> Sender(Sender.Kind.WEB, null, null)
+        },
         recipients = recipients,
         file = attached,
     )

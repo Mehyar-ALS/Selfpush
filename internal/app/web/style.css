@@ -102,6 +102,15 @@
     font-size: 0.9375em;
     overflow-wrap: anywhere;
   }
+  pre {
+    overflow-x: auto;
+    padding: 0.75rem 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+
+    & code { overflow-wrap: normal; }
+  }
   footer { color: var(--muted); font-size: 0.875rem; }
 
   a {

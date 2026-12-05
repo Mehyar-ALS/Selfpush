@@ -1028,6 +1028,14 @@ Verification: Fresh-host Compose smoke scenarios in both login modes;
 settings persistence/authorization checks and token-scope tests; inspect logs
 for credentials and message bodies.
 
+Progress (2026-12-05): automation tokens and the operations guide
+(`docs/operations.md`) are built. Per the owner's product decisions of
+2026-12-03, retention and upload limits stay in Docker Compose, so the admin
+settings pages from the acceptance above are dropped. Tokens are created and
+revoked on `/devices`, send notes and links only (every other call and files
+get `403 TOKEN_SCOPE`), and their pushes show the token's name. Still to do:
+the fresh-host Compose smoke runs in both login modes.
+
 Dependencies: T6.
 Likely files: proposed admin settings routes/views, operations guide,
 token module, deployment smoke tests.

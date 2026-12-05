@@ -45,6 +45,21 @@ class InboxApiTest {
     """
 
     @Test
+    fun anAutomationSenderKeepsTheTokensName() = runTest {
+        val automation = pushJson("p1").replace(
+            """{"kind":"device","device_id":"dev_2","device_name":"Laptop"}""",
+            """{"kind":"automation","name":"Backup script"}""",
+        )
+        val unknown = pushJson("p2").replace(""""kind":"device"""", """"kind":"robot"""")
+        respond(200, """{"pushes":[$unknown,$automation],"cursor":2,"has_more":false}""")
+
+        val pushes = (api.listPushes(credential, before = null, limit = 2) as ApiResult.Success).value.pushes
+
+        assertEquals(Sender(Sender.Kind.WEB, null, null), pushes[0].sender)
+        assertEquals(Sender(Sender.Kind.AUTOMATION, null, "Backup script"), pushes[1].sender)
+    }
+
+    @Test
     fun listPushesParsesThePage() = runTest {
         respond(200, """{"pushes":[${pushJson("p2")},${pushJson("p1")}],"cursor":42,"has_more":true}""")
 

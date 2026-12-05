@@ -54,6 +54,8 @@ type senderJSON struct {
 	Kind       string `json:"kind"`
 	DeviceID   string `json:"device_id,omitempty"`
 	DeviceName string `json:"device_name,omitempty"`
+	// Name is the automation token's name when Kind is "automation".
+	Name string `json:"name,omitempty"`
 }
 
 type recipientJSON struct {
@@ -80,9 +82,16 @@ func optionalTime(t time.Time) *time.Time {
 	return &t
 }
 
+func toSenderJSON(p Push) senderJSON {
+	if p.SenderKind == "automation" {
+		return senderJSON{Kind: p.SenderKind, Name: p.SenderName}
+	}
+	return senderJSON{Kind: p.SenderKind, DeviceID: p.SenderDeviceID, DeviceName: p.SenderName}
+}
+
 func toPushJSON(p Push) pushJSON {
 	out := pushJSON{ID: p.ID, Type: p.Type, Title: p.Title, Body: p.Body, URL: p.URL, File: toFileJSON(p.File), CreatedAt: p.CreatedAt,
-		Sender:     senderJSON{Kind: p.SenderKind, DeviceID: p.SenderDeviceID, DeviceName: p.SenderName},
+		Sender:     toSenderJSON(p),
 		Recipients: make([]recipientJSON, len(p.Recipients))}
 	for i, r := range p.Recipients {
 		out.Recipients[i] = recipientJSON{DeviceID: r.DeviceID, DeviceName: r.DeviceName, State: r.State,
@@ -104,7 +113,7 @@ func (a *Auth) rateLimitedSend(w http.ResponseWriter, userID string) bool {
 }
 
 func (a *Auth) handleCreatePush(w http.ResponseWriter, r *http.Request) {
-	p := a.authenticateAPI(w, r)
+	p := a.authenticateSender(w, r)
 	if p == nil {
 		return
 	}
@@ -126,6 +135,11 @@ func (a *Auth) handleCreatePush(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Send a JSON object with type, title, body, url or upload_id, and recipients")
+		return
+	}
+	// A token has no uploads of its own; uploader "" would be the website's.
+	if p.automation != nil && req.Type == pushTypeFile {
+		writeError(w, http.StatusForbidden, "TOKEN_SCOPE", "An automation token can only send notes and links")
 		return
 	}
 	in, problem := normalizePush(pushInput{Type: req.Type, Title: req.Title, Body: req.Body, URL: req.URL,
@@ -437,6 +451,8 @@ func toPushView(p Push) pushView {
 	switch {
 	case p.SenderKind == "web":
 		v.From = "the web"
+	case p.SenderKind == "automation":
+		v.From = p.SenderName + " (automation)"
 	case p.SenderName != "":
 		v.From = p.SenderName
 	default:

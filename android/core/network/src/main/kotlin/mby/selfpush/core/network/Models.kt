@@ -209,6 +209,8 @@ internal data class SenderJson(
     val kind: String,
     @SerialName("device_id") val deviceId: String? = null,
     @SerialName("device_name") val deviceName: String? = null,
+    /** The automation token's name, for kind "automation". */
+    val name: String? = null,
 )
 
 @Serializable

@@ -68,8 +68,9 @@ type Push struct {
 	Body  string
 	URL   string
 	File  *Attachment
-	// SenderKind is "web" or "device"; SenderDeviceID is empty for web
-	// senders and for devices removed since.
+	// SenderKind is "web", "device" or "automation"; SenderDeviceID is empty
+	// except for devices not removed since. SenderName is the device's name,
+	// or the token's name when it was sent with an automation token.
 	SenderKind     string
 	SenderDeviceID string
 	SenderName     string
@@ -345,9 +346,12 @@ func (a *Auth) createPush(ctx context.Context, p *principal, key string, in push
 	}
 
 	id := newPushID()
-	kind, sender := "web", any(nil)
-	if p.device != nil {
+	kind, sender, senderName := "web", any(nil), any(nil)
+	switch {
+	case p.device != nil:
 		kind, sender = "device", p.device.ID
+	case p.automation != nil:
+		kind, senderName = "automation", p.automation.Name
 	}
 	link := any(nil)
 	if in.Type == pushTypeLink {
@@ -369,8 +373,8 @@ func (a *Auth) createPush(ctx context.Context, p *principal, key string, in push
 		}
 		attachment = in.UploadID
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO pushes (id, user_id, sender_kind, sender_device_id, type, title, body, url, attachment_id, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, p.user.ID, kind, sender, in.Type, in.Title, in.Body, link, attachment, now.Unix()); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO pushes (id, user_id, sender_kind, sender_device_id, sender_name, type, title, body, url, attachment_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, p.user.ID, kind, sender, senderName, in.Type, in.Title, in.Body, link, attachment, now.Unix()); err != nil {
 		return Push{}, false, err
 	}
 	queued := false
@@ -419,7 +423,7 @@ func visibleTo(p *principal) (string, []any) {
 // queryPushes returns pushes matching cond, newest first, with recipients.
 func queryPushes(ctx context.Context, q querier, cond string, limit int, args ...any) ([]Push, error) {
 	rows, err := q.QueryContext(ctx, `SELECT p.seq, p.id, p.type, p.title, p.body, coalesce(p.url, ''), p.sender_kind,
-		coalesce(p.sender_device_id, ''), coalesce(d.name, ''), p.created_at,
+		coalesce(p.sender_device_id, ''), coalesce(p.sender_name, d.name, ''), p.created_at,
 		coalesce(u.id, ''), coalesce(u.file_name, ''), coalesce(u.media_type, ''), coalesce(u.size, 0),
 		coalesce(u.sha256, ''), coalesce(u.state, ''), coalesce(u.expires_at, 0)
 		FROM pushes p LEFT JOIN devices d ON d.id = p.sender_device_id LEFT JOIN uploads u ON u.id = p.attachment_id
