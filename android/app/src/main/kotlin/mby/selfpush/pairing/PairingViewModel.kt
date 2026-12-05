@@ -22,6 +22,7 @@ import mby.selfpush.core.data.PairingCheck
 import mby.selfpush.core.data.PairingError
 import mby.selfpush.core.data.PairingOutcome
 import mby.selfpush.core.data.PairingRepository
+import mby.selfpush.core.data.ShareTargetColors
 import mby.selfpush.core.data.ShowingCode
 import mby.selfpush.core.model.EncryptionPeer
 
@@ -68,12 +69,15 @@ data class PairingUiState(
 class PairingViewModel @Inject constructor(
     private val pairing: PairingRepository,
     private val messages: EncryptedMessages,
+    shareTargetColors: ShareTargetColors,
 ) : ViewModel() {
     private val state = MutableStateFlow(PairingUiState())
     val ui: StateFlow<PairingUiState> = state.asStateFlow()
 
     val inbox: StateFlow<EncryptedInbox> =
         messages.inbox.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EncryptedInbox(emptyList(), 0))
+
+    val shareColors = shareTargetColors.colors.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private var work: Job? = null
 

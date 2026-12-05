@@ -1,26 +1,35 @@
 package mby.selfpush.pairing
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -31,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +54,8 @@ import mby.selfpush.R
 import mby.selfpush.core.data.PairingError
 import mby.selfpush.core.model.EncryptionPeer
 import mby.selfpush.core.model.PeerState
+import mby.selfpush.share.ShareTargetColor
+import mby.selfpush.ui.clickableRow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -132,10 +144,18 @@ fun PairingScreen(onBack: () -> Unit, viewModel: PairingViewModel = hiltViewMode
 @Composable
 private fun ColumnScope.Overview(ui: PairingUiState, viewModel: PairingViewModel) {
     Text(stringResource(R.string.pairing_intro))
-    Button(onClick = viewModel::showCode, enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) {
+    Button(
+        onClick = viewModel::showCode,
+        enabled = !ui.busy,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
         Text(stringResource(R.string.pairing_show_code))
     }
-    OutlinedButton(onClick = viewModel::scan, enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) {
+    OutlinedButton(
+        onClick = viewModel::scan,
+        enabled = !ui.busy,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
         Text(stringResource(R.string.pairing_scan_code))
     }
     Text(
@@ -151,8 +171,9 @@ private fun ColumnScope.Overview(ui: PairingUiState, viewModel: PairingViewModel
         }
         peers == null -> Text(stringResource(R.string.pairing_devices_loading))
         peers.isEmpty() -> Text(stringResource(R.string.pairing_devices_none))
-        else -> peers.forEach { peer -> PeerCard(peer, ui.busy, viewModel) }
+        else -> PeerList(peers, ui.busy, viewModel)
     }
+    Text(stringResource(R.string.pairing_explanation), style = MaterialTheme.typography.bodySmall)
     Text(
         stringResource(R.string.pairing_words_credit),
         style = MaterialTheme.typography.bodySmall,
@@ -212,26 +233,146 @@ private fun ColumnScope.TestMessages(ui: PairingUiState, viewModel: PairingViewM
 private const val MAX_TEST_LENGTH = 500
 
 @Composable
-private fun PeerCard(peer: EncryptionPeer, busy: Boolean, viewModel: PairingViewModel) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(peer.name, style = MaterialTheme.typography.titleSmall)
-            val pairedBy = peer.pairedBy
-            Text(
-                if (peer.state == PeerState.PAIRED && pairedBy != null) {
-                    stringResource(R.string.pairing_state_paired_by, pairedBy)
-                } else {
-                    stringResource(peer.state.message())
-                },
-            )
-            // A paired device that is still active would be accepted again through vouching.
-            if (peer.state == PeerState.KEYS_CHANGED || peer.state == PeerState.UNAVAILABLE) {
-                OutlinedButton(onClick = { viewModel.forget(peer.deviceId) }, enabled = !busy) {
-                    Text(stringResource(R.string.pairing_forget_action))
+private fun PeerList(peers: List<EncryptionPeer>, busy: Boolean, viewModel: PairingViewModel) {
+    val shareColors by viewModel.shareColors.collectAsStateWithLifecycle()
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val (paired, notPaired) = peers.partition { it.state == PeerState.PAIRED }
+
+    PeerGroup(paired, stringResource(R.string.pairing_status_paired), shareColors) { selectedId = it }
+    PeerGroup(
+        notPaired.sortedBy { it.state == PeerState.UNAVAILABLE },
+        stringResource(R.string.pairing_status_not_paired),
+        shareColors,
+    ) { selectedId = it }
+
+    peers.firstOrNull { it.deviceId == selectedId }?.let { peer ->
+        val pairedBy = peer.pairedBy
+        val explanation = if (peer.state == PeerState.PAIRED && pairedBy != null) {
+            stringResource(R.string.pairing_state_paired_by, pairedBy)
+        } else {
+            stringResource(peer.state.message())
+        }
+        // Active paired devices would be accepted again through vouching.
+        val canForget = peer.state == PeerState.KEYS_CHANGED || peer.state == PeerState.UNAVAILABLE
+        AlertDialog(
+            onDismissRequest = { selectedId = null },
+            title = { Text(peer.name) },
+            text = { Text(explanation, Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(onClick = { selectedId = null }) {
+                    Text(stringResource(R.string.pairing_done_action))
                 }
+            },
+            dismissButton = if (canForget) {
+                {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            selectedId = null
+                            viewModel.forget(peer.deviceId)
+                        },
+                    ) { Text(stringResource(R.string.pairing_forget_action)) }
+                }
+            } else {
+                null
+            },
+        )
+    }
+}
+
+@Composable
+private fun PeerGroup(
+    peers: List<EncryptionPeer>,
+    title: String,
+    shareColors: Map<String, String>,
+    onSelect: (String) -> Unit,
+) {
+    if (peers.isEmpty()) return
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.semantics { heading() },
+        )
+        peers.forEach { peer ->
+            Card(Modifier.fillMaxWidth()) {
+                ListItem(
+                    headlineContent = { Text(peer.name) },
+                    leadingContent = {
+                        val color = ShareTargetColor.fromId(shareColors[peer.deviceId])
+                        Surface(shape = CircleShape, color = Color(color.background), contentColor = Color.White) {
+                            Icon(
+                                painterResource(R.drawable.ic_smartphone),
+                                contentDescription = null,
+                                modifier = Modifier.size(40.dp).padding(8.dp),
+                            )
+                        }
+                    },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val pairedBy = peer.pairedBy
+                            Text(
+                                if (peer.state == PeerState.PAIRED && pairedBy != null) {
+                                    stringResource(R.string.pairing_summary_paired_by, pairedBy)
+                                } else {
+                                    stringResource(peer.state.summary())
+                                },
+                            )
+                            PeerStatus(peer.state)
+                        }
+                    },
+                    trailingContent = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    modifier = Modifier.heightIn(min = 48.dp).clickableRow { onSelect(peer.deviceId) },
+                )
             }
         }
     }
+}
+
+@Composable
+private fun PeerStatus(state: PeerState) {
+    val colors = MaterialTheme.colorScheme
+    when (state) {
+        PeerState.PAIRED, PeerState.KEYS_CHANGED -> {
+            val paired = state == PeerState.PAIRED
+            val tint = if (paired) colors.primary else colors.error
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painterResource(if (paired) R.drawable.ic_check else R.drawable.ic_warning),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    stringResource(if (paired) R.string.pairing_status_paired else R.string.pairing_status_keys_changed),
+                    color = tint,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+        else -> Surface(
+            shape = CircleShape,
+            color = colors.surfaceContainer,
+            contentColor = colors.onSurfaceVariant,
+            border = BorderStroke(1.dp, colors.outline),
+        ) {
+            Text(
+                stringResource(R.string.pairing_status_not_paired),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+private fun PeerState.summary() = when (this) {
+    PeerState.PAIRED -> R.string.pairing_summary_paired
+    PeerState.UNPAIRED -> R.string.pairing_summary_unpaired
+    PeerState.NOT_READY -> R.string.pairing_summary_not_ready
+    PeerState.KEYS_CHANGED -> R.string.pairing_summary_keys_changed
+    PeerState.UNAVAILABLE -> R.string.pairing_summary_unavailable
 }
 
 @Composable

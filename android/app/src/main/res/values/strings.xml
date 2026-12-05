@@ -46,7 +46,8 @@
     <string name="home_encryption_one_account">This server allows encrypted sharing only while it has exactly one enabled account. Update the server to use it with several accounts.</string>
     <string name="home_encryption_keystore">Android couldn\'t open the secure storage for this phone\'s encryption keys. Selfpush will try again on the next sync.</string>
     <string name="home_encryption_lost">This phone lost its encryption keys. To make new ones, remove this device below and sign in again with a new key from the website.</string>
-    <string name="home_encryption_pair">Pair devices</string>
+    <string name="home_encryption_pair">Your devices</string>
+    <string name="home_encryption_pair_help">See which devices are paired and pair a new one</string>
     <string name="encrypted_test_heading">Test message</string>
     <string name="encrypted_test_intro">Send a short end-to-end encrypted message to your paired devices. The server only relays it and can\'t read it.</string>
     <string name="encrypted_test_label">Message</string>
@@ -60,7 +61,7 @@
     </plurals>
     <string name="encrypted_test_clear">Clear</string>
     <string name="encrypted_test_title">Encrypted message from %1$s</string>
-    <string name="pairing_title">Pair devices</string>
+    <string name="pairing_title">Your devices</string>
     <string name="channel_paired_devices_description">Tells you when a device joins your paired devices.</string>
     <string name="channel_paired_devices">Paired devices</string>
     <string name="pairing_joined_text">%1$s joined your paired devices; %2$s paired it. If you didn\'t pair %1$s, remove it on the website.</string>
@@ -69,11 +70,21 @@
     <string name="pairing_scan_help">Point the camera at the pairing code on your other device.</string>
     <string name="pairing_code_waiting">Keep this screen open. The words to compare appear here once the other device has scanned the code.</string>
     <string name="pairing_code_qr_description">Pairing code for your other device to scan</string>
-    <string name="pairing_code_body">On your other device, open Pair devices, tap Scan a code, and scan this code. It works for 5 minutes, once.</string>
+    <string name="pairing_code_body">On your other device, open Your devices, tap Scan a code, and scan this code. It works for 5 minutes, once.</string>
     <string name="pairing_state_paired_by">Paired through %1$s, which vouched for it. Its keys are saved on this phone.</string>
     <string name="pairing_scan_code">Scan a code</string>
     <string name="pairing_show_code">Show my code</string>
-    <string name="pairing_intro">Pairing checks encryption keys in person, so the server can\'t swap them. Pair a new device once, with any device that is already paired, and your other paired devices accept it too. Hold both devices together: on one, tap Show my code; on the other, tap Scan a code.</string>
+    <string name="pairing_intro">To pair a new device, hold both devices together. On one, tap Show my code. On the other, tap Scan a code.</string>
+    <string name="pairing_explanation">Pairing checks encryption keys in person, so the server can\'t swap them. Pair a new device once, with any device that is already paired, and your other paired devices accept it too.</string>
+    <string name="pairing_status_paired">Paired</string>
+    <string name="pairing_status_not_paired">Not paired</string>
+    <string name="pairing_status_keys_changed">Keys changed</string>
+    <string name="pairing_summary_paired">Keys saved on this phone</string>
+    <string name="pairing_summary_paired_by">Paired through %1$s</string>
+    <string name="pairing_summary_unpaired">Ready to pair</string>
+    <string name="pairing_summary_not_ready">Encryption keys aren\'t ready</string>
+    <string name="pairing_summary_keys_changed">Pairing needs to be set up again</string>
+    <string name="pairing_summary_unavailable">No longer signed in</string>
     <string name="pairing_devices_title">Your other devices</string>
     <string name="pairing_devices_loading">Loading your devices…</string>
     <string name="pairing_devices_none">No other devices are signed in to this account.</string>
