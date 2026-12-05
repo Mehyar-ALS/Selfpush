@@ -321,7 +321,7 @@ Scope: Medium.
 
 ## T4: Send a note through the web inbox
 
-- [ ] Complete
+- [x] Complete
 
 Progress: Implemented. Server: `/inbox` page and `/api/v1/pushes` API for
 plaintext notes to the sender's own devices; one transaction stores the note,
@@ -335,8 +335,11 @@ foreign-device recipients, catch-up after a restart, cursor expiry, live-stream
 closing on revocation and sign-out, delivery retries, and gone endpoints. A
 local browser check sent a note in one tab and saw it appear live in another,
 with HTML escaped. The Android spike registers its endpoint after enrollment
-and shows fetched notes as notifications. Remaining: a phone test against the
-deployed instance.
+and shows fetched notes as notifications. Phone test done on 2026-12-05
+against the deployed v0.6.0: notes sent from the Pixel 9 reached the Galaxy
+S20 FE within seconds, with a notification, while its app was open and as it
+reopened. The test found a freeze when a push arrived with the app open,
+fixed in `fix(android): stop freezing when a push arrives while the app is open`.
 
 Description: Publish and retrieve owned notes with durable events and replay.
 
