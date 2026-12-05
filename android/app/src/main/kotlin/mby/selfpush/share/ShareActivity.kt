@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -77,14 +79,14 @@ class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (intent.action != Intent.ACTION_SEND) {
+        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) {
             finish()
             return
         }
         viewModel.open(
             intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
             intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString(),
-            sharedStream(intent),
+            sharedStreams(intent),
             intent.type,
             intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID),
         )
@@ -95,13 +97,22 @@ class ShareActivity : ComponentActivity() {
         }
     }
 
-    private fun sharedStream(intent: Intent): Uri? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        } else {
+    /** One file for ACTION_SEND, any number for ACTION_SEND_MULTIPLE. */
+    private fun sharedStreams(intent: Intent): List<Uri> = when {
+        intent.action == Intent.ACTION_SEND_MULTIPLE ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+            }.orEmpty().filterNotNull()
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+            listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+        else -> {
             @Suppress("DEPRECATION")
-            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM))
         }
+    }
 
     private fun openApp() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -122,7 +133,12 @@ private fun ShareSheet(viewModel: ShareViewModel, onClose: () -> Unit, onOpenApp
 
     LaunchedEffect(ui.queued) {
         if (ui.queued) {
-            val message = resources.getString(R.string.share_queued, resources.targetLabel(ui.target))
+            val target = resources.targetLabel(ui.target)
+            val message = if (ui.pushes.size > 1) {
+                resources.getQuantityString(R.plurals.share_queued_files, ui.pushes.size, ui.pushes.size, target)
+            } else {
+                resources.getString(R.string.share_queued, target)
+            }
             Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
             onClose()
         }
@@ -148,7 +164,7 @@ private fun ShareSheet(viewModel: ShareViewModel, onClose: () -> Unit, onOpenApp
                 ui.accountDisabled && push == null ->
                     Problem(stringResource(R.string.home_account_disabled), stringResource(R.string.share_close), onClose)
                 ui.directTargetFailed -> {
-                    if (push != null) Preview(push)
+                    if (push != null) Preview(ui.pushes, ui.skipped)
                     Problem(stringResource(R.string.share_target_unavailable), stringResource(R.string.share_close), onClose)
                 }
                 ui.preparing -> Row(
@@ -163,17 +179,17 @@ private fun ShareSheet(viewModel: ShareViewModel, onClose: () -> Unit, onOpenApp
                 ui.unreadable -> Problem(stringResource(R.string.share_unreadable), stringResource(R.string.share_close), onClose)
                 push == null -> Problem(stringResource(R.string.share_nothing), stringResource(R.string.share_close), onClose)
                 push.tooLong -> {
-                    Preview(push)
+                    Preview(ui.pushes, ui.skipped)
                     val limit = NumberFormat.getIntegerInstance().format(PushLimits.MAX_BODY)
                     Problem(stringResource(R.string.share_too_long, limit), stringResource(R.string.share_close), onClose)
                 }
                 ui.accountDisabled -> Problem(stringResource(R.string.home_account_disabled), stringResource(R.string.share_close), onClose)
                 ui.directShare -> {
-                    Preview(push)
+                    Preview(ui.pushes, ui.skipped)
                     Text(stringResource(R.string.share_sending))
                 }
                 else -> {
-                    Preview(push)
+                    Preview(ui.pushes, ui.skipped)
                     Targets(ui, onChoose = viewModel::choose)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                         TextButton(onClick = onClose) { Text(stringResource(R.string.share_cancel)) }
@@ -189,6 +205,58 @@ private fun ShareSheet(viewModel: ShareViewModel, onClose: () -> Unit, onOpenApp
         }
     }
 }
+
+/** One push as it will arrive, or the list of several shared files. */
+@Composable
+private fun Preview(pushes: List<OutgoingPush>, skipped: Int) {
+    if (pushes.size == 1) Preview(pushes.single()) else FilesPreview(pushes)
+    if (skipped > 0) {
+        Text(
+            pluralStringResource(R.plurals.share_skipped, skipped, skipped),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun FilesPreview(pushes: List<OutgoingPush>) {
+    val context = LocalContext.current
+    val files = pushes.mapNotNull { it.file }
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                pluralStringResource(R.plurals.share_files, files.size, files.size, Formatter.formatShortFileSize(context, files.sumOf { it.size })),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            files.take(MAX_LISTED).forEach { file ->
+                Text(
+                    context.fileSummary(file.name, file.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (files.size > MAX_LISTED) {
+                Text(
+                    pluralStringResource(R.plurals.share_more_files, files.size - MAX_LISTED, files.size - MAX_LISTED),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            pushes.first().body.trim().takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** Files named in the preview before "and N more". */
+private const val MAX_LISTED = 5
 
 @Composable
 private fun Preview(push: OutgoingPush) {

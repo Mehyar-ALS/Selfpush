@@ -36,12 +36,14 @@ data class ShareUiState(
     val loaded: Boolean = false,
     val signedIn: Boolean = false,
     val accountDisabled: Boolean = false,
-    /** A shared file is being copied into the app. */
+    /** Shared files are being copied into the app. */
     val preparing: Boolean = false,
-    /** The shared file could not be read. */
+    /** None of the shared files could be read. */
     val unreadable: Boolean = false,
-    /** What will be sent, or null when the share held nothing to send. */
-    val push: OutgoingPush? = null,
+    /** Shared files that could not be read and are left out, when others could. */
+    val skipped: Int = 0,
+    /** What will be sent, one push per shared file; empty when the share held nothing to send. */
+    val pushes: List<OutgoingPush> = emptyList(),
     /** The other devices, or null while they load or when they could not be loaded. */
     val devices: List<AccountDevice>? = null,
     val devicesFailed: Boolean = false,
@@ -52,8 +54,12 @@ data class ShareUiState(
     /** The push is queued; the screen closes. */
     val queued: Boolean = false,
 ) {
+    /** The one push, or the first of several files. */
+    val push: OutgoingPush?
+        get() = pushes.firstOrNull()
+
     val canSend: Boolean
-        get() = signedIn && !accountDisabled && push != null && !push.tooLong && !sending && !queued
+        get() = signedIn && !accountDisabled && pushes.isNotEmpty() && pushes.none { it.tooLong } && !sending && !queued
 }
 
 @HiltViewModel
@@ -68,15 +74,15 @@ class ShareViewModel @Inject constructor(
     private var opened = false
     private var shortcutId: String? = null
 
-    /** The app's copy of the shared file, until it is queued. */
-    private var copy: OutgoingFile? = null
+    /** The app's copies of the shared files, until they are queued. */
+    private var copies: List<OutgoingFile> = emptyList()
 
     /**
-     * Reads what was shared: [stream] is a shared file, with [type] as the
-     * sharing app described it. Later calls, after the screen is recreated,
+     * Reads what was shared: [streams] are shared files, with [type] as the
+     * sharing app described them. Later calls, after the screen is recreated,
      * are ignored.
      */
-    fun open(text: String?, subject: String?, stream: Uri?, type: String?, shortcutId: String? = null) {
+    fun open(text: String?, subject: String?, streams: List<Uri>, type: String?, shortcutId: String? = null) {
         if (opened) return
         opened = true
         this.shortcutId = shortcutId
@@ -89,8 +95,8 @@ class ShareViewModel @Inject constructor(
                     signedIn = session != null,
                     accountDisabled = session?.accountDisabled == true,
                     directShare = shortcutId != null,
-                    push = if (stream == null) parseSharedText(text, subject) else null,
-                    preparing = stream != null && usable,
+                    pushes = if (streams.isEmpty()) listOfNotNull(parseSharedText(text, subject)) else emptyList(),
+                    preparing = streams.isNotEmpty() && usable,
                 )
             }
             if (!usable) return@launch
@@ -107,29 +113,34 @@ class ShareViewModel @Inject constructor(
                     return@launch
                 }
                 state.update { it.copy(target = target) }
-                if (stream != null) {
-                    val file = copyShared(stream, type)
-                    copy = file
-                    state.update {
-                        if (file == null) it.copy(preparing = false, unreadable = true)
-                        else it.copy(preparing = false, push = sharedFilePush(file, text, subject))
-                    }
-                }
+                if (streams.isNotEmpty()) prepare(streams, type, text, subject)
                 if (sessions.state.first() == session) send()
                 else state.update { it.copy(directTargetFailed = true) }
                 return@launch
             }
-            if (stream == null) {
+            if (streams.isEmpty()) {
                 if (state.value.canSend) loadDevices()
                 return@launch
             }
             launch { loadDevices() }
-            val file = copyShared(stream, type)
-            copy = file
-            state.update {
-                if (file == null) it.copy(preparing = false, unreadable = true)
-                else it.copy(preparing = false, push = sharedFilePush(file, text, subject))
-            }
+            prepare(streams, type, text, subject)
+        }
+    }
+
+    /** Copies the shared files; the shared text and subject go with the first one only. */
+    private suspend fun prepare(streams: List<Uri>, type: String?, text: String?, subject: String?) {
+        val files = streams.distinct().mapNotNull { copyShared(it, type) }
+        copies = files
+        val pushes = files.mapIndexed { index, file ->
+            if (index == 0) sharedFilePush(file, text, subject) else sharedFilePush(file, null, null)
+        }
+        state.update {
+            it.copy(
+                preparing = false,
+                unreadable = files.isEmpty(),
+                skipped = streams.distinct().size - files.size,
+                pushes = pushes,
+            )
         }
     }
 
@@ -137,13 +148,19 @@ class ShareViewModel @Inject constructor(
 
     fun send() {
         val current = state.value
-        val push = current.push ?: return
         if (!current.canSend) return
         state.update { it.copy(sending = true) }
         viewModelScope.launch {
-            val queued = outbox.send(push, current.target)
+            // Each file is its own push, queued in the order shared.
+            var queued = true
+            for (push in current.pushes) {
+                if (!outbox.send(push, current.target)) {
+                    queued = false
+                    break
+                }
+            }
             if (queued) {
-                copy = null
+                copies = emptyList()
                 shortcutId?.let { ShortcutManagerCompat.reportShortcutUsed(context, it) }
             }
             state.update { it.copy(sending = false, queued = queued, signedIn = queued) }
@@ -152,7 +169,7 @@ class ShareViewModel @Inject constructor(
 
     override fun onCleared() {
         // A send still being stored may need the copy; the outbox removes it later if not.
-        if (!state.value.sending) copy?.let(files::discard)
+        if (!state.value.sending) copies.forEach(files::discard)
     }
 
     private suspend fun loadDevices() {

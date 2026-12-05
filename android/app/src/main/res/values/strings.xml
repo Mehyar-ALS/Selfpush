@@ -194,7 +194,23 @@
     <string name="share_signed_out">Sign this phone in to Selfpush before sharing to it.</string>
     <string name="share_open_app">Open Selfpush</string>
     <string name="share_nothing">There is no text to send in what was shared.</string>
-    <string name="share_preparing">Getting the file ready…</string>
+    <string name="share_preparing">Getting the files ready…</string>
+    <plurals name="share_queued_files">
+        <item quantity="one">Sending %1$d file to %2$s</item>
+        <item quantity="other">Sending %1$d files to %2$s</item>
+    </plurals>
+    <plurals name="share_files">
+        <item quantity="one">%1$d file, %2$s</item>
+        <item quantity="other">%1$d files, %2$s</item>
+    </plurals>
+    <plurals name="share_more_files">
+        <item quantity="one">and %1$d more</item>
+        <item quantity="other">and %1$d more</item>
+    </plurals>
+    <plurals name="share_skipped">
+        <item quantity="one">%1$d file could not be read and is left out.</item>
+        <item quantity="other">%1$d files could not be read and are left out.</item>
+    </plurals>
     <string name="share_unreadable">Selfpush could not read the shared file. Try sharing it again, or from another app.</string>
     <string name="share_too_long">This is too long to send. A push holds up to %1$s characters.</string>
 
