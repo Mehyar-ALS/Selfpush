@@ -87,6 +87,16 @@ class SessionRepositoryTest {
     }
 
     @Test
+    fun enrollmentKeepsTheAppTheme() = runTest {
+        val themes = ThemeRepository(store)
+        themes.setTheme(ThemeMode.BLACK)
+
+        enroll()
+
+        assertEquals(ThemeMode.BLACK, themes.theme.first())
+    }
+
+    @Test
     fun aKeyThatEnrolledIsRememberedOnlyAsAHash() = runTest {
         assertFalse(sessions.wasKeyUsed("KEY"))
 

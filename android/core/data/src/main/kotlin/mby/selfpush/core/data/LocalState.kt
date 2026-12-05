@@ -41,6 +41,7 @@ internal data class LocalState(
     val sms: StoredSms = StoredSms(),
     /** Received files saved to Downloads, by file ID, so their screens can open them later. */
     val downloads: Map<String, SavedDownload> = emptyMap(),
+    val theme: ThemeMode = ThemeMode.SYSTEM,
 )
 
 @Serializable
