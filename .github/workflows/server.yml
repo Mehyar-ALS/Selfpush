@@ -1,9 +1,27 @@
 name: Server
 
+# Actions minutes are limited (private repository): a pull request runs once
+# (not also on push), and changes outside the server are skipped.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
+    paths-ignore:
+      - "android/**"
+      - "spikes/**"
+      - "tasks/**"
+      - "docs/**"
+      - "**/*.md"
+      - ".github/workflows/android.yml"
+      - ".github/workflows/release.yml"
   pull_request:
+    paths-ignore:
+      - "android/**"
+      - "spikes/**"
+      - "tasks/**"
+      - "docs/**"
+      - "**/*.md"
+      - ".github/workflows/android.yml"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
 
 permissions:

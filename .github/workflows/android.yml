@@ -1,8 +1,9 @@
 name: Android app
 
 on:
+  # Pull requests run once, from the pull_request event; push covers main.
   push:
-    branches: ["**"]
+    branches: [main]
     paths:
       - "android/**"
       - "VERSION"
