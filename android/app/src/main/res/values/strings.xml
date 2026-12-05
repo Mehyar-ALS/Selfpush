@@ -127,6 +127,13 @@
     <string name="home_notifications_title">Notifications are off</string>
     <string name="home_notifications_body">Allow notifications so Selfpush can tell you when something arrives.</string>
     <string name="home_notifications_action">Allow notifications</string>
+    <string name="home_appearance_title">Appearance</string>
+    <string name="home_theme">Theme</string>
+    <string name="home_theme_system">System</string>
+    <string name="home_theme_light">Light</string>
+    <string name="home_theme_dark">Dark</string>
+    <string name="home_theme_black">AMOLED black</string>
+    <string name="home_theme_cancel">Cancel</string>
     <string name="home_app_version">App version %1$s</string>
     <string name="home_share_colors_title">Direct Share colors</string>
     <string name="home_share_colors_help">Choose a color for each device on this phone. Android decides which shortcuts appear in the share sheet.</string>
