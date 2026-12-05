@@ -1189,8 +1189,10 @@ Progress:
     They are stored as restricted, and only the default SMS, dialer and
     assistant apps can read them. A sent text arrived but never showed in the
     list or the conversation. Fix: the sharing phone keeps a sealed record of
-    the texts it sent and adds them to its answers (PR #37, to check on the
-    phones).
+    the texts it sent and adds them to its answers (PR #37). Checked the
+    same day: a reply sent from the Pixel showed as the conversation's last
+    message and as a sent bubble once the Samsung answered again. Texts
+    sent before the fix still don't show.
   - The **Try again** action on the no-answer banner was hard to read in the
     dark theme (fixed in PR #36).
   - Once, the first question to one conversation got no answer; **Try again**
