@@ -20,7 +20,7 @@ Before, a push that arrived while Selfpush was open could freeze it: Android sho
 
 ### 🔧 Other
 
-* chore: release 0.6.1 in https://github.com/Mehyar-ALS/Selfpush/pull/RELEASE_PR
+* chore: release 0.6.1 in https://github.com/Mehyar-ALS/Selfpush/pull/35
 
 **Full Changelog**: https://github.com/Mehyar-ALS/Selfpush/compare/v0.6.0...v0.6.1
 
