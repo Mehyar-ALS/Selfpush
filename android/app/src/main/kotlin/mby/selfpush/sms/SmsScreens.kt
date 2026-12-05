@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -323,8 +324,14 @@ private fun ProblemBanner(answer: PhoneAnswer, phoneName: String, onRetry: () ->
     ) {
         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val text = if (answer == PhoneAnswer.NotAllowed) R.string.sms_not_allowed else R.string.sms_no_answer
-            Text(stringResource(text, phoneName), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            if (answer == PhoneAnswer.NoAnswer) TextButton(onClick = onRetry) { Text(stringResource(R.string.sms_try_again)) }
+            // The banner's own content color, so the text and the action stay readable on it.
+            val content = MaterialTheme.colorScheme.onTertiaryContainer
+            Text(stringResource(text, phoneName), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = content)
+            if (answer == PhoneAnswer.NoAnswer) {
+                TextButton(onClick = onRetry, colors = ButtonDefaults.textButtonColors(contentColor = content)) {
+                    Text(stringResource(R.string.sms_try_again))
+                }
+            }
         }
     }
 }
