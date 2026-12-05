@@ -109,6 +109,11 @@ internal data class StoredSms(
      * key, so no text is on disk in the clear. Null when there are none.
      */
     val recent: String? = null,
+    /**
+     * Texts this phone sent for other devices, newest last: a list of
+     * [SentSms] sealed like [recent]. Null when there are none.
+     */
+    val sent: String? = null,
 )
 
 /** A text a sharing phone sent here, kept for [SmsRepository.RECENT_FOR_MS]. */
@@ -430,6 +435,42 @@ class SmsRepository @Inject internal constructor(
     /** Binds the sealed texts to this enrollment, so they never open for another. */
     private fun recentAad(me: String) = "selfpush-sms-recent:$me".encodeToByteArray()
 
+    private suspend fun keepSent(text: SentSms) = updateSent { sent -> sent.filterNot { it.id == text.id } + text }
+
+    /** Opens, changes and seals the sent texts again, keeping the newest [MAX_SENT]. Without the Keystore they are left as they are. */
+    private suspend fun updateSent(change: (List<SentSms>) -> List<SentSms>) = withContext(Dispatchers.Default) {
+        try {
+            store.updateData { state ->
+                val me = state.session?.deviceId ?: return@updateData state
+                val before = openSent(state.sms.sent, me)
+                val after = change(before).takeLast(MAX_SENT)
+                if (after == before) return@updateData state
+                val sealed = if (after.isEmpty()) null else cipher.seal(recentJson.encodeToString(sentSerializer, after).encodeToByteArray(), sentAad(me))
+                state.copy(sms = state.sms.copy(sent = sealed))
+            }
+        } catch (_: GeneralSecurityException) {
+            // The text is still sent; it just won't show in answers on Android 17.
+        }
+    }
+
+    private fun openSent(sealed: String?, me: String?): List<SentSms> {
+        if (sealed == null || me == null) return emptyList()
+        val plain = try {
+            cipher.open(sealed, sentAad(me))
+        } catch (_: GeneralSecurityException) {
+            null
+        } ?: return emptyList()
+        return try {
+            recentJson.decodeFromString(sentSerializer, plain.decodeToString())
+        } catch (_: SerializationException) {
+            emptyList()
+        } catch (_: IllegalArgumentException) {
+            emptyList()
+        }
+    }
+
+    private fun sentAad(me: String) = "selfpush-sms-sent:$me".encodeToByteArray()
+
     private suspend fun markSharing(from: String, record: SharingPhoneRecord?) {
         store.updateData { state ->
             if (state.session == null) return@updateData state
@@ -450,13 +491,16 @@ class SmsRepository @Inject internal constructor(
             !state.sms.shareEnabled -> SmsAnswer(query = query.id, outcome = SmsAnswerOutcome.NOT_ALLOWED)
             age > SMS_QUERY_LIFETIME_SECONDS * 1000 || age < -MirrorActions.CLOCK_SKEW_MILLIS ->
                 SmsAnswer(query = query.id, outcome = SmsAnswerOutcome.EXPIRED)
-            else -> withContext(Dispatchers.IO) { look(query) }
+            else -> {
+                val sent = withContext(Dispatchers.Default) { openSent(state.sms.sent, state.session.deviceId) }
+                withContext(Dispatchers.IO) { look(query, sent) }
+            }
         }
         val now = clock.millis() / 1000
         if (enqueue(Outgoing(from, SMS_ANSWER_TYPE, SmsBrowse.fit(answer), now + SMS_QUERY_LIFETIME_SECONDS))) scheduler.send()
     }
 
-    private fun look(query: SmsQuery): SmsAnswer {
+    private fun look(query: SmsQuery, sent: List<SentSms>): SmsAnswer {
         val notAllowed = SmsAnswer(query = query.id, outcome = SmsAnswerOutcome.NOT_ALLOWED)
         if (query.search != null) {
             val search = query.search.take(SmsBrowse.MAX_SEARCH).trim()
@@ -464,7 +508,8 @@ class SmsRepository @Inject internal constructor(
             return SmsAnswer(query = query.id, outcome = SmsAnswerOutcome.OK, contacts = contacts.take(SmsBrowse.CONTACTS))
         }
         return if (query.thread == null) {
-            val found = smsStore.conversations(SmsBrowse.CONVERSATIONS + 1) ?: return notAllowed
+            val listed = smsStore.conversations(SmsBrowse.CONVERSATIONS + 1) ?: return notAllowed
+            val found = SmsBrowse.withSent(listed, sent, smsStore::nameOf)
             SmsAnswer(
                 query = query.id,
                 outcome = SmsAnswerOutcome.OK,
@@ -474,7 +519,8 @@ class SmsRepository @Inject internal constructor(
                 defaultSim = smsStore.defaultSim(),
             )
         } else {
-            val found = smsStore.messages(query.thread, query.before, SmsBrowse.MESSAGES + 1) ?: return notAllowed
+            val stored = smsStore.messages(query.thread, query.before, SmsBrowse.MESSAGES + 1) ?: return notAllowed
+            val found = SmsBrowse.withSent(stored, sent, query.thread, query.before)
             SmsAnswer(
                 query = query.id,
                 outcome = SmsAnswerOutcome.OK,
@@ -525,8 +571,13 @@ class SmsRepository @Inject internal constructor(
         when {
             !sharing -> finish(command.id, SmsOutcome.NOT_ALLOWED, null)
             age > ACTION_LIFETIME_SECONDS * 1000 || age < -MirrorActions.CLOCK_SKEW_MILLIS -> finish(command.id, SmsOutcome.EXPIRED, null)
-            !sender.send(command.id, command.to, command.text, command.sim) -> finish(command.id, SmsOutcome.FAILED, null)
-            // Otherwise Android reports through sent().
+            else -> {
+                // Kept first, so Android's report on the send always finds it.
+                val thread = withContext(Dispatchers.IO) { smsStore.threadOf(command.to) }
+                if (thread != null) keepSent(SentSms(command.id, thread, command.to, command.text, clock.millis(), command.sim))
+                if (!sender.send(command.id, command.to, command.text, command.sim)) finish(command.id, SmsOutcome.FAILED, null)
+                // Otherwise Android reports through sent().
+            }
         }
     }
 
@@ -566,7 +617,10 @@ class SmsRepository @Inject internal constructor(
                 ),
             )
         }
-        if (queued) scheduler.send()
+        if (queued) {
+            scheduler.send()
+            updateSent { sent -> sent.map { if (it.id == commandId && it.outcome == null) it.copy(outcome = outcome) else it } }
+        }
     }
 
     /** Queues a payload in the relay queue that the mirroring worker sends. */
@@ -585,6 +639,10 @@ class SmsRepository @Inject internal constructor(
         const val RECENT_FOR_MS = SMS_LIFETIME_SECONDS * 1000
         internal const val MAX_RECENT = 300
         private val recentSerializer = ListSerializer(RecentSms.serializer())
+        private val sentSerializer = ListSerializer(SentSms.serializer())
+
+        /** The sent texts kept to show in answers; older ones only show while Android lists them. */
+        internal const val MAX_SENT = 500
         private val recentJson = Json { ignoreUnknownKeys = true }
     }
 }

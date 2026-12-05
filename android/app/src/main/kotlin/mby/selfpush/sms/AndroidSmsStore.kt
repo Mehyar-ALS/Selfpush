@@ -72,6 +72,17 @@ class AndroidSmsStore @Inject constructor(
         return found.values.toList()
     }
 
+    override fun threadOf(address: String): Long? {
+        if (!granted(Manifest.permission.READ_SMS)) return null
+        return try {
+            Telephony.Threads.getOrCreateThreadId(context, address)
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    override fun nameOf(address: String): String? = SmsLookup.contactName(context, address)
+
     override fun messages(thread: Long, before: Long?, limit: Int): List<SmsMessage>? {
         if (!granted(Manifest.permission.READ_SMS)) return null
         val texts = mutableListOf<SmsMessage>()

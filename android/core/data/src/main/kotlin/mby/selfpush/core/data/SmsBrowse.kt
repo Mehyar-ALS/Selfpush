@@ -144,7 +144,30 @@ interface SmsStore {
     fun sims(): List<SmsSim>
 
     fun defaultSim(): Int?
+
+    /** The conversation Android files texts to [address] under, or null when it can't tell. */
+    fun threadOf(address: String): Long?
+
+    /** The name [address] has in this phone's contacts, or null. */
+    fun nameOf(address: String): String?
 }
+
+/**
+ * A text this phone sent for another device. Android 17 hides the copy it
+ * stores from apps that aren't the default SMS app, this one included, so
+ * the phone keeps its own to show in answers. [outcome] is null until
+ * Android reports on the send.
+ */
+@Serializable
+internal data class SentSms(
+    val id: String,
+    val thread: Long,
+    val to: String,
+    val text: String,
+    val at: Long,
+    val sim: Int? = null,
+    val outcome: SmsOutcome? = null,
+)
 
 internal object SmsBrowse {
     const val CONVERSATIONS = 50
@@ -167,6 +190,60 @@ internal object SmsBrowse {
     fun decodeQuery(body: ByteArray) = SmsWire.decode(SmsQuery.serializer(), body)?.takeIf { it.v == 1 }
 
     fun decodeAnswer(body: ByteArray) = SmsWire.decode(SmsAnswer.serializer(), body)?.takeIf { it.v == 1 }
+
+    /** A sent text and a stored one are the same when they match within this, in milliseconds. */
+    private const val SAME_SEND_MS = 2 * 60 * 1000L
+
+    /**
+     * Adds the texts this phone sent to [conversations], which Android may not
+     * show: a newer sent text becomes its conversation's last message, and one
+     * to a conversation not listed adds it. Newest first.
+     */
+    fun withSent(conversations: List<SmsConversation>, sent: List<SentSms>, name: (String) -> String?): List<SmsConversation> {
+        if (sent.isEmpty()) return conversations
+        val byThread = conversations.associateBy { it.thread }.toMutableMap()
+        for ((thread, texts) in sent.groupBy { it.thread }) {
+            val last = texts.maxBy { it.at }
+            val known = byThread[thread]
+            byThread[thread] = when {
+                known == null -> SmsConversation(
+                    thread = thread, address = last.to, name = name(last.to),
+                    snippet = last.text.take(SNIPPET), at = last.at, mine = true, sim = last.sim,
+                )
+                // Android shows it, or something newer.
+                known.at >= last.at || (known.mine && known.snippet == last.text.take(SNIPPET)) -> known
+                else -> known.copy(snippet = last.text.take(SNIPPET), at = last.at, mine = true, sim = last.sim ?: known.sim)
+            }
+        }
+        return byThread.values.sortedByDescending { it.at }
+    }
+
+    /**
+     * Adds the texts this phone sent to [thread] before [before] to [messages],
+     * leaving out any Android already shows. Newest first.
+     */
+    fun withSent(messages: List<SmsMessage>, sent: List<SentSms>, thread: Long, before: Long?): List<SmsMessage> {
+        val mine = sent.filter { s ->
+            s.thread == thread && (before == null || s.at < before) &&
+                messages.none { m -> m.state != SmsMessageState.RECEIVED && m.text == s.text && kotlin.math.abs(m.at - s.at) < SAME_SEND_MS }
+        }
+        if (mine.isEmpty()) return messages
+        return (messages + mine.map { it.toMessage() }).sortedByDescending { it.at }
+    }
+
+    private fun SentSms.toMessage() = SmsMessage(
+        // Negative, so it never collides with an id from Android's store.
+        id = -1L - (id.hashCode().toLong() and 0x7fffffffL),
+        text = text,
+        at = at,
+        state = when (outcome) {
+            null -> SmsMessageState.SENDING
+            SmsOutcome.FAILED, SmsOutcome.NOT_ALLOWED, SmsOutcome.EXPIRED -> SmsMessageState.FAILED
+            // UNKNOWN: the app stopped before Android reported; it almost always went.
+            SmsOutcome.SENT, SmsOutcome.UNKNOWN -> SmsMessageState.SENT
+        },
+        sim = sim,
+    )
 
     /**
      * Encodes [answer], leaving out the oldest conversations or messages until
