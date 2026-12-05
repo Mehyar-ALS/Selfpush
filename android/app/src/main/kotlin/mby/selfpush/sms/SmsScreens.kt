@@ -139,6 +139,28 @@ fun SmsListScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 when {
+                    // Before the phone answers, its texts from the last day.
+                    ui.conversations.isEmpty() && ui.recent.isNotEmpty() && ui.answer != PhoneAnswer.Answered && ui.answer != PhoneAnswer.NotAllowed ->
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
+                            item(key = "status") {
+                                if (ui.answer == PhoneAnswer.Asking) AskingRow(phoneName) else ProblemBanner(ui.answer, phoneName, viewModel::refresh)
+                            }
+                            item(key = "recent") {
+                                Text(
+                                    stringResource(R.string.sms_recent),
+                                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            items(ui.recent, key = { "recent-${it.address}" }) { conversation ->
+                                ConversationRow(
+                                    conversation,
+                                    selected = false,
+                                    onClick = { ui.phone?.let { onOpen(it.id, conversation) } },
+                                )
+                            }
+                        }
                     ui.conversations.isEmpty() -> WaitingOrEmpty(
                         answer = ui.answer,
                         phoneName = phoneName,
@@ -307,6 +329,19 @@ private fun ProblemBanner(answer: PhoneAnswer, phoneName: String, onRetry: () ->
     }
 }
 
+/** The phone is being asked, above the recent texts shown meanwhile. */
+@Composable
+private fun AskingRow(phoneName: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        Text(stringResource(R.string.sms_asking, phoneName), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
 /** Shown beside the list on large screens until a conversation is chosen. */
 @Composable
 fun SmsPlaceholder() {
@@ -371,8 +406,10 @@ fun SmsThreadScreen(
             )
         },
     ) { innerPadding ->
+        // Until the phone answers, the texts it shared here in the last day.
+        val messages = ui.messages.ifEmpty { if (ui.answer == PhoneAnswer.Answered) emptyList() else ui.recent }
         Box(Modifier.fillMaxSize().padding(innerPadding)) {
-            if (ui.messages.isEmpty() && ui.sent.isEmpty()) {
+            if (messages.isEmpty() && ui.sent.isEmpty()) {
                 WaitingOrEmpty(ui.answer, phoneName, empty = "", onRetry = viewModel::refresh)
             } else {
                 LazyColumn(
@@ -388,7 +425,7 @@ fun SmsThreadScreen(
                     if (ui.answer == PhoneAnswer.NoAnswer || ui.answer == PhoneAnswer.NotAllowed) {
                         item(key = "problem") { ProblemBanner(ui.answer, phoneName, viewModel::refresh) }
                     }
-                    items(ui.messages, key = { "m-${it.id}" }) { message ->
+                    items(messages, key = { "m-${it.id}" }) { message ->
                         Bubble(
                             message.text,
                             mine = message.state != SmsMessageState.RECEIVED,

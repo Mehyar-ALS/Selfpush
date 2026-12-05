@@ -11,7 +11,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import java.security.GeneralSecurityException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -99,7 +103,17 @@ internal data class StoredSms(
     val announcedTo: Set<String> = emptySet(),
     /** Paired phones that share their SMS with this device. */
     val sharing: Map<String, SharingPhoneRecord> = emptyMap(),
+    /**
+     * Texts shared with this device in the last day, shown while their phone
+     * doesn't answer: a list of [RecentSms] sealed with the device's Keystore
+     * key, so no text is on disk in the clear. Null when there are none.
+     */
+    val recent: String? = null,
 )
+
+/** A text a sharing phone sent here, kept for [SmsRepository.RECENT_FOR_MS]. */
+@Serializable
+internal data class RecentSms(val from: String, val text: SmsText, val receivedAt: Long)
 
 /** Shows texts from other phones and how replies to them went. Implemented by the app. */
 interface SmsDisplay {
@@ -173,6 +187,7 @@ class SmsRepository @Inject internal constructor(
     private val scheduler: MirrorScheduler,
     private val clock: Clock,
     private val smsStore: SmsStore,
+    private val cipher: KeyCipher,
 ) {
     private val replyFlow = MutableSharedFlow<SmsReply>(extraBufferCapacity = 16)
     private val sendResultFlow = MutableSharedFlow<SmsSendResult>(extraBufferCapacity = 16)
@@ -190,6 +205,20 @@ class SmsRepository @Inject internal constructor(
             names[id]?.let { SharingPhone(id, it, record.sims, record.defaultSim) }
         }.sortedBy { it.name }
     }.distinctUntilChanged()
+
+    /**
+     * New texts [phoneId] shared here in the last day, newest first. They show
+     * in the SMS tab while that phone doesn't answer; nothing older is kept.
+     */
+    fun recentTexts(phoneId: String): Flow<List<SmsText>> = store.data
+        .map { it.sms.recent to it.session?.deviceId }
+        .distinctUntilChanged()
+        .map { (sealed, me) ->
+            val since = clock.millis() - RECENT_FOR_MS
+            openRecent(sealed, me).filter { it.from == phoneId && it.receivedAt > since }.map { it.text }.sortedByDescending { it.at }
+        }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
 
     /** Whether this phone shares its SMS with the paired devices. */
     val shareEnabled: Flow<Boolean> = store.data.map { it.sms.shareEnabled }.distinctUntilChanged()
@@ -335,6 +364,7 @@ class SmsRepository @Inject internal constructor(
         val text = SmsWire.decodeText(body) ?: return
         if (store.data.first().session == null) return
         markSharing(from, null)
+        keepRecent(from, text)
         display.show(from, fromName, text)
     }
 
@@ -344,9 +374,61 @@ class SmsRepository @Inject internal constructor(
         if (notice.on) {
             markSharing(from, SharingPhoneRecord(notice.sims, notice.defaultSim))
         } else {
-            store.updateData { it.copy(sms = it.sms.copy(sharing = it.sms.sharing - from)) }
+            stopSharing(from)
         }
     }
+
+    /** Keeps [text] for a day; a text that comes twice is kept once. */
+    private suspend fun keepRecent(from: String, text: SmsText) {
+        val now = clock.millis()
+        withContext(Dispatchers.Default) {
+            updateRecent { recent ->
+                recent.filter { it.receivedAt > now - RECENT_FOR_MS && !(it.from == from && it.text.id == text.id) } +
+                    RecentSms(from, text, now)
+            }
+        }
+    }
+
+    /** [from] no longer shares with this device: forget it and the texts it shared. */
+    private suspend fun stopSharing(from: String) {
+        store.updateData { it.copy(sms = it.sms.copy(sharing = it.sms.sharing - from)) }
+        withContext(Dispatchers.Default) { updateRecent { recent -> recent.filterNot { it.from == from } } }
+    }
+
+    /** Opens, changes and seals the recent texts again. Without the Keystore they are left as they are. */
+    private suspend fun updateRecent(change: (List<RecentSms>) -> List<RecentSms>) {
+        try {
+            store.updateData { state ->
+                val me = state.session?.deviceId ?: return@updateData state
+                val before = openRecent(state.sms.recent, me)
+                val after = change(before).takeLast(MAX_RECENT)
+                if (after == before) return@updateData state
+                val sealed = if (after.isEmpty()) null else cipher.seal(recentJson.encodeToString(recentSerializer, after).encodeToByteArray(), recentAad(me))
+                state.copy(sms = state.sms.copy(recent = sealed))
+            }
+        } catch (_: GeneralSecurityException) {
+            // The text still shows as a notification; it just isn't kept for the tab.
+        }
+    }
+
+    private fun openRecent(sealed: String?, me: String?): List<RecentSms> {
+        if (sealed == null || me == null) return emptyList()
+        val plain = try {
+            cipher.open(sealed, recentAad(me))
+        } catch (_: GeneralSecurityException) {
+            null
+        } ?: return emptyList()
+        return try {
+            recentJson.decodeFromString(recentSerializer, plain.decodeToString())
+        } catch (_: SerializationException) {
+            emptyList()
+        } catch (_: IllegalArgumentException) {
+            emptyList()
+        }
+    }
+
+    /** Binds the sealed texts to this enrollment, so they never open for another. */
+    private fun recentAad(me: String) = "selfpush-sms-recent:$me".encodeToByteArray()
 
     private suspend fun markSharing(from: String, record: SharingPhoneRecord?) {
         store.updateData { state ->
@@ -408,7 +490,7 @@ class SmsRepository @Inject internal constructor(
         if (store.data.first().session == null) return
         when (answer.outcome) {
             SmsAnswerOutcome.OK -> markSharing(from, answer.sims?.let { SharingPhoneRecord(it, answer.defaultSim) })
-            SmsAnswerOutcome.NOT_ALLOWED -> store.updateData { it.copy(sms = it.sms.copy(sharing = it.sms.sharing - from)) }
+            SmsAnswerOutcome.NOT_ALLOWED -> stopSharing(from)
             SmsAnswerOutcome.EXPIRED -> Unit
         }
         replyFlow.emit(
@@ -496,5 +578,13 @@ class SmsRepository @Inject internal constructor(
             state.copy(mirror = state.mirror.copy(outgoing = state.mirror.outgoing + out))
         }
         return queued
+    }
+
+    companion object {
+        /** How long a shared text stays on the receiving device, like the envelope that brought it. */
+        const val RECENT_FOR_MS = SMS_LIFETIME_SECONDS * 1000
+        internal const val MAX_RECENT = 300
+        private val recentSerializer = ListSerializer(RecentSms.serializer())
+        private val recentJson = Json { ignoreUnknownKeys = true }
     }
 }

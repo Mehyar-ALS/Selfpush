@@ -337,6 +337,7 @@
     <string name="sms_you_prefix">You: %1$s</string>
     <string name="sms_unread">Unread</string>
     <string name="sms_choose_conversation">Choose a conversation</string>
+    <string name="sms_recent">New texts from the last 24 hours</string>
     <string name="sms_no_phone_title">No phone shares its texts yet</string>
     <string name="sms_no_phone_body">On the phone with the SIM card, open Selfpush, go to Mirroring and turn on Share SMS with my other phones. Its conversations then open here. Both phones must be paired in Devices.</string>
     <string name="sms_no_phone_share_here">Share this phone\'s texts</string>

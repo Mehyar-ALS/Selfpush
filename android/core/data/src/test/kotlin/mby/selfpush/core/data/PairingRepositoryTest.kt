@@ -162,7 +162,7 @@ class PairingRepositoryTest {
                 displayed += "sms status $sourceName $address $outcome $code"
             }
         }
-        sms = SmsRepository(store, smsDisplay, { id, to, text, sim -> smsSent += "$id $to $text $sim"; true }, { mirrorScheduled++ }, clock, smsStore)
+        sms = SmsRepository(store, smsDisplay, { id, to, text, sim -> smsSent += "$id $to $text $sim"; true }, { mirrorScheduled++ }, clock, smsStore, FakeKeyCipher())
         messages = EncryptedMessages(store, sessions, api, pairing, clock, { from, text -> shown += from to text }, sender, mirror, sms)
     }
 
@@ -866,6 +866,27 @@ class PairingRepositoryTest {
         deliverFromTablet(SMS_TYPE, SmsWire.encode(SmsText(id = "t1", address = "+4915100000000", text = "hi", at = 1L)).encodeToByteArray())
         messages.receive()
         assertEquals(listOf("dev_b"), sms.sharingPhones.first().map { it.id })
+    }
+
+    @Test
+    fun sharedTextsStayForADayAndGoWhenThePhoneStopsSharing() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
+        val first = SmsText(id = "t1", address = "+4915100000000", text = "kept-one", at = 10L)
+        val second = SmsText(id = "t2", address = "+4915100000001", text = "two", at = 20L)
+        for (text in listOf(first, second, first)) {
+            deliverFromTablet(SMS_TYPE, SmsWire.encode(text).encodeToByteArray())
+            messages.receive()
+        }
+        // Newest first, each once, and sealed on disk.
+        assertEquals(listOf(second, first), sms.recentTexts("dev_b").first())
+        assertTrue(sms.recentTexts("dev_other").first().isEmpty())
+        assertFalse(store.raw().contains("kept-one"))
+
+        deliverFromTablet(SMS_SHARE_TYPE, SmsBrowse.encode(SmsShareNotice(on = false)).encodeToByteArray())
+        messages.receive()
+        assertTrue(sms.recentTexts("dev_b").first().isEmpty())
+        assertEquals(null, store.data.first().sms.recent)
     }
 
     @Test

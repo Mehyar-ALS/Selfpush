@@ -1162,9 +1162,12 @@ Progress:
   one envelope (16 KiB), so a conversation may come with fewer than 100
   messages and **Load older** fetches the rest. MMS show their text part
   marked MMS; a conversation with only MMS isn't listed yet.
-- Not done: the decision that new texts from the last 24 hours still show
-  while the phone doesn't answer. They stay in the notifications; the tab
-  shows the waiting and no-answer states only.
+- New texts from the last 24 hours show while the phone doesn't answer
+  (built 2026-12-05): the receiving device keeps each shared text for a day,
+  sealed with its Keystore key, and drops a phone's texts when it stops
+  sharing. The list shows them grouped by sender under the asking or
+  no-answer state; a conversation opened from them shows its recent texts and
+  finds its thread once the phone answers.
 - To check on the phones: the tab's no-phone state, then the list once the
   Samsung shares, the list and a
   conversation load, Load older, a reply with each SIM, the no-answer state
