@@ -199,6 +199,13 @@ func (a *Auth) handleVouch(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		a.serverError(w, "store device vouch", err)
 	default:
+		// The other devices accept the vouched device on their next sync; wake them for it.
+		endpoints, err := a.cryptoWakeEndpoints(r.Context(), p.user.ID, p.device.ID)
+		if err != nil {
+			a.logger.Warn("find devices to wake for a vouch", "error", err)
+		}
+		a.live.notify(p.user.ID)
+		a.wakeDevices(endpoints)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

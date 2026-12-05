@@ -200,6 +200,28 @@ func (a *Auth) pruneEnvelopes(ctx context.Context) error {
 	return nil
 }
 
+// cryptoWakeEndpoints returns the push endpoints of the user's active devices
+// with registered keys, other than except.
+func (a *Auth) cryptoWakeEndpoints(ctx context.Context, userID, except string) ([]string, error) {
+	rows, err := a.db.QueryContext(ctx, `SELECT d.push_endpoint FROM devices d
+		JOIN device_crypto_keys k ON k.device_id = d.id
+		WHERE d.user_id = ? AND d.id != ? AND d.revoked_at IS NULL AND d.push_endpoint IS NOT NULL
+		ORDER BY d.id`, userID, except)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var endpoints []string
+	for rows.Next() {
+		var endpoint string
+		if err := rows.Scan(&endpoint); err != nil {
+			return nil, err
+		}
+		endpoints = append(endpoints, endpoint)
+	}
+	return endpoints, rows.Err()
+}
+
 // wakeDevices sends each endpoint a push with no content, so the device
 // syncs and fetches its envelopes. A lost wake only delays delivery until
 // the device's next sync.

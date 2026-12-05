@@ -770,8 +770,8 @@ Progress:
   cover the exchange, leftover messages, vouch chains, forged vouches and
   changed keys. Not yet run on phones: pair two phones, then enroll a third
   and pair it with one of them; the other should accept it on its next sync
-  and show the notification. A new vouch reaches other devices only when
-  they next sync; a wake signal for it is not built yet.
+  and show the notification. A new vouch wakes the account's other devices
+  with keys (2026-12-05), so they accept the new device at once.
 - Checked on 2026-12-03 on two physical phones (Pixel 9 and Galaxy S20 FE,
   dev builds): one-scan pairing completed and each phone accepted the other.
   Vouching to a third device is still to be checked on a device; the owner
