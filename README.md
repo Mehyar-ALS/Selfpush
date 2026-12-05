@@ -3,8 +3,9 @@
 A self-hosted service for sharing content between your own devices: a Go
 HTTP server with embedded web pages and SQLite, and an Android app in
 `android/`. Accounts sign in with a password or through Authelia; there is no
-public registration. Enrolled phones send and receive notes, links and files
-over UnifiedPush, and paired phones mirror notifications and share SMS,
+public registration. Enrolled phones send and receive notes, links and files,
+delivered through the app's own connection to the server or a UnifiedPush
+distributor when one is installed, and paired phones mirror notifications and share SMS,
 end-to-end encrypted. Scripts can send notes with automation tokens.
 
 Running a server: see the [operations guide](docs/operations.md) for TLS,
@@ -51,8 +52,11 @@ that lets CI builds update an installed copy.
 
 The production Android app is built in `android/` and ships in releases from
 v0.2.0. It can sign in with
-an enrollment key, register for UnifiedPush and sign itself out when the
-device is revoked. It shows received notes and links in an inbox that also
+an enrollment key, receive pushes, and sign itself out when the device is
+revoked. Without a UnifiedPush distributor app such as ntfy, it keeps its own
+connection to the server open in a foreground service (a silent notification
+shows while it is connected) and offers to run while the phone is idle; with
+a distributor, it registers there and the connection stops. It shows received notes and links in an inbox that also
 works offline, posts a notification with **Copy** (and **Open link** for
 links) for each new item, and tells the server when an item is opened. Text
 shared to **Selfpush** from any app is sent as a link (a single web address)

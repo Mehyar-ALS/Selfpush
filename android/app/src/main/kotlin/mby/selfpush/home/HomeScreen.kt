@@ -59,6 +59,7 @@ import mby.selfpush.core.model.PushProblem
 import mby.selfpush.core.model.PushStatus
 import mby.selfpush.core.model.AccountDevice
 import mby.selfpush.core.push.DistributorState
+import mby.selfpush.push.BuiltInConnectionContent
 import mby.selfpush.share.ShareTargetColor
 import mby.selfpush.ui.rememberNotificationAccess
 
@@ -320,14 +321,8 @@ private fun PushContent(
         distributor == null -> Text(stringResource(R.string.home_push_checking))
         distributor is DistributorState.Ready ->
             Text(stringResource(R.string.home_push_connecting, distributor.label))
-        distributor == DistributorState.NeedsChoice -> {
-            Text(stringResource(R.string.home_push_choose))
-            Button(onClick = onChoose) { Text(stringResource(R.string.home_push_choose_action)) }
-        }
-        else -> {
-            Text(stringResource(R.string.home_push_none))
-            Button(onClick = onShowDistributors) { Text(stringResource(R.string.home_push_none_action)) }
-        }
+        distributor == DistributorState.NeedsChoice -> BuiltInConnectionContent(choose = onChoose)
+        else -> BuiltInConnectionContent(showDistributors = onShowDistributors)
     }
 }
 
