@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -50,7 +51,25 @@ type Device struct {
 	// Color is the one of deviceColors the account's devices show this
 	// device in, or empty when none was chosen.
 	Color string
+	// Settings is what the device last reported of its own choices, or nil
+	// until it reports them.
+	Settings *DeviceSettings
 }
+
+// DeviceSettings is a device's summary of choices it keeps end-to-end
+// encrypted: the server stores it only so the website can show it.
+type DeviceSettings struct {
+	// Mirror is set while the device sends its notifications, from MirrorApps apps.
+	Mirror     bool `json:"mirror"`
+	MirrorApps int  `json:"mirror_apps"`
+	// ReceiveMirrored is set while it shows notifications other devices mirror.
+	ReceiveMirrored bool `json:"receive_mirrored"`
+	// ShareSMS is set while it shares its text messages.
+	ShareSMS bool `json:"share_sms"`
+}
+
+// maxMirrorApps bounds the app count a device can report.
+const maxMirrorApps = 10000
 
 // deviceColors are the colors a device can be given, by the names the apps use.
 var deviceColors = []string{"emerald", "blue", "purple", "pink", "red", "orange", "gold", "teal", "slate"}
@@ -251,13 +270,21 @@ func (a *Auth) deviceForToken(ctx context.Context, token string) (*Device, *User
 	return &d, &u, nil
 }
 
-const deviceColumns = "id, name, created_at, last_seen_at, push_endpoint IS NOT NULL, coalesce(color, '')"
+const deviceColumns = "id, name, created_at, last_seen_at, push_endpoint IS NOT NULL, coalesce(color, ''), coalesce(settings, '')"
 
 func scanDevice(row interface{ Scan(...any) error }) (Device, error) {
 	var d Device
 	var created, lastSeen int64
-	err := row.Scan(&d.ID, &d.Name, &created, &lastSeen, &d.PushRegistered, &d.Color)
+	var settings string
+	err := row.Scan(&d.ID, &d.Name, &created, &lastSeen, &d.PushRegistered, &d.Color, &settings)
 	d.CreatedAt, d.LastSeenAt = time.Unix(created, 0), time.Unix(lastSeen, 0)
+	if settings != "" {
+		var s DeviceSettings
+		// The server wrote it, so it parses; a broken row only hides the summary.
+		if json.Unmarshal([]byte(settings), &s) == nil {
+			d.Settings = &s
+		}
+	}
 	return d, err
 }
 
@@ -292,6 +319,26 @@ func (a *Auth) getDevice(ctx context.Context, userID, id string) (Device, error)
 func (a *Auth) setDeviceColor(ctx context.Context, userID, id, color string) error {
 	res, err := a.db.ExecContext(ctx, `UPDATE devices SET color = ?
 		WHERE id = ? AND user_id = ? AND revoked_at IS NULL`, color, id, userID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		if err == nil {
+			err = errNotFound
+		}
+		return err
+	}
+	return nil
+}
+
+// setDeviceSettings stores the settings summary device id reports of itself.
+func (a *Auth) setDeviceSettings(ctx context.Context, userID, id string, s DeviceSettings) error {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	res, err := a.db.ExecContext(ctx, `UPDATE devices SET settings = ?
+		WHERE id = ? AND user_id = ? AND revoked_at IS NULL`, string(raw), id, userID)
 	if err != nil {
 		return err
 	}

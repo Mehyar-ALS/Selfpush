@@ -38,6 +38,7 @@ class SyncEngine @Inject internal constructor(
     private val keys: KeyRegistration,
     private val trust: DeviceTrust,
     private val envelopes: EnvelopeReceiver,
+    private val settings: SettingsReport,
 ) {
     private val mutex = Mutex()
 
@@ -58,6 +59,8 @@ class SyncEngine @Inject internal constructor(
         trust.refresh()
         // After the refresh, so envelopes from a device accepted just now open.
         envelopes.receive()
+        // A report that failed earlier goes again now.
+        settings.report()
         SyncOutcome.DONE
     }
 

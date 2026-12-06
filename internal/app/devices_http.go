@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -41,6 +42,35 @@ type deviceView struct {
 	Avatar              avatarView
 	// Online is set while the device holds Selfpush's own connection.
 	Online bool
+	// Settings describes the device's mirroring and SMS choices; nil until it reports them.
+	Settings *settingsView
+}
+
+// settingsView is the Devices tab's text for one device's reported settings.
+type settingsView struct {
+	Mirror, Receive, SMS string
+}
+
+func toSettingsView(s *DeviceSettings) *settingsView {
+	if s == nil {
+		return nil
+	}
+	v := &settingsView{Mirror: "Off", Receive: "Off", SMS: "Not shared"}
+	switch {
+	case s.Mirror && s.MirrorApps == 0:
+		v.Mirror = "On, no apps chosen"
+	case s.Mirror && s.MirrorApps == 1:
+		v.Mirror = "From 1 app"
+	case s.Mirror:
+		v.Mirror = "From " + strconv.Itoa(s.MirrorApps) + " apps"
+	}
+	if s.ReceiveMirrored {
+		v.Receive = "On"
+	}
+	if s.ShareSMS {
+		v.SMS = "Shared"
+	}
+	return v
 }
 
 type enrollmentView struct {
@@ -61,6 +91,8 @@ type deviceJSON struct {
 	PushRegistered bool      `json:"push_registered"`
 	Color          string    `json:"color,omitempty"`
 	Current        bool      `json:"current,omitempty"`
+	// Settings is absent until the device reports them.
+	Settings *DeviceSettings `json:"settings,omitempty"`
 }
 
 // principal is the caller of a JSON API request: a web session, a device
@@ -85,6 +117,7 @@ func (a *Auth) registerDevices(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/devices/{id}", a.handleGetDevice)
 	mux.HandleFunc("DELETE /api/v1/devices/{id}", a.handleRevokeDevice)
 	mux.HandleFunc("PUT /api/v1/devices/{id}/color", a.handlePutDeviceColor)
+	mux.HandleFunc("PUT /api/v1/devices/{id}/settings", a.handlePutDeviceSettings)
 	mux.HandleFunc("PUT /api/v1/devices/{id}/push-endpoint", a.handlePutPushEndpoint)
 	mux.HandleFunc("DELETE /api/v1/devices/{id}/push-endpoint", a.handleDeletePushEndpoint)
 	a.registerCrypto(mux)
@@ -192,7 +225,7 @@ func (a *Auth) requireWebSession(w http.ResponseWriter, r *http.Request) *User {
 
 func toDeviceJSON(d Device, current *Device) deviceJSON {
 	return deviceJSON{ID: d.ID, Name: d.Name, CreatedAt: d.CreatedAt.UTC(), LastSeenAt: d.LastSeenAt.UTC(),
-		PushRegistered: d.PushRegistered, Color: d.Color, Current: current != nil && current.ID == d.ID}
+		PushRegistered: d.PushRegistered, Color: d.Color, Current: current != nil && current.ID == d.ID, Settings: d.Settings}
 }
 
 func (a *Auth) rateLimitedEnrollment(w http.ResponseWriter, r *http.Request, userID string) bool {
@@ -358,6 +391,44 @@ func (a *Auth) handlePutDeviceColor(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// handlePutDeviceSettings lets a device report the summary of its own
+// mirroring and SMS choices. Only the device itself knows them, so web
+// sessions and other devices are refused.
+func (a *Auth) handlePutDeviceSettings(w http.ResponseWriter, r *http.Request) {
+	p := a.authenticateAPI(w, r)
+	if p == nil {
+		return
+	}
+	id := r.PathValue("id")
+	if p.device == nil || p.device.ID != id {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "Only the device itself can report its settings")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+	var req struct {
+		Mirror          *bool `json:"mirror"`
+		MirrorApps      *int  `json:"mirror_apps"`
+		ReceiveMirrored *bool `json:"receive_mirrored"`
+		ShareSMS        *bool `json:"share_sms"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Mirror == nil || req.MirrorApps == nil ||
+		req.ReceiveMirrored == nil || req.ShareSMS == nil || *req.MirrorApps < 0 || *req.MirrorApps > maxMirrorApps {
+		writeError(w, http.StatusBadRequest, "INVALID_SETTINGS",
+			"Send a JSON object with mirror, receive_mirrored and share_sms (true or false) and mirror_apps (0 to 10000)")
+		return
+	}
+	s := DeviceSettings{Mirror: *req.Mirror, MirrorApps: *req.MirrorApps, ReceiveMirrored: *req.ReceiveMirrored, ShareSMS: *req.ShareSMS}
+	switch err := a.setDeviceSettings(r.Context(), p.user.ID, id, s); {
+	case errors.Is(err, errNotFound):
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Device not found")
+	case err != nil:
+		a.serverError(w, "set device settings", err)
+	default:
+		a.live.notify(p.user.ID)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 // handleRevokeDevice lets a web session revoke any of its user's devices and
 // a device revoke only itself.
 func (a *Auth) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
@@ -406,7 +477,7 @@ func (a *Auth) renderDevices(w http.ResponseWriter, r *http.Request, status int,
 		page.Devices = append(page.Devices, deviceView{ID: d.ID, Name: d.Name, PushRegistered: d.PushRegistered,
 			Added: dateTime(d.CreatedAt, loc), LastSeen: ago(d.LastSeenAt, now, loc),
 			AddedAt: d.CreatedAt.UTC().Format(time.RFC3339), LastSeenAt: d.LastSeenAt.UTC().Format(time.RFC3339),
-			Avatar: deviceAvatar(d.Name, d.Color), Online: online[d.ID]})
+			Avatar: deviceAvatar(d.Name, d.Color), Online: online[d.ID], Settings: toSettingsView(d.Settings)})
 	}
 	tokens, err := a.listAutomationTokens(r.Context(), user.ID)
 	if err != nil {

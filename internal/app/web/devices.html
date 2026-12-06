@@ -64,6 +64,25 @@
                 <dt>Delivery</dt>
                 <dd>{{if .PushRegistered}}UnifiedPush{{else}}Selfpush connection{{end}}</dd>
               </div>
+              {{- with .Settings}}
+              <div>
+                <dt>Mirrors notifications</dt>
+                <dd>{{.Mirror}}</dd>
+              </div>
+              <div>
+                <dt>Receives mirrored</dt>
+                <dd>{{.Receive}}</dd>
+              </div>
+              <div>
+                <dt>SMS</dt>
+                <dd>{{.SMS}}</dd>
+              </div>
+              {{- else}}
+              <div>
+                <dt>Settings</dt>
+                <dd>Not reported yet. Update the app on this device.</dd>
+              </div>
+              {{- end}}
               <div>
                 <dt>Added</dt>
                 <dd><time datetime="{{.AddedAt}}">{{.Added}}</time></dd>
@@ -81,8 +100,8 @@
       {{- else}}
       <p class="empty">No devices yet. Add one with an enrollment key.</p>
       {{- end}}
-      <p class="help">Mirroring, receiving and SMS sharing are set on each phone, end-to-end encrypted, so the server
-        can't show them. Revoking a device stops its credential at once; to use it again, enroll it with a new key.</p>
+      <p class="help">Mirroring, receiving and SMS sharing are changed on each phone, which reports them here.
+        Revoking a device stops its credential at once; to use it again, enroll it with a new key.</p>
     </section>
     <section class="panel" aria-labelledby="automation">
       <h2 id="automation">Automation tokens</h2>

@@ -7,6 +7,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.work.Configuration
+import androidx.work.ExistingWorkPolicy
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import kotlinx.coroutines.MainScope
@@ -17,20 +18,20 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import mby.selfpush.core.data.DeviceSettingsReporter
 import mby.selfpush.core.data.LiveUpdates
 import mby.selfpush.core.data.SessionRepository
+import mby.selfpush.core.data.SmsRepository
 import mby.selfpush.core.model.SessionState
 import mby.selfpush.core.push.PushRegistrar
 import mby.selfpush.inbox.SystemIncomingNotifier
 import mby.selfpush.mirroring.MirroredNotifications
-import mby.selfpush.sms.SmsNotifications
-import mby.selfpush.sms.SmsStoreWatcher
-import mby.selfpush.core.data.SmsRepository
-import androidx.work.ExistingWorkPolicy
 import mby.selfpush.pairing.JoinedDeviceNotifications
 import mby.selfpush.push.BuiltInConnection
 import mby.selfpush.push.ConnectionService
 import mby.selfpush.share.DirectShareTargets
+import mby.selfpush.sms.SmsNotifications
+import mby.selfpush.sms.SmsStoreWatcher
 
 @HiltAndroidApp
 class SelfpushApplication : Application(), Configuration.Provider {
@@ -66,6 +67,9 @@ class SelfpushApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var sms: SmsRepository
+
+    @Inject
+    lateinit var settingsReporter: DeviceSettingsReporter
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -111,6 +115,10 @@ class SelfpushApplication : Application(), Configuration.Provider {
                     mirrored.hideAll()
                     sharedTexts.hideAll()
                 }
+        }
+        // The website's Devices tab shows this phone's mirroring and SMS choices; a failed report goes again at the next sync.
+        MainScope().launch {
+            settingsReporter.reportChanges()
         }
         // Without a distributor, Selfpush's own connection delivers pushes in the background.
         MainScope().launch {

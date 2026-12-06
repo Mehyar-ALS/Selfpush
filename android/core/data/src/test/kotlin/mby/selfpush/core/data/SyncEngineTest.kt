@@ -41,6 +41,7 @@ private class FakeInboxServer : Dispatcher() {
     var revoked = false
     val gone = mutableSetOf<String>()
     val requests = mutableListOf<String>()
+    val settingsBodies = mutableListOf<String>()
 
     @Synchronized
     fun add(id: String, toMe: Boolean = true): Push {
@@ -86,6 +87,10 @@ private class FakeInboxServer : Dispatcher() {
                 }
                 reply(200, json(push))
             }
+            request.method == "PUT" && path == listOf("devices", ME, "settings") -> {
+                settingsBodies += request.body!!.utf8()
+                MockResponse.Builder().code(204).build()
+            }
             else -> notFound()
         }
     }
@@ -127,6 +132,7 @@ class SyncEngineTest {
     private val server = MockWebServer()
     private val fake = FakeInboxServer()
     private val notifier = RecordingNotifier()
+    private var settingsReported = 0
     private val cipher = FakeCipher()
     private val store = InMemoryStore()
     private var targetsRefreshed = 0
@@ -153,6 +159,10 @@ class SyncEngineTest {
             override suspend fun refresh() = Unit
         }, object : EnvelopeReceiver {
             override suspend fun receive() = Unit
+        }, object : SettingsReport {
+            override suspend fun report() {
+                settingsReported++
+            }
         })
         repository = InboxRepository(sessions, inbox, engine, notifier)
     }
@@ -179,6 +189,7 @@ class SyncEngineTest {
 
         assertEquals(SyncOutcome.DONE, engine.sync())
         assertEquals(1, targetsRefreshed)
+        assertEquals(1, settingsReported)
 
         assertEquals(150, ids().size)
         assertEquals("p149", ids().first())
@@ -186,6 +197,31 @@ class SyncEngineTest {
         // Reading each one tells the sender it arrived.
         assertEquals(3, fake.requests.count { it.matches(Regex("GET /api/v1/pushes/p\\d+")) })
         assertTrue(fake.pushes.filter { it.toMe }.all { it.fetched })
+    }
+
+    @Test
+    fun settingsAreReportedOnceUntilTheyChange() = runTest {
+        val reporter = DeviceSettingsReporter(store, sessions, SelfpushApi(selfpushHttpClient()))
+        reporter.report()
+        assertEquals(emptyList<String>(), fake.settingsBodies)
+
+        signIn()
+        store.updateData { it.copy(mirror = it.mirror.copy(sendEnabled = true, allowedPackages = setOf("a", "b"))) }
+        reporter.report()
+        reporter.report()
+        assertEquals(
+            listOf("""{"mirror":true,"mirror_apps":2,"receive_mirrored":false,"share_sms":false}"""),
+            fake.settingsBodies,
+        )
+
+        // Offline: nothing is recorded as sent, so the next report tries again.
+        store.updateData { it.copy(sms = it.sms.copy(shareEnabled = true)) }
+        fake.down = true
+        reporter.report()
+        fake.down = false
+        reporter.report()
+        assertEquals("""{"mirror":true,"mirror_apps":2,"receive_mirrored":false,"share_sms":true}""", fake.settingsBodies.last())
+        assertEquals(2, fake.settingsBodies.size)
     }
 
     @Test

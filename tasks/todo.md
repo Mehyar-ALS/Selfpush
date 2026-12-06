@@ -67,9 +67,11 @@ Milestones:
   (schema migration; older apps get 404 and drop the report).
 - [ ] Trim the web Admin tab: the owner reviews the server details moved there
   in v0.7.0 and removes what is not needed.
-- [ ] Show each device's mirror, receive and SMS settings on the web Devices
-  tab. These settings are end-to-end encrypted today, so the server cannot see
-  them: the app must report them to the server, and the server must store them.
+- [x] Show each device's mirror, receive and SMS settings on the web Devices
+  tab. The app reports a summary (mirroring on and app count, receiving
+  mirrored, SMS shared) with `PUT /api/v1/devices/{id}/settings`; the server
+  stores it in `devices.settings` (schema migration). Devices on older apps
+  show "Not reported yet". Phone check pending.
 - [ ] Let automation tokens send files, not only notes and links. Today a file
   sent with a token gets `403 TOKEN_SCOPE`.
 - [ ] Remove the browser-tool log committed by mistake in v0.6.0

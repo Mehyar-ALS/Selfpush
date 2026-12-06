@@ -9,6 +9,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import mby.selfpush.core.model.EncryptionStatus
 import mby.selfpush.core.model.SignOutReason
+import mby.selfpush.core.network.DeviceSettingsReport
 
 /** Everything the app keeps between runs, in one DataStore file. */
 @Serializable
@@ -41,6 +42,8 @@ internal data class LocalState(
     val sms: StoredSms = StoredSms(),
     /** Received files saved to Downloads, by file ID, so their screens can open them later. */
     val downloads: Map<String, SavedDownload> = emptyMap(),
+    /** The settings the server last accepted from this device; cleared with the session. */
+    val reportedSettings: DeviceSettingsReport? = null,
     val theme: ThemeMode = ThemeMode.SYSTEM,
 )
 

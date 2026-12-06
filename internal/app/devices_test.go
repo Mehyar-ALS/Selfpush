@@ -600,3 +600,59 @@ func TestDeviceColor(t *testing.T) {
 		t.Fatalf("another user's device = %d", w.Code)
 	}
 }
+
+func TestDeviceSettings(t *testing.T) {
+	f := mustFixture(t, t.TempDir(), "")
+	alice := f.signIn("alice")
+	phone, tablet := f.enroll(alice, "Phone"), f.enroll(alice, "Tablet")
+	path := "/api/v1/devices/" + phone.Device.ID + "/settings"
+	settings := func() *DeviceSettings {
+		return decode[deviceJSON](t, f.api("GET", "/api/v1/devices/"+phone.Device.ID, nil, alice, "")).Settings
+	}
+	if settings() != nil {
+		t.Fatal("a new device has reported nothing")
+	}
+	page := f.do("GET", "/devices", nil, alice).Body.String()
+	if !strings.Contains(page, "Not reported yet") {
+		t.Fatal("devices page must say the settings are not reported yet")
+	}
+
+	report := map[string]any{"mirror": true, "mirror_apps": 3, "receive_mirrored": false, "share_sms": true}
+	for name, tc := range map[string]struct {
+		session, token string
+		code           int
+	}{
+		"web session":  {alice, "", http.StatusForbidden},
+		"other device": {"", tablet.Token, http.StatusForbidden},
+		"anonymous":    {"", "", http.StatusUnauthorized},
+	} {
+		if w := f.api("PUT", path, report, tc.session, tc.token); w.Code != tc.code {
+			t.Fatalf("%s = %d %s", name, w.Code, w.Body)
+		}
+	}
+	for _, body := range []any{
+		map[string]any{"mirror": true, "mirror_apps": 3, "receive_mirrored": false},
+		map[string]any{"mirror": true, "mirror_apps": -1, "receive_mirrored": false, "share_sms": true},
+		map[string]any{"mirror": "yes", "mirror_apps": 3, "receive_mirrored": false, "share_sms": true},
+	} {
+		if w := f.api("PUT", path, body, "", phone.Token); w.Code != http.StatusBadRequest || errorCode(t, w) != "INVALID_SETTINGS" {
+			t.Fatalf("%v = %d %s", body, w.Code, w.Body)
+		}
+	}
+	if settings() != nil {
+		t.Fatal("refused reports must not be stored")
+	}
+
+	if w := f.api("PUT", path, report, "", phone.Token); w.Code != http.StatusNoContent {
+		t.Fatalf("report = %d %s", w.Code, w.Body)
+	}
+	if got := settings(); got == nil || *got != (DeviceSettings{Mirror: true, MirrorApps: 3, ShareSMS: true}) {
+		t.Fatalf("settings = %+v", got)
+	}
+	page = f.do("GET", "/devices", nil, alice).Body.String()
+	for _, want := range []string{"From 3 apps", "<dd>Shared</dd>", "<dd>Off</dd>"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("devices page lacks %q", want)
+		}
+	}
+}

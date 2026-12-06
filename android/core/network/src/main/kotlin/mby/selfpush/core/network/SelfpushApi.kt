@@ -248,6 +248,13 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
         return callNoContent(authorized(url, credential).put(body).build())
     }
 
+    /** Reports this device's mirroring and SMS choices, which the server shows on its Devices tab. */
+    suspend fun putDeviceSettings(credential: DeviceCredential, deviceId: String, report: DeviceSettingsReport): ApiResult<Unit> {
+        val url = apiUrl(credential.server, "devices", deviceId, "settings") ?: return invalidServer(credential.server)
+        val body = jsonBody(DeviceSettingsReport.serializer(), report)
+        return callNoContent(authorized(url, credential).put(body).build())
+    }
+
     /**
      * Sends a push. Every retry of one send must reuse [idempotencyKey] with
      * the same push and target; the server then answers with the push it

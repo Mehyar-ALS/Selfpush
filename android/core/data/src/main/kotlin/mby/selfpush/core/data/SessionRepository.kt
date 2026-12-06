@@ -192,6 +192,7 @@ class SessionRepository @Inject internal constructor(
                     mirror = StoredMirror(),
                     sms = StoredSms(),
                     downloads = emptyMap(),
+                    reportedSettings = null,
                     push = current.push.copy(serverEndpoint = null, endpointRejected = null),
                 )
             }

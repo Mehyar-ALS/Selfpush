@@ -287,6 +287,8 @@ var migrations = []string{
 	CREATE INDEX pushes_user_seq ON pushes(user_id, seq);`,
 	// Devices no longer report that a push was opened: received is the last state.
 	`ALTER TABLE push_recipients DROP COLUMN opened_at;`,
+	// What each device reports of its mirroring and SMS choices, as JSON.
+	`ALTER TABLE devices ADD COLUMN settings TEXT;`,
 }
 
 var schemaVersion = len(migrations)

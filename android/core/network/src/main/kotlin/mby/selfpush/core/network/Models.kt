@@ -28,6 +28,15 @@ internal data class PushEndpointRequest(val endpoint: String)
 @Serializable
 internal data class DeviceColorRequest(val color: String)
 
+/** What the website shows of a device's mirroring and SMS choices. */
+@Serializable
+data class DeviceSettingsReport(
+    val mirror: Boolean,
+    @SerialName("mirror_apps") val mirrorApps: Int,
+    @SerialName("receive_mirrored") val receiveMirrored: Boolean,
+    @SerialName("share_sms") val shareSms: Boolean,
+)
+
 /**
  * The server's list of the account's active devices and their public keys.
  * It is a lookup hint, never proof of identity; pairing proves the keys.
