@@ -81,8 +81,8 @@ disable the account or sign it out everywhere.
 ## Automation tokens
 
 A signed-in user creates tokens on `/devices` for scripts and services. A
-token can send notes and links to the user's devices and nothing else: it
-cannot read pushes, devices, files or encrypted messages, nor send files.
+token can send notes, links and files to the user's devices and nothing
+else: it cannot read pushes, devices, files or encrypted messages.
 The page shows a token once; each user can have 20. See the README's
 [Automation tokens](../README.md#automation-tokens) section for an example.
 

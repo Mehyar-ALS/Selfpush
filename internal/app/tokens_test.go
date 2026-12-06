@@ -53,7 +53,6 @@ func TestAutomationTokenSendsButCannotRead(t *testing.T) {
 		{"GET", "/api/v1/me"},
 		{"GET", "/api/v1/crypto/roster"},
 		{"GET", "/api/v1/crypto/envelopes"},
-		{"POST", "/api/v1/uploads"},
 		{"PUT", "/api/v1/devices/" + phone.Device.ID + "/color"},
 		{"DELETE", "/api/v1/devices/" + phone.Device.ID},
 	} {
@@ -61,9 +60,33 @@ func TestAutomationTokenSendsButCannotRead(t *testing.T) {
 			t.Fatalf("%s %s = %d %s", r.method, r.path, w.Code, w.Body)
 		}
 	}
-	file := map[string]any{"type": "file", "upload_id": "X", "all_devices": true}
-	if w := f.api("POST", "/api/v1/pushes", file, "", secret, "Idempotency-Key", "k3"); w.Code != http.StatusForbidden || errorCode(t, w) != "TOKEN_SCOPE" {
+
+	// Files: the token uploads its own file and sends it.
+	upload := f.upload(secret, "backup.log", []byte("all good"))
+	w = f.api("POST", "/api/v1/pushes", filePush(upload, phone.Device.ID), "", secret, "Idempotency-Key", "k3")
+	if w.Code != http.StatusCreated {
 		t.Fatalf("file = %d %s", w.Code, w.Body)
+	}
+	if got := decode[pushJSON](t, w); got.File == nil || got.File.Name != "backup.log" || got.Sender.Kind != "automation" {
+		t.Fatalf("file push = %+v", got)
+	}
+	if w := f.download("", phone.Token, decode[pushJSON](t, w).File.ID); w.Code != http.StatusOK || w.Body.String() != "all good" {
+		t.Fatalf("phone download = %d", w.Code)
+	}
+	// The token can't read back the file it sent, nor send another sender's upload.
+	if w := f.download("", secret, upload); w.Code != http.StatusForbidden || errorCode(t, w) != "TOKEN_SCOPE" {
+		t.Fatalf("token download = %d %s", w.Code, w.Body)
+	}
+	other := f.upload(phone.Token, "phone.txt", []byte("mine"))
+	if w := f.api("POST", "/api/v1/pushes", filePush(other), "", secret, "Idempotency-Key", "k4"); w.Code != http.StatusConflict {
+		t.Fatalf("another uploader's file = %d %s", w.Code, w.Body)
+	}
+	if w := f.api("GET", "/api/v1/uploads/"+other, nil, "", secret); w.Code != http.StatusNotFound {
+		t.Fatalf("another uploader's upload = %d %s", w.Code, w.Body)
+	}
+	second := f.createToken(alice, "Other script")
+	if w := f.api("GET", "/api/v1/uploads/"+upload, nil, "", second); w.Code != http.StatusNotFound {
+		t.Fatalf("another token's upload = %d %s", w.Code, w.Body)
 	}
 
 	// The phone sees who sent it.

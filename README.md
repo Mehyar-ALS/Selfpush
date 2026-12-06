@@ -277,7 +277,7 @@ also closes its live connections and cancels its unsent notes.
 On `/devices`, **Create token** gives a script or service its own bearer
 token (`spa_…`). It is shown once and stored hashed; each user can have 20,
 each listed with when it was created and last used, and **Revoke** stops it
-at once. A token can only send notes and links:
+at once. A token can only send notes, links and files:
 
 ```sh
 curl -X POST https://selfpush.example.com/api/v1/pushes \
@@ -287,8 +287,24 @@ curl -X POST https://selfpush.example.com/api/v1/pushes \
   -d '{"type":"note","title":"Backup","body":"Finished","all_devices":true}'
 ```
 
-Every other API call with a token gets `403 TOKEN_SCOPE`, and so does sending
-a file. Pushes it sent show the token's name, as "Backup script
+A file goes in the three upload steps below, then as a file push. The token
+sees only its own uploads, and cannot download files:
+
+```sh
+f=backup.log
+auth="Authorization: Bearer $SELFPUSH_TOKEN"
+id=$(curl -sf -X POST https://selfpush.example.com/api/v1/uploads -H "$auth" \
+  -H "Content-Type: application/json" \
+  -d "{\"file_name\":\"$f\",\"media_type\":\"text/plain\",\"size\":$(stat -c %s "$f")}" | jq -r .id)
+curl -sf -X PUT "https://selfpush.example.com/api/v1/uploads/$id/content" -H "$auth" --data-binary @"$f"
+curl -sf -X POST "https://selfpush.example.com/api/v1/uploads/$id/completion" -H "$auth" \
+  -H "Content-Type: application/json" -d "{\"sha256\":\"$(sha256sum "$f" | cut -d ' ' -f 1)\"}"
+curl -sf -X POST https://selfpush.example.com/api/v1/pushes -H "$auth" \
+  -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" \
+  -d "{\"type\":\"file\",\"upload_id\":\"$id\",\"all_devices\":true}"
+```
+
+Every other API call with a token gets `403 TOKEN_SCOPE`. Pushes it sent show the token's name, as "Backup script
 (automation)", even after it is revoked. Tokens of a disabled account get
 `403 ACCOUNT_DISABLED`; deleting the account deletes them.
 
@@ -518,7 +534,7 @@ push endpoint until the network passes the check.
 | `GET /code.js` | Moves an invitation code from the URL fragment into the form |
 | `GET`, `POST /inbox` | Inbox page and its send form (multipart, with an optional `file`); redirects to `/login` when signed out. `413` for a file over the limit, `422` for a file and a link together |
 | `GET /inbox.js` | Live-update script for the inbox page |
-| `POST /api/v1/pushes` | `{"type":"note","title","body","device_ids":[…]}` or `"all_devices":true` (every other active device; with none, the push reaches only the web inbox), or `{"type":"link","url","title","body",…}` with an optional body, with an `Idempotency-Key` header → `201`, or `200` with `Idempotent-Replayed: true` for a retry; `400 INVALID_REQUEST`/`INVALID_RECIPIENT`/`IDEMPOTENCY_KEY_REQUIRED`, `422 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`. The one endpoint an automation token may call, for notes and links: a file gets `403 TOKEN_SCOPE`, and its pushes have `"sender":{"kind":"automation","name":"…"}` |
+| `POST /api/v1/pushes` | `{"type":"note","title","body","device_ids":[…]}` or `"all_devices":true` (every other active device; with none, the push reaches only the web inbox), or `{"type":"link","url","title","body",…}` with an optional body, with an `Idempotency-Key` header → `201`, or `200` with `Idempotent-Replayed: true` for a retry; `400 INVALID_REQUEST`/`INVALID_RECIPIENT`/`IDEMPOTENCY_KEY_REQUIRED`, `422 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`. With the upload endpoints, the only ones an automation token may call; its pushes have `"sender":{"kind":"automation","name":"…"}` |
 | `POST /api/v1/pushes` with a file | `{"type":"file","upload_id","title","body",…}` for a completed upload; the push gets a `file` object (`id`, `name`, `media_type`, `size`, `sha256`, `expires_at`, `expired`, `content_url`); `409 UPLOAD_NOT_READY` |
 | `POST /api/v1/uploads` | `{"file_name","media_type","size"}` → `201` with `Location` and the upload (`id`, `state`, `expires_at`, `content_url`); `413 FILE_TOO_LARGE`, `429 TOO_MANY_UPLOADS` |
 | `GET /api/v1/uploads/{id}` | The user's upload and its `state` (`reserved`, `uploaded`, `complete`, `attached`, `expired`) |

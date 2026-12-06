@@ -72,13 +72,17 @@ type Upload struct {
 	State string
 }
 
-// uploaderID is the device that creates and transfers an upload, or "" for
-// the web.
+// uploaderID is who creates and transfers an upload: the device ID,
+// "automation:" and the token ID for an automation token, or "" for the web.
 func (p *principal) uploaderID() string {
-	if p.device == nil {
+	switch {
+	case p.device != nil:
+		return p.device.ID
+	case p.automation != nil:
+		return "automation:" + p.automation.ID
+	default:
 		return ""
 	}
-	return p.device.ID
 }
 
 // validUploadID matches the IDs newPushID makes, so names in the attachments

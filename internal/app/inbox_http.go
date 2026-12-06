@@ -138,11 +138,6 @@ func (a *Auth) handleCreatePush(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Send a JSON object with type, title, body, url or upload_id, and recipients")
 		return
 	}
-	// A token has no uploads of its own; uploader "" would be the website's.
-	if p.automation != nil && req.Type == pushTypeFile {
-		writeError(w, http.StatusForbidden, "TOKEN_SCOPE", "An automation token can only send notes and links")
-		return
-	}
 	in, problem := normalizePush(pushInput{Type: req.Type, Title: req.Title, Body: req.Body, URL: req.URL,
 		UploadID: req.UploadID, AllDevices: req.AllDevices, DeviceIDs: req.DeviceIDs})
 	if problem != "" {

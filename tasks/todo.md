@@ -72,8 +72,9 @@ Milestones:
   mirrored, SMS shared) with `PUT /api/v1/devices/{id}/settings`; the server
   stores it in `devices.settings` (schema migration). Devices on older apps
   show "Not reported yet". Phone check pending.
-- [ ] Let automation tokens send files, not only notes and links. Today a file
-  sent with a token gets `403 TOKEN_SCOPE`.
+- [x] Let automation tokens send files, not only notes and links. A token now
+  uses the upload endpoints (its uploads are its own, uploader
+  `automation:<token id>`) and sends file pushes; it still cannot download.
 - [ ] Remove the browser-tool log committed by mistake in v0.6.0
   (`.playwright-mcp/page-…yml`) and add `.playwright-mcp/` to `.gitignore`.
 

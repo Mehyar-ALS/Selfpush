@@ -148,8 +148,8 @@ func (a *Auth) authenticateAPI(w http.ResponseWriter, r *http.Request) *principa
 	return a.authenticateCaller(w, r, false)
 }
 
-// authenticateSender is authenticateAPI for sending a push, the one action an
-// automation token may take.
+// authenticateSender is authenticateAPI for sending a push and uploading its
+// file, the only actions an automation token may take.
 func (a *Auth) authenticateSender(w http.ResponseWriter, r *http.Request) *principal {
 	return a.authenticateCaller(w, r, true)
 }
@@ -157,7 +157,7 @@ func (a *Auth) authenticateSender(w http.ResponseWriter, r *http.Request) *princ
 func (a *Auth) authenticateCaller(w http.ResponseWriter, r *http.Request, allowAutomation bool) *principal {
 	if token, ok := bearerToken(r); ok && isAutomationToken(token) {
 		if !allowAutomation {
-			writeError(w, http.StatusForbidden, "TOKEN_SCOPE", "An automation token can only send notes and links")
+			writeError(w, http.StatusForbidden, "TOKEN_SCOPE", "An automation token can only send notes, links and files")
 			return nil
 		}
 		t, user, err := a.automationForToken(r.Context(), token)

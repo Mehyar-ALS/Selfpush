@@ -148,7 +148,7 @@ func (a *Auth) writeUploadError(w http.ResponseWriter, op string, err error) {
 }
 
 func (a *Auth) handleReserveUpload(w http.ResponseWriter, r *http.Request) {
-	p := a.authenticateAPI(w, r)
+	p := a.authenticateSender(w, r)
 	if p == nil {
 		return
 	}
@@ -191,7 +191,7 @@ func (a *Auth) handleReserveUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Auth) handleGetUpload(w http.ResponseWriter, r *http.Request) {
-	p := a.authenticateAPI(w, r)
+	p := a.authenticateSender(w, r)
 	if p == nil {
 		return
 	}
@@ -204,7 +204,7 @@ func (a *Auth) handleGetUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Auth) handlePutUploadContent(w http.ResponseWriter, r *http.Request) {
-	p := a.authenticateAPI(w, r)
+	p := a.authenticateSender(w, r)
 	if p == nil {
 		return
 	}
@@ -233,7 +233,7 @@ func (a *Auth) handlePutUploadContent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Auth) handleCompleteUpload(w http.ResponseWriter, r *http.Request) {
-	p := a.authenticateAPI(w, r)
+	p := a.authenticateSender(w, r)
 	if p == nil {
 		return
 	}

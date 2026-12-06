@@ -19,7 +19,7 @@ const (
 
 var errTooManyTokens = errors.New("too many automation tokens")
 
-// AutomationToken lets a script send notes and links to the user's devices.
+// AutomationToken lets a script send notes, links and files to the user's devices.
 // It cannot read anything: not pushes, devices, files, nor encrypted messages.
 type AutomationToken struct {
 	ID         string
