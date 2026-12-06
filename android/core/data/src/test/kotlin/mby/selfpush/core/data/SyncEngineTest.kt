@@ -1,5 +1,10 @@
 package mby.selfpush.core.data
 
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import mby.selfpush.core.database.RoomInboxStore
@@ -30,10 +35,12 @@ private const val ME = "dev_me"
 private class FakeInboxServer : Dispatcher() {
     class Push(val id: String, val created: Int, val toMe: Boolean) {
         var fetched = false
+        var deleted = false
+        val createdAt: Instant get() = Instant.parse("2026-05-01T00:00:00Z").plusSeconds(created * 60L)
     }
 
     val pushes = mutableListOf<Push>()
-    private val events = mutableListOf<Pair<Long, Push>>()
+    private val events = mutableListOf<Triple<Long, Push, String>>()
     var seq = 0L
         private set
     var expiredBelow = 0L
@@ -42,6 +49,7 @@ private class FakeInboxServer : Dispatcher() {
     val gone = mutableSetOf<String>()
     val requests = mutableListOf<String>()
     val settingsBodies = mutableListOf<String>()
+    val clears = mutableListOf<String>()
 
     @Synchronized
     fun add(id: String, toMe: Boolean = true): Push {
@@ -51,8 +59,16 @@ private class FakeInboxServer : Dispatcher() {
         return push
     }
 
-    private fun event(push: Push) {
-        events += ++seq to push
+    private fun event(push: Push, type: String = "push.updated") {
+        events += Triple(++seq, push, type)
+    }
+
+    @Synchronized
+    fun deleteOnServer(id: String) = delete(pushes.first { it.id == id })
+
+    private fun delete(push: Push) {
+        push.deleted = true
+        event(push, "push.deleted")
     }
 
     @Synchronized
@@ -65,7 +81,7 @@ private class FakeInboxServer : Dispatcher() {
         return when {
             request.method == "GET" && path == listOf("pushes") -> {
                 val limit = url.queryParameter("limit")!!.toInt()
-                val newest = pushes.sortedByDescending { it.created }
+                val newest = pushes.filter { !it.deleted }.sortedByDescending { it.created }
                 val before = url.queryParameter("before")
                 val start = if (before == null) 0 else newest.indexOfFirst { it.id == before } + 1
                 val page = newest.drop(start).take(limit)
@@ -76,8 +92,27 @@ private class FakeInboxServer : Dispatcher() {
                 if (cursor < expiredBelow) return reply(410, """{"error":{"code":"CURSOR_EXPIRED","message":"reload"}}""")
                 val page = events.filter { it.first > cursor }.take(100)
                 val next = page.lastOrNull()?.first ?: cursor
-                val body = page.joinToString(",") { (s, p) -> """{"seq":$s,"type":"push.updated","push":${json(p)}}""" }
+                // Like the server, every event of a deleted push says so and carries an empty note.
+                val body = page.joinToString(",") { (s, p, _) ->
+                    if (p.deleted) {
+                        """{"seq":$s,"type":"push.deleted","push":{"id":"${p.id}","type":"note","title":"","body":"",
+                            "created_at":"2026-05-01T00:00:00Z","sender":{"kind":"web"},"recipients":[]}}"""
+                    } else {
+                        """{"seq":$s,"type":"push.updated","push":${json(p)}}"""
+                    }
+                }
                 reply(200, """{"events":[$body],"cursor":$next,"has_more":${events.any { it.first > next }}}""")
+            }
+            path.size == 2 && path[0] == "pushes" && request.method == "DELETE" -> {
+                find(path[1])?.let(::delete) ?: return notFound()
+                MockResponse.Builder().code(204).build()
+            }
+            path == listOf("pushes") && request.method == "DELETE" -> {
+                val until = Instant.parse(url.queryParameter("until")!!)
+                clears += until.toString()
+                val gone = pushes.filter { !it.deleted && !it.createdAt.isAfter(until) }
+                gone.forEach(::delete)
+                reply(200, """{"deleted":${gone.size}}""")
             }
             path.size == 2 && path[0] == "pushes" && request.method == "GET" -> {
                 val push = find(path[1]) ?: return notFound()
@@ -95,7 +130,7 @@ private class FakeInboxServer : Dispatcher() {
         }
     }
 
-    private fun find(id: String) = pushes.firstOrNull { it.id == id && it.id !in gone }
+    private fun find(id: String) = pushes.firstOrNull { it.id == id && it.id !in gone && !it.deleted }
 
     private fun notFound() = reply(404, """{"error":{"code":"NOT_FOUND","message":"no"}}""")
 
@@ -106,6 +141,7 @@ private class FakeInboxServer : Dispatcher() {
         val fetched = if (p.fetched) "\"2026-05-01T10:00:02Z\"" else "null"
         val minute = (p.created % 60).toString().padStart(2, '0')
         val hour = (p.created / 60).toString().padStart(2, '0')
+        check(p.createdAt == Instant.parse("2026-05-01T$hour:$minute:00Z"))
         return """{"id":"${p.id}","type":"note","title":"T ${p.id}","body":"B","created_at":"2026-05-01T$hour:$minute:00Z",
             "sender":{"kind":"web"},
             "recipients":[{"device_id":"$device","device_name":"D","state":"sent","attempts":1,"sent_at":null,
@@ -126,9 +162,34 @@ private class RecordingNotifier : IncomingNotifier {
     }
 }
 
+private class SettableClock(var now: Instant = Instant.parse("2026-05-02T10:00:00Z")) : Clock() {
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId): Clock = this
+
+    override fun instant(): Instant = now
+}
+
+private class RecordingScheduler : InboxScheduler {
+    var syncs = 0
+    val later = mutableListOf<Duration>()
+
+    override fun sync() {
+        syncs++
+    }
+
+    override fun syncAfter(delay: Duration) {
+        later += delay
+    }
+
+    override fun sendOutbox() = Unit
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class SyncEngineTest {
+    private val clock = SettableClock()
+    private val scheduler = RecordingScheduler()
     private val server = MockWebServer()
     private val fake = FakeInboxServer()
     private val notifier = RecordingNotifier()
@@ -163,8 +224,8 @@ class SyncEngineTest {
             override suspend fun report() {
                 settingsReported++
             }
-        })
-        repository = InboxRepository(sessions, inbox, engine, notifier)
+        }, clock)
+        repository = InboxRepository(sessions, inbox, engine, notifier, scheduler, clock)
     }
 
     @After
@@ -222,6 +283,140 @@ class SyncEngineTest {
         reporter.report()
         assertEquals("""{"mirror":true,"mirror_apps":2,"receive_mirrored":false,"share_sms":true}""", fake.settingsBodies.last())
         assertEquals(2, fake.settingsBodies.size)
+    }
+
+    @Test
+    fun aPushDeletedElsewhereLeavesThisPhone() = runTest {
+        signIn()
+        fake.add("p1")
+        fake.add("p2")
+        engine.sync()
+
+        fake.deleteOnServer("p1")
+        // Sent and deleted before this phone looked: it never shows up or notifies.
+        fake.add("p3")
+        fake.deleteOnServer("p3")
+        fake.add("p4")
+        engine.sync()
+
+        assertEquals(listOf("p4", "p2"), ids())
+        assertTrue("p3" !in notifier.notified)
+    }
+
+    @Test
+    fun swipingRightRemovesAPushFromThisPhoneOnly() = runTest {
+        signIn()
+        fake.add("p1")
+        fake.add("p2")
+        engine.sync()
+
+        repository.removeHere("p1")
+        assertEquals(listOf("p2"), ids())
+        assertTrue("p1" in notifier.cancelled)
+        engine.sync()
+        // Not even a full reload brings it back, and the server kept it.
+        fake.expiredBelow = fake.seq + 1
+        fake.add("p3")
+        fake.expiredBelow = fake.seq
+        engine.sync()
+        assertEquals(listOf("p3", "p2"), ids())
+        assertTrue(fake.requests.none { it.startsWith("DELETE") })
+
+        repository.undo("p1")
+        assertEquals(listOf("p3", "p2", "p1"), ids())
+    }
+
+    @Test
+    fun swipingLeftDeletesEverywhereOnceTheUndoTimeHasPassed() = runTest {
+        signIn()
+        fake.add("p1")
+        fake.add("p2")
+        engine.sync()
+
+        repository.deleteEverywhere("p1")
+        assertEquals(listOf("p2"), ids())
+        assertEquals(listOf(InboxRepository.UNDO_TIME), scheduler.later)
+
+        // A sync while it can still be undone does not delete it yet.
+        engine.sync()
+        assertTrue(fake.requests.none { it == "DELETE /api/v1/pushes/p1" })
+
+        clock.now = clock.now.plus(InboxRepository.UNDO_TIME)
+        engine.sync()
+        assertEquals(1, fake.requests.count { it == "DELETE /api/v1/pushes/p1" })
+        assertTrue(fake.pushes.first { it.id == "p1" }.deleted)
+        // The deletion event removed it here for good: undo has nothing left to restore.
+        repository.undo("p1")
+        assertEquals(listOf("p2"), ids())
+        engine.sync()
+        assertEquals(1, fake.requests.count { it == "DELETE /api/v1/pushes/p1" })
+    }
+
+    @Test
+    fun undoKeepsAPushThatWasGoingToBeDeletedEverywhere() = runTest {
+        signIn()
+        fake.add("p1")
+        engine.sync()
+
+        repository.deleteEverywhere("p1")
+        repository.undo("p1")
+        clock.now = clock.now.plus(InboxRepository.UNDO_TIME.multipliedBy(2))
+        engine.sync()
+
+        assertEquals(listOf("p1"), ids())
+        assertTrue(fake.requests.none { it.startsWith("DELETE") })
+    }
+
+    @Test
+    fun aDeleteThatCannotReachTheServerWaitsForTheNextSync() = runTest {
+        signIn()
+        fake.add("p1")
+        engine.sync()
+        repository.deleteEverywhere("p1")
+        clock.now = clock.now.plus(InboxRepository.UNDO_TIME)
+
+        fake.down = true
+        assertEquals(SyncOutcome.RETRY, engine.sync())
+        fake.down = false
+        engine.sync()
+
+        assertTrue(fake.pushes.single().deleted)
+        assertEquals(emptyList<String>(), ids())
+    }
+
+    @Test
+    fun clearingThisPhoneHidesTodaysInboxButNotWhatComesNext() = runTest {
+        signIn()
+        fake.add("p1")
+        fake.add("p2")
+        engine.sync()
+
+        repository.clearHere()
+        assertEquals(emptyList<String>(), ids())
+        fake.add("p3")
+        engine.sync()
+
+        assertEquals(listOf("p3"), ids())
+        assertTrue(fake.pushes.none { it.deleted })
+    }
+
+    @Test
+    fun clearingEverywhereAsksTheServerUpToTheNewestPushShown() = runTest {
+        signIn()
+        fake.add("p1")
+        fake.add("p2")
+        engine.sync()
+
+        repository.clearEverywhere()
+        assertEquals(emptyList<String>(), ids())
+        assertEquals(1, scheduler.syncs)
+        engine.sync()
+
+        assertEquals(listOf(fake.pushes.last().createdAt.toString()), fake.clears)
+        assertTrue(fake.pushes.all { it.deleted })
+        // Sent once; the next sync does not repeat it.
+        engine.sync()
+        assertEquals(1, fake.clears.size)
     }
 
     @Test

@@ -32,6 +32,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +73,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import mby.selfpush.R
 import mby.selfpush.core.data.DownloadStatus
 import mby.selfpush.core.model.InboxItem
@@ -111,12 +117,40 @@ fun InboxScreen(
     val today = remember(now, zone) { now.atZone(zone).toLocalDate() }
     val days = remember(ui.items, zone) { InboxFeed.days(ui.items, zone) }
     val avatars = Avatars(ui.colors, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
+    val swipeLabels = rememberSwipeLabels()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val removedHere = stringResource(R.string.inbox_removed_here)
+    val deletedEverywhere = stringResource(R.string.inbox_deleted_everywhere)
+    val undoLabel = stringResource(R.string.inbox_undo)
+    // A new removal replaces the last one's snackbar; that one can no longer be undone.
+    val removed = { id: String, message: String ->
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(
+                message,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.undo(id)
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             Column(Modifier.background(MaterialTheme.colorScheme.background)) {
-                TopAppBar(title = { Text(stringResource(R.string.app_name)) })
+                TopAppBar(
+                    title = { Text(stringResource(R.string.app_name)) },
+                    actions = {
+                        InboxMenu(
+                            enabled = ui.items.isNotEmpty(),
+                            onClearHere = viewModel::clearHere,
+                            onClearEverywhere = viewModel::clearEverywhere,
+                        )
+                    },
+                )
                 FilterMenu(
                     filters = ui.filters,
                     chosen = ui.filter,
@@ -175,16 +209,30 @@ fun InboxScreen(
                 for (day in days) {
                     item(key = "day-${day.date}", contentType = "day") { DayHeader(context.dayLabel(day.date, today, zone)) }
                     items(day.items, key = { it.push.id }, contentType = { it.push.type }) { item ->
-                        PushCard(
-                            item,
-                            now = now,
-                            context = context,
-                            avatars = avatars,
-                            download = item.push.file?.let { ui.downloads[it.id] },
-                            onClick = { onOpenPush(item.push.id) },
-                            onOpenLink = { viewModel.opened(item.push.id) },
-                            onDownload = viewModel::download,
-                        )
+                        val id = item.push.id
+                        SwipeablePush(
+                            labels = swipeLabels,
+                            onRemoveHere = {
+                                viewModel.removeHere(id)
+                                removed(id, removedHere)
+                            },
+                            onDeleteEverywhere = {
+                                viewModel.deleteEverywhere(id)
+                                removed(id, deletedEverywhere)
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        ) {
+                            PushCard(
+                                item,
+                                now = now,
+                                context = context,
+                                avatars = avatars,
+                                download = item.push.file?.let { ui.downloads[it.id] },
+                                onClick = { onOpenPush(id) },
+                                onOpenLink = { viewModel.opened(id) },
+                                onDownload = viewModel::download,
+                            )
+                        }
                     }
                 }
             }
@@ -308,9 +356,7 @@ private fun PushCard(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CardHeader(

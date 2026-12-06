@@ -1,5 +1,7 @@
 package mby.selfpush.core.data
 
+import java.time.Clock
+import java.time.Duration
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.channels.Channel
@@ -23,6 +25,8 @@ class InboxRepository @Inject internal constructor(
     private val store: InboxStore,
     private val engine: SyncEngine,
     private val notifier: IncomingNotifier,
+    private val scheduler: InboxScheduler,
+    private val clock: Clock,
 ) {
     private val deviceId: Flow<String?> = sessions.state.mapDeviceId()
 
@@ -40,6 +44,44 @@ class InboxRepository @Inject internal constructor(
     suspend fun markSeen(id: String) {
         notifier.cancel(id)
         store.markNotified(id)
+    }
+
+    /** Removes [id] from this phone only; other devices and the website keep it. */
+    suspend fun removeHere(id: String) {
+        notifier.cancel(id)
+        store.hide(id)
+    }
+
+    /**
+     * Removes [id] here at once and deletes it for every device and the server
+     * after [UNDO_TIME], unless [undo] is called first. The request survives
+     * the app closing.
+     */
+    suspend fun deleteEverywhere(id: String) {
+        notifier.cancel(id)
+        store.hide(id, deleteAfter = clock.instant().plus(UNDO_TIME))
+        scheduler.syncAfter(UNDO_TIME)
+    }
+
+    /** Puts back a push removed with [removeHere], or with [deleteEverywhere] while it can still be undone. */
+    suspend fun undo(id: String) = store.unhide(id)
+
+    /** Removes every push in the inbox now from this phone only. */
+    suspend fun clearHere() {
+        store.newestCreatedAt()?.let { store.hideThrough(it) }
+    }
+
+    /** Removes every push in the inbox now from this phone, and deletes them for every device and the server. */
+    suspend fun clearEverywhere() {
+        val newest = store.newestCreatedAt() ?: return
+        store.hideThrough(newest)
+        store.requestClear(newest)
+        scheduler.sync()
+    }
+
+    companion object {
+        /** How long a delete for every device can be undone; a little longer than a long snackbar. */
+        val UNDO_TIME: Duration = Duration.ofSeconds(12)
     }
 }
 

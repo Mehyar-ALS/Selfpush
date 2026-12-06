@@ -358,7 +358,10 @@ connect time. Logs never contain endpoints or note text.
 Sending allows a burst of 30 notes per user and then one every 2 seconds.
 Every send carries an `Idempotency-Key`; a retry with the same key and content
 returns the original note instead of a duplicate. Keys are kept for 7 days.
-Notes are kept until deleted from the database. Change events, used by
+Pushes are kept until someone deletes them: one at a time or all at once on
+the website, or by swiping in the app. A deleted push loses its text and file at
+once; an empty row stays until its events expire, so every device learns of the
+deletion. Change events, used by
 `/api/v1/events` to catch up after a disconnect, are kept for 30 days; an older
 cursor gets `410 CURSOR_EXPIRED` and the client reloads the list.
 
@@ -543,8 +546,10 @@ push endpoint until the network passes the check.
 | `GET /api/v1/attachments/{id}/content` | File download for the sender, recipient devices, and web sessions, with `Range` and `ETag` support; `404 NOT_FOUND` when not visible, `410 ATTACHMENT_EXPIRED` after retention. Expiry sends a `push.updated` event |
 | `GET /api/v1/pushes?limit=&before=` | Newest notes first (up to 100 per page) with a `cursor` for `/api/v1/events`. A device sees only notes it sent or received |
 | `GET /api/v1/pushes/{id}` | One note or link with its recipients (`url` only on links; `sent_at` and `fetched_at` per recipient); the recipient device's first read marks it received |
+| `DELETE /api/v1/pushes/{id}` | Deletes the push for every device and the server, with its file and any hints still queued → `204`, also when it was already deleted; `404 NOT_FOUND` for a push the caller cannot see. Other devices learn of it from a `push.deleted` event. Not for automation tokens |
+| `DELETE /api/v1/pushes?until=` | Deletes, for every device, the pushes the caller can see that were sent at or before `until` (RFC 3339, such as the newest `created_at` shown), so a push that arrives meanwhile stays → `{"deleted":n}`; `400 INVALID_REQUEST` without a valid `until` |
 | `GET /api/v1/devices/{id}/waiting` | The device itself only: `{"pushes":n}`, how many pushes to it it has not fetched, without fetching them. A phone still locked after a reboot uses it to say that pushes wait. `403 FORBIDDEN` for web sessions and other devices |
-| `GET /api/v1/events?cursor=` | Changes after the cursor, up to 100 per page; `410 CURSOR_EXPIRED` when too old |
+| `GET /api/v1/events?cursor=` | Changes after the cursor, up to 100 per page; `410 CURSOR_EXPIRED` when too old. Each event has a `type` (`push.created`, `push.updated` or `push.deleted`) and the push's current state; every event of a deleted push says `push.deleted` and carries an empty note with no recipients |
 | `GET /api/v1/live` | Server-sent events: `event: changed` means read `/api/v1/events`. At most 16 streams per user (`429 TOO_MANY_STREAMS`); ends on sign-out, session expiry, or device revocation |
 | `GET /delivery-test` | Browser UI for sending a synthetic Android delivery hint |
 | `GET /delivery-test.js` | Client-side test sender; the endpoint is not sent to or stored by Selfpush |

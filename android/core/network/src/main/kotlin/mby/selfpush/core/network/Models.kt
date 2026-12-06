@@ -17,7 +17,13 @@ data class Me(val username: String, val isAdmin: Boolean, val deviceName: String
 data class PushPage(val pushes: List<InboxPush>, val cursor: Long, val hasMore: Boolean)
 
 /** A page of the event feed. [pushes] holds each changed push's current state, oldest event first. */
-data class EventPage(val pushes: List<InboxPush>, val cursor: Long, val hasMore: Boolean)
+/** One page of the event feed: pushes to store and the IDs of pushes deleted for every device. */
+data class EventPage(
+    val pushes: List<InboxPush>,
+    val cursor: Long,
+    val hasMore: Boolean,
+    val deleted: List<String> = emptyList(),
+)
 
 @Serializable
 internal data class ExchangeRequest(val key: String, val name: String)
@@ -30,6 +36,9 @@ internal data class DeviceColorRequest(val color: String)
 
 @Serializable
 internal data class WaitingResponse(val pushes: Int)
+
+@Serializable
+internal data class DeletedResponse(val deleted: Int)
 
 /** What the website shows of a device's mirroring and SMS choices. */
 @Serializable
@@ -244,7 +253,7 @@ internal data class PushListResponse(
 )
 
 @Serializable
-internal data class EventJson(val seq: Long, val push: PushJson)
+internal data class EventJson(val seq: Long, val type: String = "", val push: PushJson)
 
 @Serializable
 internal data class EventsResponse(

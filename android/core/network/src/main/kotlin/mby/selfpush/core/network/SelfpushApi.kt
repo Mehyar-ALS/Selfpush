@@ -19,6 +19,7 @@ import okhttp3.coroutines.executeAsync
 import java.io.EOFException
 import java.io.IOException
 import java.time.Duration
+import java.time.Instant
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -220,8 +221,12 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
         val base = apiUrl(credential.server, "events") ?: return invalidServer(credential.server)
         val url = base.newBuilder().addQueryParameter("cursor", cursor.toString()).build()
         return call(authorized(url, credential).get().build(), EventsResponse.serializer(), MAX_PAGE_BYTES) { r ->
-            val pushes = r.events.sortedBy { it.seq }.map { it.push.toModel() ?: return@call null }
-            EventPage(pushes, r.cursor, r.hasMore)
+            val events = r.events.sortedBy { it.seq }
+            val deleted = events.filter { it.type == EVENT_DELETED }.map { it.push.id }.filter(String::isNotBlank).distinct()
+            // A deleted push's earlier events carry only an empty copy of it.
+            val pushes = events.filter { it.type != EVENT_DELETED && it.push.id !in deleted }
+                .map { it.push.toModel() ?: return@call null }
+            EventPage(pushes, r.cursor, r.hasMore, deleted)
         }
     }
 
@@ -229,6 +234,25 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
     suspend fun getPush(credential: DeviceCredential, id: String): ApiResult<InboxPush> {
         val url = apiUrl(credential.server, "pushes", id) ?: return invalidServer(credential.server)
         return call(authorized(url, credential).get().build(), PushJson.serializer()) { it.toModel() }
+    }
+
+    /** Deletes [id] for every device and the server. A push already gone counts as deleted. */
+    suspend fun deletePush(credential: DeviceCredential, id: String): ApiResult<Unit> {
+        val url = apiUrl(credential.server, "pushes", id) ?: return invalidServer(credential.server)
+        return when (val result = callNoContent(authorized(url, credential).delete().build())) {
+            is ApiResult.HttpError -> if (result.status == 404) ApiResult.Success(Unit) else result
+            else -> result
+        }
+    }
+
+    /**
+     * Deletes, for every device and the server, the pushes this device can see
+     * that were sent at or before [until]. Returns how many went.
+     */
+    suspend fun clearPushes(credential: DeviceCredential, until: Instant): ApiResult<Int> {
+        val base = apiUrl(credential.server, "pushes") ?: return invalidServer(credential.server)
+        val url = base.newBuilder().addQueryParameter("until", until.toString()).build()
+        return call(authorized(url, credential).delete().build(), DeletedResponse.serializer()) { it.deleted }
     }
 
     /** The account's other active devices, oldest first. */
@@ -510,6 +534,7 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
     private fun invalidServer(server: String) = ApiResult.InvalidResponse("invalid server address $server")
 
     private companion object {
+        const val EVENT_DELETED = "push.deleted"
         val JSON = "application/json".toMediaType()
         val OCTET_STREAM = "application/octet-stream".toMediaType()
         val DEVICE_ID = Regex("^[A-Za-z0-9_-]{1,64}$")

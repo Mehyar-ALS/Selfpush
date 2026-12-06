@@ -31,7 +31,7 @@ interface InboxStore {
     suspend fun cursor(): Long?
 
     /** Applies an event page if [expectedCursor] is still current; see [InboxDao.applyEvents]. */
-    suspend fun applyEvents(expectedCursor: Long, pushes: List<InboxPush>, nextCursor: Long): Boolean
+    suspend fun applyEvents(expectedCursor: Long, pushes: List<InboxPush>, deleted: List<String>, nextCursor: Long): Boolean
 
     suspend fun replaceAll(pushes: List<InboxPush>, cursor: Long)
 
@@ -44,6 +44,30 @@ interface InboxStore {
     suspend fun markNotified(id: String)
 
     suspend fun unfetched(deviceId: String): List<String>
+
+    /** Removes [id] from this phone's inbox; with [deleteAfter], the server deletes it for every device then. */
+    suspend fun hide(id: String, deleteAfter: Instant? = null)
+
+    /** Puts [id] back, cancelling a delete the server was not asked for yet. */
+    suspend fun unhide(id: String)
+
+    /** Pushes whose delete for every device is due at [now]. */
+    suspend fun dueDeletes(now: Instant): List<String>
+
+    suspend fun deleteSent(id: String)
+
+    /** When the newest push here was sent, by the server's clock; null with no pushes. */
+    suspend fun newestCreatedAt(): Instant?
+
+    /** Removes every push sent at or before [through] from this phone's inbox. */
+    suspend fun hideThrough(through: Instant)
+
+    /** Asks the server to delete, for every device, the pushes sent at or before [until]. */
+    suspend fun requestClear(until: Instant)
+
+    suspend fun clearUntil(): Instant?
+
+    suspend fun clearSent(until: Instant)
 
     /** Sends not yet confirmed by the server, newest first. */
     fun observeOutbox(): Flow<List<OutboxEntry>>
@@ -77,8 +101,8 @@ class RoomInboxStore @Inject constructor(private val dao: InboxDao) : InboxStore
 
     override suspend fun cursor() = dao.cursor()
 
-    override suspend fun applyEvents(expectedCursor: Long, pushes: List<InboxPush>, nextCursor: Long) =
-        dao.applyEvents(expectedCursor, pushes.map { it.toEntity() }, nextCursor)
+    override suspend fun applyEvents(expectedCursor: Long, pushes: List<InboxPush>, deleted: List<String>, nextCursor: Long) =
+        dao.applyEvents(expectedCursor, pushes.map { it.toEntity() }, deleted, nextCursor)
 
     override suspend fun replaceAll(pushes: List<InboxPush>, cursor: Long) =
         dao.replaceAll(pushes.map { it.toEntity() }, cursor)
@@ -92,6 +116,24 @@ class RoomInboxStore @Inject constructor(private val dao: InboxDao) : InboxStore
     override suspend fun markNotified(id: String) = dao.markNotified(id)
 
     override suspend fun unfetched(deviceId: String) = dao.unfetched(deviceId)
+
+    override suspend fun hide(id: String, deleteAfter: Instant?) = dao.hide(id, deleteAfter?.toEpochMilli())
+
+    override suspend fun unhide(id: String) = dao.unhide(id)
+
+    override suspend fun dueDeletes(now: Instant) = dao.dueDeletes(now.toEpochMilli())
+
+    override suspend fun deleteSent(id: String) = dao.deleteSent(id)
+
+    override suspend fun newestCreatedAt() = dao.newestCreatedAt()?.let(Instant::ofEpochMilli)
+
+    override suspend fun hideThrough(through: Instant) = dao.hideThrough(through.toEpochMilli())
+
+    override suspend fun requestClear(until: Instant) = dao.requestClear(until.toEpochMilli())
+
+    override suspend fun clearUntil() = dao.clearUntil()?.let(Instant::ofEpochMilli)
+
+    override suspend fun clearSent(until: Instant) = dao.clearSent(until.toEpochMilli())
 
     override fun observeOutbox() = dao.observeOutbox().map { rows -> rows.map { it.toModel() } }
 

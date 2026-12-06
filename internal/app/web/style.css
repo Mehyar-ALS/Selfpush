@@ -1296,6 +1296,8 @@
   /* Search on the left, Clear history on the right; they stack on narrow screens. */
   .feed-tools { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.5rem 1rem; }
   .feed-tools search { flex: 1 1 24rem; }
+  .feed-tools { margin-block-end: 1rem; }
+  .feed-tools .filter { margin-block-end: 0; }
   .clear-history .action-panel { inline-size: min(20rem, 85vw); }
 
   /* Delivery on the left, the delete menu on the right of each push. */

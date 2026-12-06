@@ -1,5 +1,6 @@
 package mby.selfpush.core.data
 
+import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
@@ -39,10 +40,13 @@ class SyncEngine @Inject internal constructor(
     private val trust: DeviceTrust,
     private val envelopes: EnvelopeReceiver,
     private val settings: SettingsReport,
+    private val clock: Clock,
 ) {
     private val mutex = Mutex()
 
     suspend fun sync(): SyncOutcome = locked { me ->
+        // First, so the events read next already remove what was deleted.
+        sendDeletions()
         catchUp()
         for (push in inbox.toNotify(me)) {
             notifier.notify(push)
@@ -76,10 +80,29 @@ class SyncEngine @Inject internal constructor(
                 cursor = rebuild()
                 continue
             }
-            if (!inbox.applyEvents(cursor, page.pushes, page.cursor)) return
+            if (!inbox.applyEvents(cursor, page.pushes, page.deleted, page.cursor)) return
             cursor = page.cursor
             if (!page.hasMore) return
             if (++pages >= MAX_EVENT_PAGES) throw Stop(SyncOutcome.RETRY)
+        }
+    }
+
+    /**
+     * Asks the server to delete what was removed everywhere from this phone,
+     * once the time to undo has passed. The deletions come back as events,
+     * which remove the pushes here.
+     */
+    private suspend fun sendDeletions() {
+        // A refusal that retrying cannot fix gives up that delete, so it never blocks syncing;
+        // the push stays removed from this phone.
+        val refused = { e: ApiResult.HttpError -> !e.retryable && !e.credentialRejected && !e.accountDisabled }
+        for (id in inbox.dueDeletes(clock.instant())) {
+            requestOrNull(refused) { api.deletePush(it, id) }
+            inbox.deleteSent(id)
+        }
+        inbox.clearUntil()?.let { until ->
+            requestOrNull(refused) { api.clearPushes(it, until) }
+            inbox.clearSent(until)
         }
     }
 

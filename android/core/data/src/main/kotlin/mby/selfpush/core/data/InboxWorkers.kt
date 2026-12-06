@@ -23,6 +23,9 @@ import javax.inject.Inject
 interface InboxScheduler {
     fun sync()
 
+    /** Syncs once [delay] has passed, such as when the time to undo a delete ends. */
+    fun syncAfter(delay: Duration) = sync()
+
     fun sendOutbox()
 }
 
@@ -31,16 +34,21 @@ internal class WorkManagerInboxScheduler @Inject constructor(
 ) : InboxScheduler {
     override fun sync() = enqueue("inbox-sync", SyncWorker::class.java)
 
+    // Its own name, so an immediate sync does not replace it, and a newer delete replaces an older wait.
+    override fun syncAfter(delay: Duration) = enqueue("inbox-sync-later", SyncWorker::class.java, delay)
+
     // Replacing a run that is mid-upload is safe: the next run resends under the same key.
     override fun sendOutbox() = enqueue("outbox-send", OutboxWorker::class.java)
 
-    private fun enqueue(name: String, worker: Class<out CoroutineWorker>) {
+    private fun enqueue(name: String, worker: Class<out CoroutineWorker>, delay: Duration = Duration.ZERO) {
         val request = OneTimeWorkRequest.Builder(worker)
+            .setInitialDelay(delay)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, Duration.ofSeconds(30))
             .apply {
                 // Before Android 12 expedited work needs a foreground notification; plain work is fine there.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Delayed work cannot be expedited.
+                if (delay.isZero && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 }
             }

@@ -135,6 +135,28 @@ class InboxViewModel @Inject constructor(
         }
     }
 
+    /** Swiped right: gone from this phone, kept everywhere else. */
+    fun removeHere(id: String) {
+        viewModelScope.launch { inbox.removeHere(id) }
+    }
+
+    /** Swiped left: gone from every device and the server once the time to undo passes. */
+    fun deleteEverywhere(id: String) {
+        viewModelScope.launch { inbox.deleteEverywhere(id) }
+    }
+
+    fun undo(id: String) {
+        viewModelScope.launch { inbox.undo(id) }
+    }
+
+    fun clearHere() {
+        viewModelScope.launch { inbox.clearHere() }
+    }
+
+    fun clearEverywhere() {
+        viewModelScope.launch { inbox.clearEverywhere() }
+    }
+
     fun refresh() {
         if (local.value.refreshing) return
         local.update { it.copy(refreshing = true) }

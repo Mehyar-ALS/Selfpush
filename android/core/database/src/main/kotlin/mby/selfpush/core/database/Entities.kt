@@ -66,6 +66,14 @@ data class PushLocalEntity(
     @PrimaryKey @ColumnInfo(name = "push_id") val pushId: String,
     /** A notification was shown, or the push no longer needs one. */
     val notified: Boolean = false,
+    /** Removed from this phone's inbox; the server still has it unless [deleteAfter] says otherwise. */
+    @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
+    /**
+     * When to ask the server to delete it for every device, in epoch
+     * milliseconds; set until the server has the request. The delay is the
+     * time to undo.
+     */
+    @ColumnInfo(name = "delete_after") val deleteAfter: Long? = null,
 )
 
 /** Where the event feed continues. There is at most one row. */
@@ -73,6 +81,10 @@ data class PushLocalEntity(
 data class SyncStateEntity(
     @PrimaryKey val id: Int = 0,
     val cursor: Long,
+    /** Pushes created at or before this, in epoch milliseconds, were cleared from this phone. */
+    @ColumnInfo(name = "hidden_through") val hiddenThrough: Long? = null,
+    /** A clear of every device up to this time, in epoch milliseconds, that the server has not confirmed. */
+    @ColumnInfo(name = "clear_until") val clearUntil: Long? = null,
 )
 
 /**
