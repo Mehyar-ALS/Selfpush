@@ -58,6 +58,19 @@ func (h *liveHub) unsubscribe(s *liveSub) {
 	s.close()
 }
 
+// connected returns the user's devices that hold an open stream now.
+func (h *liveHub) connected(userID string) map[string]bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	online := map[string]bool{}
+	for s := range h.users[userID] {
+		if s.deviceID != "" {
+			online[s.deviceID] = true
+		}
+	}
+	return online
+}
+
 // notify wakes every stream of the user without blocking; a pending hint
 // already covers later changes.
 func (h *liveHub) notify(userID string) {

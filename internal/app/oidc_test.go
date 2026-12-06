@@ -513,8 +513,8 @@ func TestOIDCLinkThenSwitchModes(t *testing.T) {
 	}
 	session := f.signIn("mehyar")
 	phone := f.enroll(session, "Phone")
-	if page := f.do("GET", "/", nil, session).Body.String(); !strings.Contains(page, `href="/auth/oidc/link"`) {
-		t.Fatalf("home page must offer linking:\n%s", page)
+	if page := f.do("GET", "/inbox", nil, session).Body.String(); !strings.Contains(page, `href="/auth/oidc/link"`) {
+		t.Fatalf("the account menu must offer linking:\n%s", page)
 	}
 	if w := f.do("GET", "/auth/oidc/link", nil, ""); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" {
 		t.Fatalf("signed-out link = %d", w.Code)
@@ -544,8 +544,8 @@ func TestOIDCLinkThenSwitchModes(t *testing.T) {
 	if w.Code != http.StatusSeeOther || f.sessionCookie(w) != nil || f.me(session) != http.StatusOK {
 		t.Fatalf("link = %d; it must keep the current session", w.Code)
 	}
-	if page := f.do("GET", "/", nil, session).Body.String(); !strings.Contains(page, "Linked to Authelia") {
-		t.Fatalf("home page must show the link:\n%s", page)
+	if page := f.do("GET", "/inbox", nil, session).Body.String(); !strings.Contains(page, "Linked to Authelia") {
+		t.Fatalf("the account menu must show the link:\n%s", page)
 	}
 
 	for name, tc := range map[string]struct{ session, sub string }{

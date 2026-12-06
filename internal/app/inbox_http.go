@@ -7,10 +7,13 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -20,7 +23,7 @@ const (
 	inboxCSP            = "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
 
-var inboxTemplate = template.Must(template.ParseFS(assets, "web/inbox.html"))
+var inboxTemplate = template.Must(template.ParseFS(assets, "web/inbox.html", "web/layout.html"))
 
 func (a *Auth) registerInbox(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/pushes", a.handleCreatePush)
@@ -193,7 +196,7 @@ func (a *Auth) handleListPushes(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	pushes, cursor, more, err := a.listPushes(r.Context(), p, r.URL.Query().Get("before"), limit)
+	pushes, cursor, more, err := a.listPushes(r.Context(), p, r.URL.Query().Get("before"), limit, pushFilter{})
 	if errors.Is(err, errNotFound) {
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "before must be the ID of one of your pushes")
 		return
@@ -398,13 +401,15 @@ func (a *Auth) updatePushEndpoint(w http.ResponseWriter, r *http.Request, p *pri
 }
 
 type inboxPage struct {
-	Name    string
-	User    *User
+	Nav     navView
 	Devices []deviceView
-	Pushes  []pushView
+	Days    []dayView
 	Cursor  int64
 	More    bool
 	Error   string
+	// Show is the chosen filter: "", "web", "automation" or a device ID.
+	Show    string
+	Filters []filterOption
 	// MaxUpload is the file size limit, in bytes and for people.
 	MaxUploadBytes int64
 	MaxUpload      string
@@ -412,16 +417,39 @@ type inboxPage struct {
 	Title, Body, URL, Target, Key string
 }
 
+// dayView is one day of pushes, newest first.
+type dayView struct {
+	Name   string
+	Pushes []pushView
+}
+
+type filterOption struct {
+	Value, Label string
+}
+
 type pushView struct {
-	ID, Title, Body, URL, Sent, From string
-	// File fields are set for file pushes.
-	FileName, FileSize, FileURL, FileExpires string
-	IsFile, FileExpired                      bool
-	Recipients                               []recipientView
+	ID, Title, Body, URL, From string
+	// Host is the link's site, shown on its card.
+	Host string
+	// Sent is the time in UTC; At is the same instant for scripts to show locally.
+	Sent, Clock, At string
+	Avatar          avatarView
+	// File fields are set for file pushes; Preview is set for images.
+	FileName, FileSize, FileURL, FileExpires, Preview string
+	IsFile, FileExpired                               bool
+	Recipients                                        []recipientView
+}
+
+// avatarView is the round badge beside a push or device: a colored initial
+// for a device, an icon for the website and automations.
+type avatarView struct {
+	Kind, Initial, Color string
 }
 
 type recipientView struct {
 	Name, Status, Detail string
+	// State styles the chip: done, waiting, problem or off.
+	State string
 }
 
 // recipientStatus matches statusText in inbox.js.
@@ -440,23 +468,102 @@ func recipientStatus(r Recipient) (status, detail string) {
 	case r.State == deliveryFailed:
 		return "Push failed", r.LastError
 	case r.State == deliveryNoEndpoint:
-		return "Device has no push registration", ""
+		return "Waiting for the device", ""
 	default:
 		return "Cancelled (device revoked)", ""
 	}
 }
 
-func toPushView(p Push) pushView {
-	v := pushView{ID: p.ID, Title: p.Title, Body: p.Body, URL: p.URL, Sent: p.CreatedAt.UTC().Format(displayTime)}
+// chipState groups recipient statuses for their chips.
+func chipState(r Recipient) string {
+	switch {
+	case !r.OpenedAt.IsZero(), !r.FetchedAt.IsZero():
+		return "done"
+	case r.State == deliveryFailed, r.State == deliveryPending && r.Attempts > 0:
+		return "problem"
+	case r.State == deliverySent, r.State == deliveryPending, r.State == deliveryNoEndpoint:
+		return "waiting"
+	default:
+		return "off"
+	}
+}
+
+// deviceAvatar shows a device by its first letter in its chosen color.
+func deviceAvatar(name, color string) avatarView {
+	initial := "?"
+	for _, r := range strings.TrimSpace(name) {
+		initial = strings.ToUpper(string(r))
+		break
+	}
+	if !slices.Contains(deviceColors, color) {
+		color = deviceColors[0]
+	}
+	return avatarView{Kind: "device", Initial: initial, Color: color}
+}
+
+// dayName names the day of t in loc relative to now.
+func dayName(t, now time.Time, loc *time.Location) string {
+	y1, m1, d1 := t.In(loc).Date()
+	y2, m2, d2 := now.In(loc).Date()
+	day, today := time.Date(y1, m1, d1, 0, 0, 0, 0, time.UTC), time.Date(y2, m2, d2, 0, 0, 0, 0, time.UTC)
+	switch today.Sub(day) {
+	case 0:
+		return "Today"
+	case 24 * time.Hour:
+		return "Yesterday"
+	}
+	if y1 == y2 {
+		return t.In(loc).Format("Monday 2 January")
+	}
+	return t.In(loc).Format("2 January 2006")
+}
+
+// bareLink returns s as a link when it is nothing but one http or https URL,
+// so a pasted link is sent as a link.
+func bareLink(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" || strings.ContainsFunc(s, unicode.IsSpace) {
+		return "", false
+	}
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", false
+	}
+	return s, true
+}
+
+// pushFilter narrows the pushes list like the app's filter: pushes from or
+// to one device, from the website, or from automations.
+type pushFilter struct {
+	Kind, DeviceID string
+}
+
+func (f pushFilter) cond() (string, []any) {
+	switch f.Kind {
+	case "web", "automation":
+		return " AND p.sender_kind = ?", []any{f.Kind}
+	case "device":
+		return ` AND (p.sender_device_id = ? OR EXISTS (
+			SELECT 1 FROM push_recipients f WHERE f.push_id = p.id AND f.device_id = ?))`, []any{f.DeviceID, f.DeviceID}
+	}
+	return "", nil
+}
+
+func toPushView(p Push, colors map[string]string, loc *time.Location) pushView {
+	v := pushView{ID: p.ID, Title: p.Title, Body: p.Body, URL: p.URL, Sent: dateTime(p.CreatedAt, loc),
+		Clock: clock(p.CreatedAt, loc), At: p.CreatedAt.UTC().Format(time.RFC3339)}
 	switch {
 	case p.SenderKind == "web":
-		v.From = "the web"
+		v.From, v.Avatar = "Website", avatarView{Kind: "web"}
 	case p.SenderKind == "automation":
-		v.From = p.SenderName + " (automation)"
+		v.From, v.Avatar = p.SenderName+" (automation)", avatarView{Kind: "automation"}
 	case p.SenderName != "":
-		v.From = p.SenderName
+		v.From, v.Avatar = p.SenderName, deviceAvatar(p.SenderName, colors[p.SenderDeviceID])
 	default:
-		v.From = "a removed device"
+		v.From, v.Avatar = "A removed device", avatarView{Kind: "removed"}
+	}
+	if u, err := url.Parse(p.URL); err == nil && p.URL != "" {
+		v.Host = strings.TrimPrefix(u.Hostname(), "www.")
 	}
 	if v.Title == "" {
 		v.Title = "Note"
@@ -469,34 +576,57 @@ func toPushView(p Push) pushView {
 	}
 	if f := p.File; f != nil {
 		v.IsFile, v.FileName, v.FileSize, v.FileURL = true, f.Name, sizeText(f.Size), attachmentURL(f.ID)
-		v.FileExpired, v.FileExpires = f.Expired, f.ExpiresAt.UTC().Format(displayTime)
+		v.FileExpired, v.FileExpires = f.Expired, dateTime(f.ExpiresAt, loc)
+		if !f.Expired && previewable(f.MediaType) {
+			v.Preview = previewURL(f.ID)
+		}
 	}
 	for _, r := range p.Recipients {
 		status, detail := recipientStatus(r)
-		v.Recipients = append(v.Recipients, recipientView{Name: r.DeviceName, Status: status, Detail: detail})
+		v.Recipients = append(v.Recipients, recipientView{Name: r.DeviceName, Status: status, Detail: detail, State: chipState(r)})
 	}
 	return v
 }
 
 func (a *Auth) renderInbox(w http.ResponseWriter, r *http.Request, status int, user *User, page inboxPage) {
-	p := &principal{user: user}
-	pushes, cursor, more, err := a.listPushes(r.Context(), p, "", defaultPageSize)
-	if err != nil {
-		a.serverError(w, "list pushes", err)
-		return
-	}
 	devices, err := a.listDevices(r.Context(), user.ID)
 	if err != nil {
 		a.serverError(w, "list devices", err)
 		return
 	}
-	page.Name, page.User, page.Cursor, page.More = DisplayName, user, cursor, more
-	page.MaxUploadBytes, page.MaxUpload = a.uploadMaxBytes, sizeText(a.uploadMaxBytes)
+	page.Filters = []filterOption{{"", "All pushes"}, {"web", "From the website"}, {"automation", "From automations"}}
+	colors := map[string]string{}
+	var filter pushFilter
 	for _, d := range devices {
+		colors[d.ID] = d.Color
 		page.Devices = append(page.Devices, deviceView{ID: d.ID, Name: d.Name, PushRegistered: d.PushRegistered})
+		page.Filters = append(page.Filters, filterOption{d.ID, d.Name})
+		if page.Show == d.ID {
+			filter = pushFilter{Kind: "device", DeviceID: d.ID}
+		}
 	}
+	switch {
+	case page.Show == "web" || page.Show == "automation":
+		filter.Kind = page.Show
+	case filter.Kind == "":
+		page.Show = ""
+	}
+	p := &principal{user: user}
+	pushes, cursor, more, err := a.listPushes(r.Context(), p, "", defaultPageSize, filter)
+	if err != nil {
+		a.serverError(w, "list pushes", err)
+		return
+	}
+	page.Nav, page.Cursor, page.More = a.nav(r, user, tabPushes), cursor, more
+	page.MaxUploadBytes, page.MaxUpload = a.uploadMaxBytes, sizeText(a.uploadMaxBytes)
+	now, loc := a.now(), zoneOf(r)
 	for _, push := range pushes {
-		page.Pushes = append(page.Pushes, toPushView(push))
+		day := dayName(push.CreatedAt, now, loc)
+		if n := len(page.Days); n == 0 || page.Days[n-1].Name != day {
+			page.Days = append(page.Days, dayView{Name: day})
+		}
+		last := &page.Days[len(page.Days)-1]
+		last.Pushes = append(last.Pushes, toPushView(push, colors, loc))
 	}
 	if page.Key == "" {
 		page.Key = rand.Text()
@@ -510,7 +640,7 @@ func (a *Auth) renderInbox(w http.ResponseWriter, r *http.Request, status int, u
 
 func (a *Auth) handleInboxPage(w http.ResponseWriter, r *http.Request) {
 	if user := a.webUser(w, r); user != nil {
-		a.renderInbox(w, r, http.StatusOK, user, inboxPage{})
+		a.renderInbox(w, r, http.StatusOK, user, inboxPage{Show: r.URL.Query().Get("show")})
 	}
 }
 
@@ -546,7 +676,11 @@ func (a *Auth) handleSendNotePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page := inboxPage{Title: fields["title"], Body: fields["body"], URL: fields["url"],
-		Target: fields["target"], Key: fields["key"]}
+		Target: fields["target"], Key: fields["key"], Show: fields["show"]}
+	back := "/inbox"
+	if page.Show != "" {
+		back += "?show=" + url.QueryEscape(page.Show)
+	}
 	reject := func(status int, msg string) {
 		page.Error = msg
 		if upload != nil {
@@ -570,6 +704,10 @@ func (a *Auth) handleSendNotePage(w http.ResponseWriter, r *http.Request) {
 		in.Type, in.UploadID = pushTypeFile, newPushID()
 	case strings.TrimSpace(page.URL) != "":
 		in.Type, in.URL = pushTypeLink, page.URL
+	default:
+		if link, ok := bareLink(page.Body); ok {
+			in.Type, in.URL, in.Body = pushTypeLink, link, ""
+		}
 	}
 	if !in.AllDevices {
 		in.DeviceIDs = []string{page.Target}
@@ -594,7 +732,7 @@ func (a *Auth) handleSendNotePage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if sent {
-			http.Redirect(w, r, "/inbox", http.StatusSeeOther)
+			http.Redirect(w, r, back, http.StatusSeeOther)
 			return
 		}
 		if err := a.storeWebUpload(r.Context(), user.ID, in.UploadID, upload.tmp, upload.name, upload.mediaType,
@@ -621,6 +759,6 @@ func (a *Auth) handleSendNotePage(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		a.serverError(w, "create push", err)
 	default:
-		http.Redirect(w, r, "/inbox", http.StatusSeeOther)
+		http.Redirect(w, r, back, http.StatusSeeOther)
 	}
 }

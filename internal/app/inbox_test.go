@@ -479,7 +479,7 @@ func TestPushVisibilityAndFetch(t *testing.T) {
 	if p := decode[pushJSON](t, f.api("GET", path, nil, alice, "")); p.Sender.Kind != "device" || p.Sender.DeviceID != "" {
 		t.Fatalf("removed sender = %+v", p.Sender)
 	}
-	if w := f.do("GET", "/inbox", nil, alice); !strings.Contains(w.Body.String(), "from a removed device") {
+	if w := f.do("GET", "/inbox", nil, alice); !strings.Contains(w.Body.String(), "A removed device") {
 		t.Fatal("inbox must show removed senders")
 	}
 }
@@ -701,7 +701,7 @@ func TestPushEndpointRegistration(t *testing.T) {
 		return decode[deviceJSON](t, f.api("GET", "/api/v1/devices/"+phone.Device.ID, nil, alice, "")).PushRegistered
 	}
 	f.registerPush(phone.Token, phone.Device.ID, body["endpoint"])
-	if !registered() || !strings.Contains(f.do("GET", "/devices", nil, alice).Body.String(), "Push registered.") {
+	if !registered() || !strings.Contains(f.do("GET", "/devices", nil, alice).Body.String(), "<dd>UnifiedPush</dd>") {
 		t.Fatal("registration not shown")
 	}
 	if strings.Contains(f.do("GET", "/api/v1/devices", nil, alice).Body.String(), "push.example.net") {
@@ -867,8 +867,8 @@ func TestInboxPage(t *testing.T) {
 	w := f.do("GET", "/inbox", nil, alice)
 	page := w.Body.String()
 	if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Security-Policy"), "script-src 'self'") ||
-		!strings.Contains(page, "No notes yet.") || !strings.Contains(page, "Phone (no push registration)") ||
-		!strings.Contains(page, "server operator can read them") {
+		!strings.Contains(page, "No pushes yet.") || !strings.Contains(page, `<option value="`+phone.Device.ID+`">Phone</option>`) ||
+		!strings.Contains(page, "not end-to-end encrypted") {
 		t.Fatalf("page = %d %s", w.Code, page)
 	}
 	key := between(page, `name="key" value="`, `"`)
@@ -877,8 +877,8 @@ func TestInboxPage(t *testing.T) {
 		t.Fatalf("send = %d %s", w.Code, w.Body)
 	}
 	page = f.do("GET", "/inbox", nil, alice).Body.String()
-	if !strings.Contains(page, "&lt;b&gt;bold&lt;/b&gt;") || !strings.Contains(page, "from the web") ||
-		!strings.Contains(page, "Phone</span>: Device has no push registration") || !strings.Contains(page, `id="empty" hidden`) {
+	if !strings.Contains(page, "&lt;b&gt;bold&lt;/b&gt;") || !strings.Contains(page, "Website · ") ||
+		!strings.Contains(page, "<strong>Phone</strong> Waiting for the device") || strings.Contains(page, "No pushes yet.") {
 		t.Fatalf("list = %s", page)
 	}
 	if strings.Contains(page, key) {
@@ -1063,9 +1063,9 @@ func TestInboxPageLinks(t *testing.T) {
 	f.api("POST", "/api/v1/pushes/"+list.Pushes[0].ID+"/opened", nil, "", phone.Token)
 	page := f.do("GET", "/inbox", nil, alice).Body.String()
 	item := between(page, `<li id="push-`+list.Pushes[0].ID+`">`, "</ul>")
-	if !strings.Contains(item, `<strong class="push-title">Link</strong>`) ||
+	if !strings.Contains(item, `<h3>Link</h3>`) ||
 		!strings.Contains(item, `href="https://example.com/a?b=1&amp;c=%3cx%3e" rel="noopener noreferrer nofollow"`) ||
-		strings.Contains(item, "push-body") || !strings.Contains(item, "Phone</span>: Opened on device") {
+		strings.Contains(item, `class="body"`) || !strings.Contains(item, "<strong>Phone</strong> Opened on device") {
 		t.Fatalf("item = %s", item)
 	}
 	for name, tc := range map[string]struct {
@@ -1081,7 +1081,7 @@ func TestInboxPageLinks(t *testing.T) {
 		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), tc.text) {
 			t.Fatalf("%s = %d %s", name, w.Code, w.Body)
 		}
-		if !strings.Contains(w.Body.String(), `name="url" type="url"`) || strings.Contains(w.Body.String(), `href="javascript`) {
+		if !strings.Contains(w.Body.String(), `name="url" value="`) || strings.Contains(w.Body.String(), `href="javascript`) {
 			t.Fatalf("%s must keep the form and never link the input", name)
 		}
 	}

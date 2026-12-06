@@ -335,8 +335,9 @@ Delivery works in two steps, so the push service never sees the note:
 Network errors, `429`, and `5xx` responses are retried with backoff for up to
 24 hours; other `4xx` responses fail at once. A `404` or `410` from the push
 service also clears the endpoint, and the device must register again. A
-device without an endpoint is shown as **Device has no push registration**;
-registering later does not resend earlier notes. By default only HTTPS
+device without an endpoint is shown as **Waiting for the device**
+until it fetches the note over Selfpush's own connection; registering later
+does not resend earlier notes. By default only HTTPS
 endpoints on public addresses are accepted, and the check is repeated at
 connect time. Logs never contain endpoints or note text.
 

@@ -160,7 +160,7 @@ func TestHTTPFoundation(t *testing.T) {
 		method, path, contains string
 		status                 int
 	}{
-		{"GET", "/", "Not ready for personal data", 200},
+		{"GET", "/", "Sign-in is disabled on this server", 200},
 		{"GET", "/", "&lt;untrusted-build&gt;", 200},
 		{"GET", "/style.css", "color-scheme", 200},
 		{"GET", "/healthz", `{"status":"ok"}`, 200},

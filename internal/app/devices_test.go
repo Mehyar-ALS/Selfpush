@@ -354,11 +354,11 @@ func TestDevicesPage(t *testing.T) {
 		t.Fatalf("anonymous page = %d", w.Code)
 	}
 	session := f.signIn("alice")
-	if w := f.do("GET", "/", nil, session); !strings.Contains(w.Body.String(), `href="/devices"`) {
-		t.Fatal("home page must link to devices")
+	if w := f.do("GET", "/inbox", nil, session); !strings.Contains(w.Body.String(), `href="/devices"`) {
+		t.Fatal("the tabs must link to devices")
 	}
 	w := f.do("GET", "/devices", nil, session)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "No devices are enrolled.") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "No devices yet.") {
 		t.Fatalf("empty page = %d", w.Code)
 	}
 

@@ -237,8 +237,11 @@ func TestLoginSessions(t *testing.T) {
 	if w := f.do("GET", "/login", nil, first); w.Code != http.StatusSeeOther {
 		t.Fatalf("signed-in login page = %d", w.Code)
 	}
-	if w := f.do("GET", "/", nil, first); !strings.Contains(w.Body.String(), "Signed in as <strong>admin</strong>") {
-		t.Fatal("home page must show the signed-in account")
+	if w := f.do("GET", "/", nil, first); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/inbox" {
+		t.Fatalf("signed-in home page = %d, want the Pushes tab", w.Code)
+	}
+	if w := f.do("GET", "/inbox", nil, first); !strings.Contains(w.Body.String(), "Signed in as <strong>admin</strong>") {
+		t.Fatal("the top bar must show the signed-in account")
 	}
 
 	_, second := f.login("admin", goodPassword, first)

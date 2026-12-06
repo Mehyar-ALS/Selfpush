@@ -10,13 +10,12 @@ import (
 	"time"
 )
 
-var devicesTemplate = template.Must(template.ParseFS(assets, "web/devices.html"))
+var devicesTemplate = template.Must(template.ParseFS(assets, "web/devices.html", "web/layout.html"))
 
 const displayTime = "2006-01-02 15:04 UTC"
 
 type devicesPage struct {
-	Name     string
-	User     *User
+	Nav      navView
 	Devices  []deviceView
 	Pending  *enrollmentView
 	New      *newEnrollmentView
@@ -37,6 +36,11 @@ type newTokenView struct {
 type deviceView struct {
 	ID, Name, Added, LastSeen string
 	PushRegistered            bool
+	// AddedAt and LastSeenAt are the same instants for scripts to show locally.
+	AddedAt, LastSeenAt string
+	Avatar              avatarView
+	// Online is set while the device holds Selfpush's own connection.
+	Online bool
 }
 
 type enrollmentView struct {
@@ -396,10 +400,13 @@ func (a *Auth) renderDevices(w http.ResponseWriter, r *http.Request, status int,
 		a.serverError(w, "list devices", err)
 		return
 	}
-	page.Name, page.User = DisplayName, user
+	page.Nav = a.nav(r, user, tabDevices)
+	online, now, loc := a.live.connected(user.ID), a.now(), zoneOf(r)
 	for _, d := range devices {
 		page.Devices = append(page.Devices, deviceView{ID: d.ID, Name: d.Name, PushRegistered: d.PushRegistered,
-			Added: d.CreatedAt.UTC().Format(displayTime), LastSeen: d.LastSeenAt.UTC().Format(displayTime)})
+			Added: dateTime(d.CreatedAt, loc), LastSeen: ago(d.LastSeenAt, now, loc),
+			AddedAt: d.CreatedAt.UTC().Format(time.RFC3339), LastSeenAt: d.LastSeenAt.UTC().Format(time.RFC3339),
+			Avatar: deviceAvatar(d.Name, d.Color), Online: online[d.ID]})
 	}
 	tokens, err := a.listAutomationTokens(r.Context(), user.ID)
 	if err != nil {

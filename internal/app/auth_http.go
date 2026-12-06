@@ -53,6 +53,7 @@ func (a *Auth) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/me", a.handleMe)
 	a.registerDevices(mux)
 	a.registerAdmin(mux)
+	a.registerUI(mux)
 }
 
 func (a *Auth) currentUser(r *http.Request) (*User, error) {

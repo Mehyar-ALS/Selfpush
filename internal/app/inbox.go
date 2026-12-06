@@ -588,13 +588,15 @@ func lastEventSeq(ctx context.Context, q querier) (int64, error) {
 
 // listPushes returns a page of pushes, newest first, and the event cursor
 // read in the same transaction, so catching up from it misses nothing.
-func (a *Auth) listPushes(ctx context.Context, p *principal, before string, limit int) ([]Push, int64, bool, error) {
+func (a *Auth) listPushes(ctx context.Context, p *principal, before string, limit int, f pushFilter) ([]Push, int64, bool, error) {
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, 0, false, err
 	}
 	defer tx.Rollback()
 	cond, args := visibleTo(p)
+	extra, extraArgs := f.cond()
+	cond, args = cond+extra, append(args, extraArgs...)
 	if before != "" {
 		var seq int64
 		err := tx.QueryRowContext(ctx, "SELECT seq FROM pushes WHERE id = ? AND user_id = ?", before, p.user.ID).Scan(&seq)

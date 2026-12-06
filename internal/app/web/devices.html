@@ -1,26 +1,18 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <meta name="text-scale" content="scale">
-  <title>Devices - {{.Name}}</title>
-  <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css">
+{{- template "head" .}}
+  <title>Devices - {{.Nav.Name}}</title>
 </head>
 <body>
+{{- template "top" .}}
   <main>
-    <header>
-      <p class="eyebrow">{{.Name}}</p>
-      <h1>Devices</h1>
-      <p class="intro">Signed in as <strong>{{.User.Username}}</strong>.</p>
-    </header>
+    <h1 class="visually-hidden">Devices</h1>
     {{- with .Error}}
     <p class="error" role="alert">{{.}}</p>
     {{- end}}
     {{- with .New}}
-    <section aria-labelledby="new-key">
+    <section class="panel" aria-labelledby="new-key">
       <h2 id="new-key">Enrollment key</h2>
       <p>Scan this code with the phone, or enter the server and key in the app.
         The key works once and expires at <strong>{{.Expires}}</strong>.</p>
@@ -39,44 +31,60 @@
       </form>
     </section>
     {{- end}}
-    <section aria-labelledby="add">
-      <h2 id="add">Add a device</h2>
+    <section class="plain" aria-labelledby="enrolled">
+      <div class="section-head">
+        <h2 id="enrolled">Your devices</h2>
+        <form method="post" action="/devices/enrollments">
+          <button type="submit">{{if or .New .Pending}}New key{{else}}Add a device{{end}}</button>
+        </form>
+      </div>
       {{- with .Pending}}
-      <p>A key created at {{.Created}} is unused and expires at {{.Expires}}.
-        A new key replaces it.</p>
-      <form method="post" action="/devices/enrollments/{{.ID}}/cancel">
-        <button type="submit" class="secondary">Cancel waiting key</button>
-      </form>
+      <div class="notice">
+        <p>A key created at {{.Created}} is unused and expires at {{.Expires}}. A new key replaces it.</p>
+        <form method="post" action="/devices/enrollments/{{.ID}}/cancel">
+          <button type="submit" class="secondary">Cancel waiting key</button>
+        </form>
+      </div>
       {{- end}}
-      <p>Generate a single-use key that is valid for 10 minutes. Each device needs its own key.</p>
-      <form method="post" action="/devices/enrollments">
-        <button type="submit">{{if or .New .Pending}}Generate a new key{{else}}Generate enrollment key{{end}}</button>
-      </form>
-    </section>
-    <section aria-labelledby="enrolled">
-      <h2 id="enrolled">Enrolled devices</h2>
       {{- if .Devices}}
-      <ul class="devices">
+      <ul class="device-list">
         {{- range .Devices}}
         <li>
-          <div>
-            <strong>{{.Name}}</strong>
-            <p class="help">Added {{.Added}}. Last seen {{.LastSeen}}.
-              {{if .PushRegistered}}Push registered.{{else}}No push registration.{{end}}</p>
-          </div>
-          <form method="post" action="/devices/{{.ID}}/revoke">
-            <button type="submit" class="danger" aria-label="Revoke {{.Name}}">Revoke</button>
-          </form>
+          <article class="device">
+            {{template "avatar" .Avatar}}
+            <header>
+              <h3>{{.Name}}</h3>
+              <p class="meta">
+                {{- if .Online}}<span class="presence presence-online">Online now</span>
+                {{- else}}<span class="presence">Last online <time datetime="{{.LastSeenAt}}">{{.LastSeen}}</time></span>{{end -}}
+              </p>
+            </header>
+            <dl class="facts">
+              <div>
+                <dt>Delivery</dt>
+                <dd>{{if .PushRegistered}}UnifiedPush{{else}}Selfpush connection{{end}}</dd>
+              </div>
+              <div>
+                <dt>Added</dt>
+                <dd><time datetime="{{.AddedAt}}">{{.Added}}</time></dd>
+              </div>
+            </dl>
+            <footer>
+              <form method="post" action="/devices/{{.ID}}/revoke">
+                <button type="submit" class="danger" aria-label="Revoke {{.Name}}">Revoke</button>
+              </form>
+            </footer>
+          </article>
         </li>
         {{- end}}
       </ul>
       {{- else}}
-      <p>No devices are enrolled.</p>
+      <p class="empty">No devices yet. Add one with an enrollment key.</p>
       {{- end}}
-      <p class="help">Revoking stops the device's credential immediately.
-        To use it again, enroll it with a new key.</p>
+      <p class="help">Mirroring, receiving and SMS sharing are set on each phone, end-to-end encrypted, so the server
+        can't show them. Revoking a device stops its credential at once; to use it again, enroll it with a new key.</p>
     </section>
-    <section aria-labelledby="automation">
+    <section class="panel" aria-labelledby="automation">
       <h2 id="automation">Automation tokens</h2>
       <p>A token lets a script or another service send notes and links to your devices.
         It cannot read your notes, files, devices or mirrored notifications.</p>
@@ -94,7 +102,7 @@
       </div>
       {{- end}}
       {{- if .Tokens}}
-      <ul class="devices">
+      <ul class="rows">
         {{- range .Tokens}}
         <li>
           <div>
@@ -108,16 +116,17 @@
         {{- end}}
       </ul>
       {{- end}}
-      <form method="post" action="/devices/tokens" aria-labelledby="create-token">
+      <form class="inline-form" method="post" action="/devices/tokens" aria-labelledby="create-token">
         <h3 id="create-token">Create a token</h3>
         <label for="token-name">Name</label>
         <p id="token-name-help" class="help">What uses it, such as "Backup script".</p>
-        <input id="token-name" name="name" type="text" required maxlength="64" autocomplete="off"
-          enterkeyhint="done" aria-describedby="token-name-help">
-        <button type="submit">Create token</button>
+        <div class="field-row">
+          <input id="token-name" name="name" type="text" required maxlength="64" autocomplete="off"
+            enterkeyhint="done" aria-describedby="token-name-help">
+          <button type="submit">Create token</button>
+        </div>
       </form>
     </section>
-    <p><a href="/">Back to status</a></p>
   </main>
 </body>
 </html>

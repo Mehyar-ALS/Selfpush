@@ -1,96 +1,119 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <meta name="text-scale" content="scale">
-  <title>Inbox - {{.Name}}</title>
-  <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css">
+{{- template "head" .}}
+  <title>Pushes - {{.Nav.Name}}</title>
   <script src="/inbox.js" defer></script>
 </head>
-<body>
-  <main>
-    <header>
-      <p class="eyebrow">{{.Name}}</p>
-      <h1>Inbox</h1>
-      <p class="intro">Signed in as <strong>{{.User.Username}}</strong>.</p>
-    </header>
+<body class="with-composer">
+{{- template "top" .}}
+  <main class="pushes-page">
+    <h1 class="visually-hidden">Pushes</h1>
     {{- with .Error}}
     <p class="error" role="alert">{{.}}</p>
     {{- end}}
-    <section aria-labelledby="send">
-      <h2 id="send">Send a note, link, or file</h2>
-      <form method="post" action="/inbox" enctype="multipart/form-data">
-        <input type="hidden" name="key" value="{{.Key}}">
-        <label for="title">Title (optional)</label>
-        <input id="title" name="title" maxlength="200" autocomplete="off" enterkeyhint="next" value="{{.Title}}">
-        <label for="url">Link (optional)</label>
-        <input id="url" name="url" type="url" maxlength="2048" autocomplete="off" autocorrect="off"
-          autocapitalize="none" spellcheck="false" enterkeyhint="next" placeholder="https://" value="{{.URL}}">
-        <label for="body">Note (optional when sending a link or file)</label>
-        <textarea id="body" name="body" rows="5" maxlength="65536">{{.Body}}</textarea>
-        <label for="file">File (optional)</label>
-        <p id="file-help" class="help">Up to {{.MaxUpload}}. Send a link or a file, not both.</p>
-        <input id="file" name="file" type="file" aria-describedby="file-help" data-max-bytes="{{.MaxUploadBytes}}"
-          data-max-text="{{.MaxUpload}}" data-error="file-error">
+    <form class="filter" method="get" action="/inbox">
+      <label for="show">Show</label>
+      <select id="show" name="show" data-auto-submit>
+        {{- range .Filters}}
+        <option value="{{.Value}}"{{if eq .Value $.Show}} selected{{end}}>{{.Label}}</option>
+        {{- end}}
+      </select>
+      <button type="submit" class="secondary" data-auto-submit-hide>Apply</button>
+      <p id="live" class="live" role="status"></p>
+    </form>
+    <div id="feed" class="feed" data-cursor="{{.Cursor}}">
+      {{- range .Days}}
+      <section class="day" aria-label="{{.Name}}">
+        <h2 class="day-name">{{.Name}}</h2>
+        <ol class="push-list">
+          {{- range .Pushes}}
+          <li id="push-{{.ID}}">
+            <article class="push">
+              {{template "avatar" .Avatar}}
+              <header>
+                <h3>{{.Title}}</h3>
+                <p class="meta">{{.From}} · <time datetime="{{.At}}" title="{{.Sent}}">{{.Clock}}</time></p>
+              </header>
+              {{- if .URL}}
+              <a class="link-card" href="{{.URL}}" rel="noopener noreferrer nofollow">
+                {{template "i-link"}}
+                <span><strong>{{.Host}}</strong><span class="url">{{.URL}}</span></span>
+              </a>
+              {{- end}}
+              {{- if .IsFile}}
+              {{- if .Preview}}
+              <a class="preview" href="{{.FileURL}}"><img src="{{.Preview}}" alt="{{.FileName}}" loading="lazy" decoding="async"></a>
+              {{- end}}
+              <p class="file-card">
+                {{template "i-draft"}}
+                {{- if .FileExpired}}
+                <span><strong>{{.FileName}}</strong><span class="help">{{.FileSize}}, expired and deleted</span></span>
+                {{- else}}
+                <span><a href="{{.FileURL}}"><strong>{{.FileName}}</strong></a><span class="help">{{.FileSize}}, kept until {{.FileExpires}}</span></span>
+                {{- end}}
+              </p>
+              {{- end}}
+              {{- with .Body}}
+              <p class="body">{{.}}</p>
+              {{- end}}
+              <footer>
+                {{- if .Recipients}}
+                <ul class="chips" aria-label="Delivery">
+                  {{- range .Recipients}}
+                  <li class="chip chip-{{.State}}"{{with .Detail}} title="{{.}}"{{end}}><strong>{{.Name}}</strong> {{.Status}}</li>
+                  {{- end}}
+                </ul>
+                {{- else}}
+                <p class="help">No devices were addressed.</p>
+                {{- end}}
+              </footer>
+            </article>
+          </li>
+          {{- end}}
+        </ol>
+      </section>
+      {{- else}}
+      <p class="empty">{{if .Show}}Nothing here for this filter.{{else}}No pushes yet. Write one below.{{end}}</p>
+      {{- end}}
+      {{- if .More}}
+      <p class="help more">Only the 50 most recent pushes are shown.</p>
+      {{- end}}
+    </div>
+  </main>
+  <form id="composer" class="composer" method="post" action="/inbox" enctype="multipart/form-data">
+    <input type="hidden" name="key" value="{{.Key}}">
+    <input type="hidden" name="show" value="{{.Show}}">
+    {{- with .URL}}
+    <input type="hidden" name="url" value="{{.}}">
+    {{- end}}
+    <div class="composer-inner">
+      <div class="composer-text">
+        <label class="visually-hidden" for="title">Title (optional)</label>
+        <input id="title" name="title" maxlength="200" autocomplete="off" enterkeyhint="next"
+          placeholder="Title (optional)" value="{{.Title}}">
+        <label class="visually-hidden" for="body">Note or link</label>
+        <textarea id="body" name="body" rows="1" maxlength="65536" placeholder="Write a note or paste a link">{{.Body}}</textarea>
+        <p id="file-chosen" class="file-chosen" hidden></p>
         <p id="file-error" class="error" hidden></p>
-        <label for="target">Send to</label>
+      </div>
+      <div class="composer-actions">
+        <label class="icon-button" for="file" title="Attach a file (up to {{.MaxUpload}})">
+          {{template "i-attach"}}<span class="visually-hidden">Attach a file, up to {{.MaxUpload}}</span>
+        </label>
+        <input id="file" class="visually-hidden" name="file" type="file" data-max-bytes="{{.MaxUploadBytes}}"
+          data-max-text="{{.MaxUpload}}" data-error="file-error" data-chosen="file-chosen">
+        <label class="visually-hidden" for="target">Send to</label>
         <select id="target" name="target">
           <option value="all"{{if eq .Target "all"}} selected{{end}}>All devices</option>
           {{- range .Devices}}
-          <option value="{{.ID}}"{{if eq $.Target .ID}} selected{{end}}>{{.Name}}{{if not .PushRegistered}} (no push registration){{end}}</option>
+          <option value="{{.ID}}"{{if eq $.Target .ID}} selected{{end}}>{{.Name}}</option>
           {{- end}}
         </select>
-        <button type="submit">Send</button>
-      </form>
-      <p class="help">Notes and files are stored on this server and the server operator can read them.
-        They are not end-to-end encrypted, so do not send passwords or other sensitive data.</p>
-    </section>
-    <section aria-labelledby="history">
-      <h2 id="history">Recent notes</h2>
-      <p id="live" class="help" role="status"></p>
-      <ul id="pushes" class="pushes" data-cursor="{{.Cursor}}">
-        {{- range .Pushes}}
-        <li id="push-{{.ID}}">
-          <strong class="push-title">{{.Title}}</strong>
-          {{- with .URL}}
-          <p><a class="push-link" href="{{.}}" rel="noopener noreferrer nofollow">{{.}}</a></p>
-          {{- end}}
-          {{- if .IsFile}}
-          <p class="push-file">
-            {{- if .FileExpired}}
-            <span class="push-file-name">{{.FileName}}</span>
-            <span class="help">{{.FileSize}}, expired and deleted</span>
-            {{- else}}
-            <a class="push-file-name" href="{{.FileURL}}">{{.FileName}}</a>
-            <span class="help">{{.FileSize}}, available until {{.FileExpires}}</span>
-            {{- end}}
-          </p>
-          {{- end}}
-          {{- with .Body}}
-          <p class="push-body">{{.}}</p>
-          {{- end}}
-          <p class="help push-meta">Sent {{.Sent}} from {{.From}}</p>
-          {{- if .Recipients}}
-          <ul class="recipients">
-            {{- range .Recipients}}
-            <li><span>{{.Name}}</span>: {{.Status}}{{with .Detail}} ({{.}}){{end}}</li>
-            {{- end}}
-          </ul>
-          {{- else}}
-          <p class="help recipients">No devices were addressed.</p>
-          {{- end}}
-        </li>
-        {{- end}}
-      </ul>
-      <p id="empty"{{if .Pushes}} hidden{{end}}>No notes yet.</p>
-      {{- if .More}}
-      <p class="help">Only the 50 most recent notes are shown.</p>
-      {{- end}}
-    </section>
-    <p><a href="/devices">Manage devices</a> · <a href="/">Back to status</a></p>
-  </main>
+        <button type="submit" class="send">{{template "i-send"}}<span>Send</span></button>
+      </div>
+    </div>
+    <p class="composer-note">Pushes are stored on this server, not end-to-end encrypted: don't send passwords.</p>
+  </form>
 </body>
 </html>

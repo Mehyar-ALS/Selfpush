@@ -1,18 +1,14 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <meta name="text-scale" content="scale">
-  <title>{{.Account.Username}} - Administration - {{.Name}}</title>
-  <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css">
+{{- template "head" .}}
+  <title>{{.Account.Username}} - Admin - {{.Nav.Name}}</title>
 </head>
 <body>
+{{- template "top" .}}
   <main>
-    <header>
-      <p class="eyebrow"><a href="/admin">Administration</a></p>
+    <header class="page-head">
+      <p class="eyebrow"><a href="/admin">Admin</a></p>
       <h1>{{.Account.Username}}</h1>
       <p class="intro">{{if .Account.Self}}Your account. {{end}}{{if .Account.IsAdmin}}Administrator. {{end}}Created {{.Account.Created}}.
         {{.Account.Pushes}} pushes, {{.Account.Sessions}} active sessions.</p>
@@ -156,7 +152,6 @@
       <p>No recorded changes.</p>
       {{- end}}
     </section>
-    <p><a href="/admin">Back to accounts</a></p>
   </main>
 </body>
 </html>

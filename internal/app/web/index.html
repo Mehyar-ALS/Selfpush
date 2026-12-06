@@ -5,56 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="text-scale" content="scale">
-  <title>{{.Name}} - Server foundation</title>
+  <title>{{.Name}}</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <main>
+  <main class="landing">
     <header>
-      <p class="eyebrow">Server foundation</p>
+      <p class="eyebrow">Your own push server{{with .Version}} · <code>{{.}}</code>{{end}}</p>
       <h1>{{.Name}}</h1>
-      <p class="intro">The HTTP server is running.</p>
+      <p class="intro">Send notes, links and files between your own devices.</p>
     </header>
-    <section aria-labelledby="account">
-      <h2 id="account">Account</h2>
+    <section aria-label="Sign in">
       {{- if not .LoginEnabled}}
       <p>Sign-in is disabled on this server (<code>APP_LOGIN_MODE=disabled</code>).</p>
-      {{- else if .User}}
-      <p>Signed in as <strong>{{.User.Username}}</strong>{{if .User.IsAdmin}} (administrator){{end}}.</p>
-      <p><a href="/inbox">Open inbox</a> · <a href="/devices">Manage devices</a>{{if .User.IsAdmin}} · <a href="/admin">Administration</a>{{end}}</p>
-      {{- if eq .Link "linked"}}
-      <p>Linked to Authelia. After switching the server to <code>APP_LOGIN_MODE=oidc</code>,
-        sign in with Authelia to keep this account and its devices.</p>
-      {{- else if eq .Link "available"}}
-      <p><a href="/auth/oidc/link">Link Authelia account</a> to keep this account and its
-        devices after switching the server to Authelia sign-in.</p>
-      {{- end}}
-      <form method="post" action="/logout"><button type="submit">Sign out</button></form>
       {{- else if .OIDC}}
-      <p><a href="/login">Sign in</a> with Authelia.</p>
+      <p><a class="button" href="/login">Sign in with Authelia</a></p>
       {{- else if eq .Setup "bootstrap"}}
       <p>No administrator exists yet. <a href="/setup">Create the administrator</a>
         with the one-time setup code from the server log.</p>
       {{- else}}
-      <p><a href="/login">Sign in</a> with your account.</p>
+      <p><a class="button" href="/login">Sign in</a></p>
       {{- end}}
     </section>
-    <section aria-labelledby="availability">
-      <h2 id="availability">Not ready for personal data</h2>
-      <p>Device enrollment and notes are available for testing. Sharing is not implemented.</p>
-      <p>Notes are stored on this server in plain text and the operator can read them.
-        They are not end-to-end encrypted. Do not send passwords or other sensitive data.</p>
-      <p><a href="/delivery-test">Try the Android delivery test</a> with a synthetic item.</p>
-    </section>
-    <section aria-labelledby="checks">
-      <h2 id="checks">Deployment checks</h2>
-      <p><a href="/healthz">Liveness</a> checks the HTTP process.
-        <a href="/readyz">Readiness</a> also checks the database connection.</p>
-      <p>Image updates do not restart this container automatically.
-        Pull the new image and recreate the service to apply an update.</p>
-    </section>
-    <footer>Build <code>{{.Version}}</code></footer>
   </main>
 </body>
 </html>

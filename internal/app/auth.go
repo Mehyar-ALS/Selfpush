@@ -73,6 +73,8 @@ type Auth struct {
 	activeUploads     map[string]bool
 	now               func() time.Time
 	mode              string
+	// version is the server's release, shown beside its name.
+	version string
 	// settings are the startup settings shown read-only to administrators.
 	settings []settingView
 	// oidc is nil unless a provider is configured.

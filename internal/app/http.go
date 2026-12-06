@@ -22,6 +22,7 @@ func Handler(db *sql.DB, auth *Auth, logger *slog.Logger, version string) http.H
 	mux := http.NewServeMux()
 	registerDeliveryTest(mux, auth, logger)
 	if auth != nil {
+		auth.version = version
 		auth.register(mux)
 	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +43,7 @@ func Handler(db *sql.DB, auth *Auth, logger *slog.Logger, version string) http.H
 			Name, Version, Setup, Link string
 			LoginEnabled, OIDC         bool
 			User                       *User
-		}{Name: DisplayName, Version: version, LoginEnabled: auth != nil}
+		}{Name: DisplayName, Version: releaseName(version), LoginEnabled: auth != nil}
 		if auth != nil {
 			user, err := auth.currentUser(r)
 			if err == nil {
@@ -53,7 +54,12 @@ func Handler(db *sql.DB, auth *Auth, logger *slog.Logger, version string) http.H
 				http.Error(w, "Unable to load session", http.StatusInternalServerError)
 				return
 			}
-			data.User, data.Setup, data.OIDC = user, auth.setupName(), auth.mode == LoginOIDC
+			// Signed in, the website opens on the Pushes tab.
+			if user != nil {
+				http.Redirect(w, r, "/inbox", http.StatusSeeOther)
+				return
+			}
+			data.Setup, data.OIDC = auth.setupName(), auth.mode == LoginOIDC
 		}
 		var body bytes.Buffer
 		if err := statusTemplate.Execute(&body, data); err != nil {
@@ -85,7 +91,7 @@ func Handler(db *sql.DB, auth *Auth, logger *slog.Logger, version string) http.H
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		protected.ServeHTTP(w, r)
 	})
 }

@@ -1,21 +1,13 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <meta name="text-scale" content="scale">
-  <title>Administration - {{.Name}}</title>
-  <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css">
+{{- template "head" .}}
+  <title>Admin - {{.Nav.Name}}</title>
 </head>
 <body>
+{{- template "top" .}}
   <main>
-    <header>
-      <p class="eyebrow">{{.Name}}</p>
-      <h1>Administration</h1>
-      <p class="intro">Signed in as <strong>{{.User.Username}}</strong> (administrator).</p>
-    </header>
+    <h1 class="visually-hidden">Admin</h1>
     {{- with .Error}}
     <p class="error" role="alert">{{.}}</p>
     {{- end}}
@@ -34,6 +26,22 @@
         Send it privately. This page does not show it again.</p>
     </section>
     {{- end}}
+    <section aria-labelledby="server">
+      <h2 id="server">Server</h2>
+      <dl>
+        <dt>Build</dt>
+        <dd><code>{{.Version}}</code></dd>
+        <dt>Checks</dt>
+        <dd><a href="/healthz">Liveness</a> checks the HTTP process. <a href="/readyz">Readiness</a> also checks the database connection.</dd>
+        <dt>Updates</dt>
+        <dd>Image updates do not restart this container automatically. Pull the new image and recreate the service to apply an update.</dd>
+        <dt>Privacy</dt>
+        <dd>Notes and files are stored on this server in plain text and the operator can read them. They are not end-to-end
+          encrypted. Mirrored notifications and SMS are end-to-end encrypted between paired devices.</dd>
+        <dt>Testing</dt>
+        <dd><a href="/delivery-test">Android delivery test</a> with a synthetic item.</dd>
+      </dl>
+    </section>
     <section aria-labelledby="accounts">
       <h2 id="accounts">Accounts</h2>
       <ul class="devices">
@@ -85,7 +93,6 @@
       <p>No administrative changes yet.</p>
       {{- end}}
     </section>
-    <p><a href="/">Back to status</a></p>
   </main>
 </body>
 </html>

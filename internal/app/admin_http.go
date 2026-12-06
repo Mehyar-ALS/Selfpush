@@ -11,8 +11,8 @@ import (
 )
 
 var (
-	adminTemplate        = template.Must(template.ParseFS(assets, "web/admin.html"))
-	adminAccountTemplate = template.Must(template.ParseFS(assets, "web/admin-account.html"))
+	adminTemplate        = template.Must(template.ParseFS(assets, "web/admin.html", "web/layout.html"))
+	adminAccountTemplate = template.Must(template.ParseFS(assets, "web/admin-account.html", "web/layout.html"))
 	linkTemplate         = template.Must(template.ParseFS(assets, "web/link.html"))
 	accountSetupTemplate = template.Must(template.ParseFS(assets, "web/account-setup.html"))
 )
@@ -80,8 +80,9 @@ type newInviteView struct {
 }
 
 type adminPage struct {
-	Name      string
-	User      *User
+	Nav navView
+	// Version is the server build, shown with the server checks.
+	Version   string
 	Error     string
 	LocalMode bool
 	Username  string
@@ -100,8 +101,7 @@ type inviteView struct {
 }
 
 type adminAccountPage struct {
-	Name       string
-	User       *User
+	Nav        navView
 	Error      string
 	Account    accountView
 	Identities []identityView
@@ -227,7 +227,8 @@ func (a *Auth) renderAdmin(w http.ResponseWriter, r *http.Request, status int, u
 		a.serverError(w, "list audit log", err)
 		return
 	}
-	page.Name, page.User, page.LocalMode, page.Settings = DisplayName, user, a.mode == LoginLocal, a.settings
+	page.Nav, page.LocalMode, page.Settings = a.nav(r, user, tabAdmin), a.mode == LoginLocal, a.settings
+	page.Version = a.version
 	for _, acct := range accounts {
 		page.Accounts = append(page.Accounts, toAccountView(acct, user))
 	}
@@ -307,7 +308,7 @@ func (a *Auth) renderAdminAccount(w http.ResponseWriter, r *http.Request, status
 		a.serverError(w, "count devices", err)
 		return
 	}
-	page.Name, page.User, page.Account, page.OIDCMode = DisplayName, user, toAccountView(acct, user), a.mode == LoginOIDC
+	page.Nav, page.Account, page.OIDCMode = a.nav(r, user, tabAdmin), toAccountView(acct, user), a.mode == LoginOIDC
 	for _, i := range identities {
 		v := identityView{Issuer: i.Issuer, Subject: i.Subject, Linked: i.CreatedAt.Format(displayTime), LastLogin: "never"}
 		if !i.LastLoginAt.IsZero() {

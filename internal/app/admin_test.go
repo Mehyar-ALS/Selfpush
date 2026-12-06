@@ -149,9 +149,9 @@ func TestAdminRequiresAdministrator(t *testing.T) {
 		!strings.Contains(page, "set (not shown)") || strings.Contains(page, testClientSecret) {
 		t.Fatalf("admin page = %d %s", w.Code, page)
 	}
-	if !strings.Contains(f.do("GET", "/", nil, admin).Body.String(), `href="/admin"`) ||
-		strings.Contains(f.do("GET", "/", nil, bob).Body.String(), `href="/admin"`) {
-		t.Fatal("only administrators see the administration link")
+	if !strings.Contains(f.do("GET", "/inbox", nil, admin).Body.String(), `href="/admin"`) ||
+		strings.Contains(f.do("GET", "/inbox", nil, bob).Body.String(), `href="/admin"`) {
+		t.Fatal("only administrators see the Admin tab")
 	}
 	if w := f.do("GET", "/admin/accounts/missing", nil, admin); w.Code != http.StatusNotFound {
 		t.Fatalf("unknown account = %d", w.Code)
