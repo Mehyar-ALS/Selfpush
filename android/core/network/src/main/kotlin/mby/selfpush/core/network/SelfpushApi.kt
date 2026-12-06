@@ -231,13 +231,6 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
         return call(authorized(url, credential).get().build(), PushJson.serializer()) { it.toModel() }
     }
 
-    /** Reports that the user opened the push on this device. Repeating it is harmless. */
-    suspend fun markOpened(credential: DeviceCredential, id: String): ApiResult<InboxPush> {
-        val url = apiUrl(credential.server, "pushes", id, "opened") ?: return invalidServer(credential.server)
-        val request = authorized(url, credential).post(ByteArray(0).toRequestBody()).build()
-        return call(request, PushJson.serializer()) { it.toModel() }
-    }
-
     /** The account's other active devices, oldest first. */
     suspend fun otherDevices(credential: DeviceCredential): ApiResult<List<AccountDevice>> {
         val url = apiUrl(credential.server, "devices") ?: return invalidServer(credential.server)

@@ -221,7 +221,6 @@ internal data class RecipientJson(
     val attempts: Int = 0,
     @SerialName("sent_at") val sentAt: String? = null,
     @SerialName("fetched_at") val fetchedAt: String? = null,
-    @SerialName("opened_at") val openedAt: String? = null,
     @SerialName("last_error") val lastError: String? = null,
 )
 

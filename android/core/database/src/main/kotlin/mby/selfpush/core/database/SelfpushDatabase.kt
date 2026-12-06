@@ -3,8 +3,10 @@ package mby.selfpush.core.database
 import android.content.Context
 import androidx.room3.AutoMigration
 import androidx.room3.Database
+import androidx.room3.DeleteColumn
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
+import androidx.room3.migration.AutoMigrationSpec
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import dagger.Binds
 import dagger.Module
@@ -22,8 +24,12 @@ import javax.inject.Singleton
         SyncStateEntity::class,
         OutboxEntity::class,
     ],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    version = 4,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4, spec = DropOpenedState::class),
+    ],
 )
 abstract class SelfpushDatabase : RoomDatabase() {
     abstract fun inboxDao(): InboxDao
@@ -40,6 +46,13 @@ abstract class SelfpushDatabase : RoomDatabase() {
         }
     }
 }
+
+/** Pushes are no longer marked opened: received is the last delivery state. */
+@DeleteColumn.Entries(
+    DeleteColumn(tableName = "recipients", columnName = "opened_at"),
+    DeleteColumn(tableName = "push_local", columnName = "open_pending"),
+)
+internal class DropOpenedState : AutoMigrationSpec
 
 @Module
 @InstallIn(SingletonComponent::class)

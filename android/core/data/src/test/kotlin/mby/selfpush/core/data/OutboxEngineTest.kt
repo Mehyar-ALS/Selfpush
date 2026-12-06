@@ -221,7 +221,6 @@ class OutboxEngineTest {
         val scheduler = object : InboxScheduler {
             override fun sync() = Unit
 
-            override fun reportOpens() = Unit
 
             override fun sendOutbox() {
                 sendsScheduled++

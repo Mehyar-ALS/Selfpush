@@ -75,7 +75,6 @@ private fun RecipientJson.toModel(): Recipient? {
         attempts = attempts,
         sentAt = sentAt?.let { parseTime(it) ?: return null },
         fetchedAt = fetchedAt?.let { parseTime(it) ?: return null },
-        openedAt = openedAt?.let { parseTime(it) ?: return null },
         lastError = lastError,
     )
 }

@@ -125,9 +125,9 @@ class InboxViewModel @Inject constructor(
     /** Saves [file] to Downloads; the row shows its preview once it is there. */
     fun download(file: PushFile) = downloads.start(file)
 
-    /** Opening a link from its card counts as opening the push. */
+    /** Opening a link from its card counts as seeing the push. */
     fun opened(id: String) {
-        viewModelScope.launch { inbox.markOpened(id) }
+        viewModelScope.launch { inbox.markSeen(id) }
     }
 
     /** Catches up quietly and reconnects push delivery if a distributor became available. */

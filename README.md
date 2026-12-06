@@ -55,7 +55,7 @@ connection to the server open in a foreground service (a silent notification
 shows while it is connected) and offers to run while the phone is idle; with
 a distributor, it registers there and the connection stops. It shows received notes and links in an inbox that also
 works offline, posts a notification with **Copy** (and **Open link** for
-links) for each new item, and tells the server when an item is opened. Text
+links) for each new item. Text
 shared to **Selfpush** from any app is sent as a link (a single web address)
 or a note to all devices or one device; sends made offline wait in the inbox
 as "Sending…" and go out once the phone is online, and refused sends show the
@@ -328,9 +328,7 @@ Delivery works in two steps, so the push service never sees the note:
    **Push registered.**
 2. When a note is sent, the server's outbox posts `{"push_id":"…"}` to that
    endpoint (`TTL` 24 hours, `Urgency: high`). The app then fetches the note
-   with its device credential, which marks it **Received by device**. When
-   the user opens it, the app calls `POST /api/v1/pushes/{id}/opened`, which
-   shows **Opened on device**.
+   with its device credential, which marks it **Received by device**.
 
 Network errors, `429`, and `5xx` responses are retried with backoff for up to
 24 hours; other `4xx` responses fail at once. A `404` or `410` from the push
@@ -527,8 +525,7 @@ push endpoint until the network passes the check.
 | `POST /api/v1/uploads/{id}/completion` | `{"sha256"}` → `200`; repeats are idempotent. `422 CHECKSUM_MISMATCH` deletes the bytes so they can be sent again |
 | `GET /api/v1/attachments/{id}/content` | File download for the sender, recipient devices, and web sessions, with `Range` and `ETag` support; `404 NOT_FOUND` when not visible, `410 ATTACHMENT_EXPIRED` after retention. Expiry sends a `push.updated` event |
 | `GET /api/v1/pushes?limit=&before=` | Newest notes first (up to 100 per page) with a `cursor` for `/api/v1/events`. A device sees only notes it sent or received |
-| `GET /api/v1/pushes/{id}` | One note or link with its recipients (`url` only on links; `sent_at`, `fetched_at`, and `opened_at` per recipient); the recipient device's first read marks it received |
-| `POST /api/v1/pushes/{id}/opened` | Recipient device credential only: records that the push was opened (and received, if not yet fetched) → `200` with the push. Repeats keep the first time. `403 FORBIDDEN` for web sessions, `404 NOT_FOUND` for devices that are not recipients |
+| `GET /api/v1/pushes/{id}` | One note or link with its recipients (`url` only on links; `sent_at` and `fetched_at` per recipient); the recipient device's first read marks it received |
 | `GET /api/v1/events?cursor=` | Changes after the cursor, up to 100 per page; `410 CURSOR_EXPIRED` when too old |
 | `GET /api/v1/live` | Server-sent events: `event: changed` means read `/api/v1/events`. At most 16 streams per user (`429 TOO_MANY_STREAMS`); ends on sign-out, session expiry, or device revocation |
 | `GET /delivery-test` | Browser UI for sending a synthetic Android delivery hint |

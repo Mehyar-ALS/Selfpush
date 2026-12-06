@@ -8,7 +8,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import mby.selfpush.core.database.InboxStore
@@ -23,28 +22,24 @@ class InboxRepository @Inject internal constructor(
     sessions: SessionRepository,
     private val store: InboxStore,
     private val engine: SyncEngine,
-    private val scheduler: InboxScheduler,
     private val notifier: IncomingNotifier,
 ) {
     private val deviceId: Flow<String?> = sessions.state.mapDeviceId()
 
     val items: Flow<List<InboxItem>> = combine(deviceId, store.observeAll()) { me, rows ->
-        if (me == null) emptyList() else rows.map { InboxItem.of(it.push, me, it.openPending) }
+        if (me == null) emptyList() else rows.map { InboxItem.of(it.push, me) }
     }
 
     fun item(id: String): Flow<InboxItem?> = combine(deviceId, store.observe(id)) { me, row ->
-        if (me == null || row == null) null else InboxItem.of(row.push, me, row.openPending)
+        if (me == null || row == null) null else InboxItem.of(row.push, me)
     }
 
     suspend fun refresh(): SyncOutcome = engine.sync()
 
-    /** Records that the user opened [id] here; the server hears about it as soon as there is network. */
-    suspend fun markOpened(id: String) {
+    /** The user has seen [id] here, so its notification goes away and is not posted later. */
+    suspend fun markSeen(id: String) {
         notifier.cancel(id)
-        val item = item(id).first() ?: return
-        if (!item.unread) return
-        store.setOpenPending(id, true)
-        scheduler.reportOpens()
+        store.markNotified(id)
     }
 }
 

@@ -34,12 +34,12 @@ class InboxApiTest {
     private fun respond(code: Int, body: String) =
         server.enqueue(MockResponse.Builder().code(code).body(body).build())
 
-    private fun pushJson(id: String, opened: String? = null) = """
+    private fun pushJson(id: String, fetched: String? = null) = """
         {"id":"$id","type":"link","title":"T $id","body":"B","url":"https://example.com/$id",
          "created_at":"2026-05-01T10:00:00.123456789+02:00",
          "sender":{"kind":"device","device_id":"dev_2","device_name":"Laptop"},
          "recipients":[{"device_id":"dev_1","device_name":"Phone","state":"sent","attempts":1,
-           "sent_at":"2026-05-01T08:00:01Z","fetched_at":null,"opened_at":${opened?.let { "\"$it\"" } ?: "null"},
+           "sent_at":"2026-05-01T08:00:01Z","fetched_at":${fetched?.let { "\"$it\"" } ?: "null"},
            "last_error":null,"future_field":true}],
          "future_field":1}
     """
@@ -85,13 +85,13 @@ class InboxApiTest {
     fun eventsAreReturnedInSequenceOrder() = runTest {
         respond(
             200,
-            """{"events":[{"seq":7,"type":"push.updated","push":${pushJson("p1", opened = "2026-05-01T09:00:00Z")}},
+            """{"events":[{"seq":7,"type":"push.updated","push":${pushJson("p1", fetched = "2026-05-01T09:00:00Z")}},
                          {"seq":5,"type":"push.created","push":${pushJson("p1")}}],"cursor":7,"has_more":false}""",
         )
 
         val page = (api.events(credential, 4) as ApiResult.Success).value
 
-        assertEquals(listOf(null, Instant.parse("2026-05-01T09:00:00Z")), page.pushes.map { it.recipient("dev_1")!!.openedAt })
+        assertEquals(listOf(null, Instant.parse("2026-05-01T09:00:00Z")), page.pushes.map { it.recipient("dev_1")!!.fetchedAt })
         assertEquals(7L, page.cursor)
         assertEquals("cursor=4", server.takeRequest().url.encodedQuery)
     }
@@ -112,18 +112,6 @@ class InboxApiTest {
 
         respond(200, pushJson("p1").replace("2026-05-01T08:00:01Z", "yesterday"))
         assertTrue(api.getPush(credential, "p1") is ApiResult.InvalidResponse)
-    }
-
-    @Test
-    fun markOpenedPostsAndReturnsThePush() = runTest {
-        respond(200, pushJson("p1", opened = "2026-05-01T09:00:00Z"))
-
-        val push = (api.markOpened(credential, "p1") as ApiResult.Success).value
-
-        assertEquals(Instant.parse("2026-05-01T09:00:00Z"), push.recipient("dev_1")!!.openedAt)
-        val request = server.takeRequest()
-        assertEquals("POST", request.method)
-        assertEquals("/api/v1/pushes/p1/opened", request.url.encodedPath)
     }
 
     @Test

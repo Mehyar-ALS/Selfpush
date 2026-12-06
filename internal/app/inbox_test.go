@@ -221,76 +221,15 @@ func TestSendLink(t *testing.T) {
 	}
 }
 
-func TestMarkOpened(t *testing.T) {
+// TestOpenedIsGone checks that devices no longer report opens: older apps get
+// 404 and drop the report.
+func TestOpenedIsGone(t *testing.T) {
 	f := mustFixture(t, t.TempDir(), "")
-	alice, bob := f.signIn("alice"), f.signIn("bob")
-	phone, tablet, laptop := f.enroll(alice, "Phone"), f.enroll(alice, "Tablet"), f.enroll(alice, "Laptop")
-	bobs := f.enroll(bob, "Bob phone")
+	alice := f.signIn("alice")
+	phone, tablet := f.enroll(alice, "Phone"), f.enroll(alice, "Tablet")
 	push := f.mustSend("", phone.Token, "k1", link("https://example.com/", tablet.Device.ID))
-	path := "/api/v1/pushes/" + push.ID + "/opened"
-	cursor := decode[pushList](t, f.api("GET", "/api/v1/pushes", nil, alice, "")).Cursor
-
-	for name, tc := range map[string]struct {
-		w    *httptest.ResponseRecorder
-		code int
-	}{
-		"anonymous":     {f.api("POST", path, nil, "", ""), http.StatusUnauthorized},
-		"web session":   {f.api("POST", path, nil, alice, ""), http.StatusForbidden},
-		"sender":        {f.api("POST", path, nil, "", phone.Token), http.StatusNotFound},
-		"other device":  {f.api("POST", path, nil, "", laptop.Token), http.StatusNotFound},
-		"other account": {f.api("POST", path, nil, "", bobs.Token), http.StatusNotFound},
-		"unknown":       {f.api("POST", "/api/v1/pushes/missing/opened", nil, "", tablet.Token), http.StatusNotFound},
-	} {
-		if tc.w.Code != tc.code {
-			t.Fatalf("%s = %d %s", name, tc.w.Code, tc.w.Body)
-		}
-	}
-	if page := decode[eventPage](t, f.events(alice, "", cursor)); len(page.Events) != 0 {
-		t.Fatalf("rejected calls must not add events: %+v", page.Events)
-	}
-
-	// Opening without a prior fetch also counts as received.
-	f.clock = f.clock.Add(time.Minute)
-	w := f.api("POST", path, nil, "", tablet.Token)
-	if w.Code != http.StatusOK {
+	if w := f.api("POST", "/api/v1/pushes/"+push.ID+"/opened", nil, "", tablet.Token); w.Code != http.StatusNotFound {
 		t.Fatalf("opened = %d %s", w.Code, w.Body)
-	}
-	r := recipientState(decode[pushJSON](t, w), tablet.Device.ID)
-	if r.OpenedAt == nil || !r.OpenedAt.Equal(f.clock) || r.FetchedAt == nil || !r.FetchedAt.Equal(f.clock) {
-		t.Fatalf("recipient = %+v", r)
-	}
-	page := decode[eventPage](t, f.events(alice, "", cursor))
-	if len(page.Events) != 1 || page.Events[0].Type != eventPushUpdated || page.Events[0].Push.Recipients[0].OpenedAt == nil {
-		t.Fatalf("events = %+v", page)
-	}
-	// Repeats and later fetches keep the first times and add no event.
-	first := *r.OpenedAt
-	f.clock = f.clock.Add(time.Minute)
-	if w := f.api("POST", path, nil, "", tablet.Token); w.Code != http.StatusOK ||
-		!recipientState(decode[pushJSON](t, w), tablet.Device.ID).OpenedAt.Equal(first) {
-		t.Fatalf("repeat = %d %s", w.Code, w.Body)
-	}
-	f.api("GET", "/api/v1/pushes/"+push.ID, nil, "", tablet.Token)
-	if again := decode[eventPage](t, f.events(alice, "", page.Cursor)); len(again.Events) != 0 {
-		t.Fatalf("repeat events = %+v", again.Events)
-	}
-
-	// A fetched push keeps its fetch time when opened later.
-	other := f.mustSend(alice, "", "k2", note("x", tablet.Device.ID))
-	f.api("GET", "/api/v1/pushes/"+other.ID, nil, "", tablet.Token)
-	fetched := f.clock
-	f.clock = f.clock.Add(time.Minute)
-	r = recipientState(decode[pushJSON](t, f.api("POST", "/api/v1/pushes/"+other.ID+"/opened", nil, "", tablet.Token)), tablet.Device.ID)
-	if !r.FetchedAt.Equal(fetched) || !r.OpenedAt.Equal(f.clock) {
-		t.Fatalf("fetched then opened = %+v", r)
-	}
-
-	// A revoked recipient can no longer report.
-	if w := f.api("DELETE", "/api/v1/devices/"+tablet.Device.ID, nil, alice, ""); w.Code != http.StatusNoContent {
-		t.Fatalf("revoke = %d", w.Code)
-	}
-	if w := f.api("POST", path, nil, "", tablet.Token); w.Code != http.StatusUnauthorized {
-		t.Fatalf("revoked = %d", w.Code)
 	}
 }
 
@@ -947,17 +886,17 @@ func TestLinkMigrationPreservesPushes(t *testing.T) {
 	var version, fk, seq int
 	var title, state string
 	var fetched int64
-	var opened, link sql.NullString
+	var link sql.NullString
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != schemaVersion {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if err := db.QueryRow("PRAGMA foreign_keys").Scan(&fk); err != nil || fk != 1 {
 		t.Fatalf("foreign keys = %d, %v", fk, err)
 	}
-	if err := db.QueryRow(`SELECT p.title, p.url, r.state, r.fetched_at, r.opened_at FROM pushes p
-		JOIN push_recipients r ON r.push_id = p.id WHERE p.id = 'p3'`).Scan(&title, &link, &state, &fetched, &opened); err != nil ||
-		title != "Kept" || link.Valid || state != "sent" || fetched != 5 || opened.Valid {
-		t.Fatalf("push = %q %v %q %d %v, %v", title, link, state, fetched, opened, err)
+	if err := db.QueryRow(`SELECT p.title, p.url, r.state, r.fetched_at FROM pushes p
+		JOIN push_recipients r ON r.push_id = p.id WHERE p.id = 'p3'`).Scan(&title, &link, &state, &fetched); err != nil ||
+		title != "Kept" || link.Valid || state != "sent" || fetched != 5 {
+		t.Fatalf("push = %q %v %q %d, %v", title, link, state, fetched, err)
 	}
 	for table, want := range map[string]int{"events": 1, "idempotency_keys": 1, "push_recipients": 1} {
 		var n int
@@ -1060,12 +999,12 @@ func TestInboxPageLinks(t *testing.T) {
 	if len(list.Pushes) != 1 || list.Pushes[0].Type != "link" || list.Pushes[0].Body != "" {
 		t.Fatalf("pushes = %+v", list.Pushes)
 	}
-	f.api("POST", "/api/v1/pushes/"+list.Pushes[0].ID+"/opened", nil, "", phone.Token)
+	f.api("GET", "/api/v1/pushes/"+list.Pushes[0].ID, nil, "", phone.Token)
 	page := f.do("GET", "/inbox", nil, alice).Body.String()
 	item := between(page, `<li id="push-`+list.Pushes[0].ID+`">`, "</ul>")
 	if !strings.Contains(item, `<h3>Link</h3>`) ||
 		!strings.Contains(item, `href="https://example.com/a?b=1&amp;c=%3cx%3e" rel="noopener noreferrer nofollow"`) ||
-		strings.Contains(item, `class="body"`) || !strings.Contains(item, "<strong>Phone</strong> Opened on device") {
+		strings.Contains(item, `class="body"`) || !strings.Contains(item, "<strong>Phone</strong> Received by device") {
 		t.Fatalf("item = %s", item)
 	}
 	for name, tc := range map[string]struct {

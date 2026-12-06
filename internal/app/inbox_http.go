@@ -29,7 +29,6 @@ func (a *Auth) registerInbox(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/pushes", a.handleCreatePush)
 	mux.HandleFunc("GET /api/v1/pushes", a.handleListPushes)
 	mux.HandleFunc("GET /api/v1/pushes/{id}", a.handleGetPush)
-	mux.HandleFunc("POST /api/v1/pushes/{id}/opened", a.handleMarkOpened)
 	mux.HandleFunc("GET /api/v1/events", a.handleEvents)
 	mux.HandleFunc("GET /api/v1/live", a.handleLive)
 	mux.HandleFunc("GET /inbox", a.handleInboxPage)
@@ -68,7 +67,6 @@ type recipientJSON struct {
 	Attempts   int        `json:"attempts"`
 	SentAt     *time.Time `json:"sent_at"`
 	FetchedAt  *time.Time `json:"fetched_at"`
-	OpenedAt   *time.Time `json:"opened_at"`
 	LastError  *string    `json:"last_error"`
 }
 
@@ -99,7 +97,7 @@ func toPushJSON(p Push) pushJSON {
 	for i, r := range p.Recipients {
 		out.Recipients[i] = recipientJSON{DeviceID: r.DeviceID, DeviceName: r.DeviceName, State: r.State,
 			Attempts: r.Attempts, SentAt: optionalTime(r.SentAt),
-			FetchedAt: optionalTime(r.FetchedAt), OpenedAt: optionalTime(r.OpenedAt)}
+			FetchedAt: optionalTime(r.FetchedAt)}
 		if r.LastError != "" {
 			out.Recipients[i].LastError = &r.LastError
 		}
@@ -224,29 +222,6 @@ func (a *Auth) handleGetPush(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		a.serverError(w, "get push", err)
-		return
-	}
-	writeJSON(w, http.StatusOK, toPushJSON(push))
-}
-
-// handleMarkOpened lets a recipient device report that its user opened the
-// push. Repeating it is harmless, so clients can retry after a lost response.
-func (a *Auth) handleMarkOpened(w http.ResponseWriter, r *http.Request) {
-	p := a.authenticateAPI(w, r)
-	if p == nil {
-		return
-	}
-	if p.device == nil {
-		writeError(w, http.StatusForbidden, "FORBIDDEN", "Only a recipient device can mark a push opened")
-		return
-	}
-	push, err := a.markOpened(r.Context(), p, r.PathValue("id"))
-	if errors.Is(err, errNotFound) {
-		writeError(w, http.StatusNotFound, "NOT_FOUND", "Push not found")
-		return
-	}
-	if err != nil {
-		a.serverError(w, "mark push opened", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, toPushJSON(push))
@@ -452,11 +427,9 @@ type recipientView struct {
 	State string
 }
 
-// recipientStatus matches statusText in inbox.js.
+// recipientStatus is the status line for one recipient of a push.
 func recipientStatus(r Recipient) (status, detail string) {
 	switch {
-	case !r.OpenedAt.IsZero():
-		return "Opened on device", ""
 	case !r.FetchedAt.IsZero():
 		return "Received by device", ""
 	case r.State == deliverySent:
@@ -477,7 +450,7 @@ func recipientStatus(r Recipient) (status, detail string) {
 // chipState groups recipient statuses for their chips.
 func chipState(r Recipient) string {
 	switch {
-	case !r.OpenedAt.IsZero(), !r.FetchedAt.IsZero():
+	case !r.FetchedAt.IsZero():
 		return "done"
 	case r.State == deliveryFailed, r.State == deliveryPending && r.Attempts > 0:
 		return "problem"

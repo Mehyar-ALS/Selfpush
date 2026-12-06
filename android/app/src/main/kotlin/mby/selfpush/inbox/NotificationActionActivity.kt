@@ -34,7 +34,7 @@ class NotificationActionActivity : ComponentActivity() {
                     SystemIncomingNotifier.ACTION_OPEN_LINK -> push.webLink()?.let(::openWebLink)
                 }
             }
-            inbox.markOpened(id)
+            inbox.markSeen(id)
             finish()
         }
     }

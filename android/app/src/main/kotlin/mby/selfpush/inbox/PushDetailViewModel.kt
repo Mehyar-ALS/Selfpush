@@ -78,8 +78,8 @@ class PushDetailViewModel @AssistedInject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadState.Idle)
 
     init {
-        // Showing a push is opening it.
-        viewModelScope.launch { inbox.markOpened(pushId) }
+        // Showing a push is seeing it: its notification goes away.
+        viewModelScope.launch { inbox.markSeen(pushId) }
     }
 
     fun download(file: PushFile) = downloads.start(file)

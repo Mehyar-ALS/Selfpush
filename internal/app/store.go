@@ -285,6 +285,8 @@ var migrations = []string{
 	DROP TABLE pushes;
 	ALTER TABLE pushes_new RENAME TO pushes;
 	CREATE INDEX pushes_user_seq ON pushes(user_id, seq);`,
+	// Devices no longer report that a push was opened: received is the last state.
+	`ALTER TABLE push_recipients DROP COLUMN opened_at;`,
 }
 
 var schemaVersion = len(migrations)

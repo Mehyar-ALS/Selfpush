@@ -188,7 +188,6 @@
     <string name="inbox_from_device">From %1$s</string>
     <string name="inbox_from_removed">From a removed device</string>
     <string name="inbox_to">To %1$s</string>
-    <string name="inbox_unread">Unread</string>
     <string name="inbox_filter_all">All devices</string>
     <string name="inbox_filter_this_phone">This phone</string>
     <string name="inbox_filter_website">Website</string>
@@ -277,7 +276,6 @@
     <string name="detail_missing">This push is no longer available.</string>
     <string name="detail_delivery">Delivery</string>
     <string name="detail_this_phone">%1$s (this phone)</string>
-    <string name="recipient_opened">Opened on device %1$s</string>
     <string name="recipient_received">Received by device %1$s</string>
     <string name="recipient_sent">Sent to push service</string>
     <string name="recipient_retrying">Retrying</string>

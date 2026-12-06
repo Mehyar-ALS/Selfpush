@@ -22,7 +22,7 @@ import org.junit.Test
 class InboxFeedTest {
     private val me = "me"
 
-    private fun recipient(id: String, name: String) = Recipient(id, name, DeliveryState.SENT, 1, null, null, null, null)
+    private fun recipient(id: String, name: String) = Recipient(id, name, DeliveryState.SENT, 1, null, null, null)
 
     private fun item(
         id: String,
@@ -32,7 +32,6 @@ class InboxFeedTest {
     ): InboxItem = InboxItem.of(
         InboxPush(id, PushType.NOTE, "", "hi", null, Instant.parse(at), sender, to.toList()),
         me,
-        openPending = false,
     )
 
     private val samsung = Sender(Sender.Kind.DEVICE, "s20", "Galaxy S20")

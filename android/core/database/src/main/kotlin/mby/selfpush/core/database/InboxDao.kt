@@ -22,14 +22,14 @@ abstract class InboxDao {
     @Query("SELECT cursor FROM sync_state WHERE id = 0")
     abstract suspend fun cursor(): Long?
 
-    /** Pushes sent to [deviceId] that it has neither fetched nor opened, and has not announced yet. */
+    /** Pushes sent to [deviceId] that it has not fetched and has not announced yet. */
     @Transaction
     @Query(
         """
         SELECT p.* FROM pushes p
         JOIN recipients r ON r.push_id = p.id AND r.device_id = :deviceId
         JOIN push_local l ON l.push_id = p.id
-        WHERE r.fetched_at IS NULL AND r.opened_at IS NULL AND l.notified = 0 AND l.open_pending = 0
+        WHERE r.fetched_at IS NULL AND l.notified = 0
         ORDER BY p.created_at, p.id
         """,
     )
@@ -38,14 +38,8 @@ abstract class InboxDao {
     @Query("SELECT push_id FROM recipients WHERE device_id = :deviceId AND fetched_at IS NULL")
     abstract suspend fun unfetched(deviceId: String): List<String>
 
-    @Query("SELECT push_id FROM push_local WHERE open_pending = 1")
-    abstract suspend fun pendingOpens(): List<String>
-
     @Query("UPDATE push_local SET notified = 1 WHERE push_id = :id")
     abstract suspend fun markNotified(id: String)
-
-    @Query("UPDATE push_local SET open_pending = :pending, notified = 1 WHERE push_id = :id")
-    abstract suspend fun setOpenPending(id: String, pending: Boolean)
 
     @Transaction
     open suspend fun delete(id: String) {

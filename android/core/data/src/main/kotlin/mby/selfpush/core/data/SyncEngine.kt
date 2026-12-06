@@ -61,16 +61,6 @@ class SyncEngine @Inject internal constructor(
         SyncOutcome.DONE
     }
 
-    /** Sends the opens recorded while offline. */
-    suspend fun reportOpens(): SyncOutcome = locked {
-        for (id in inbox.pendingOpens()) {
-            // 404: the push is gone or no longer lists this device, so there is nothing to report.
-            requestOrNull({ it.status == 404 }) { api.markOpened(it, id) }?.let { inbox.upsert(it) }
-            inbox.setOpenPending(id, false)
-        }
-        SyncOutcome.DONE
-    }
-
     private suspend fun catchUp() {
         var cursor = inbox.cursor() ?: rebuild()
         var rebuilt = false

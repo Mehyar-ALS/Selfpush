@@ -62,6 +62,9 @@ Milestones:
 
 ## Small ideas (owner, 2026-12-06)
 
+- [x] Drop the opened state: received is the last delivery state. The app no
+  longer shows Unread or reports opens, and the server drops `opened_at`
+  (schema migration; older apps get 404 and drop the report).
 - [ ] Trim the web Admin tab: the owner reviews the server details moved there
   in v0.7.0 and removes what is not needed.
 - [ ] Show each device's mirror, receive and SMS settings on the web Devices

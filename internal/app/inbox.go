@@ -78,9 +78,9 @@ type Push struct {
 	Recipients     []Recipient
 }
 
-// Recipient is the delivery state of one push to one device. SentAt,
-// FetchedAt, and OpenedAt are zero until the push service accepts the hint,
-// the device fetches the push, or the device reports that its user opened it.
+// Recipient is the delivery state of one push to one device. SentAt and
+// FetchedAt are zero until the push service accepts the hint or the device
+// fetches the push.
 type Recipient struct {
 	DeviceID   string
 	DeviceName string
@@ -89,7 +89,6 @@ type Recipient struct {
 	LastError  string
 	SentAt     time.Time
 	FetchedAt  time.Time
-	OpenedAt   time.Time
 }
 
 type pushEvent struct {
@@ -461,7 +460,7 @@ func queryPushes(ctx context.Context, q querier, cond string, limit int, args ..
 		ids = append(ids, p.ID)
 	}
 	rows, err = q.QueryContext(ctx, `SELECT r.push_id, r.device_id, d.name, r.state, r.attempts, coalesce(r.last_error, ''),
-		coalesce(r.sent_at, 0), coalesce(r.fetched_at, 0), coalesce(r.opened_at, 0)
+		coalesce(r.sent_at, 0), coalesce(r.fetched_at, 0)
 		FROM push_recipients r JOIN devices d ON d.id = r.device_id
 		WHERE r.push_id IN (?`+strings.Repeat(", ?", len(ids)-1)+`) ORDER BY d.name, d.id`, ids...)
 	if err != nil {
@@ -471,8 +470,8 @@ func queryPushes(ctx context.Context, q querier, cond string, limit int, args ..
 	for rows.Next() {
 		var pushID string
 		var r Recipient
-		var sent, fetched, opened int64
-		if err := rows.Scan(&pushID, &r.DeviceID, &r.DeviceName, &r.State, &r.Attempts, &r.LastError, &sent, &fetched, &opened); err != nil {
+		var sent, fetched int64
+		if err := rows.Scan(&pushID, &r.DeviceID, &r.DeviceName, &r.State, &r.Attempts, &r.LastError, &sent, &fetched); err != nil {
 			return nil, err
 		}
 		if sent != 0 {
@@ -480,9 +479,6 @@ func queryPushes(ctx context.Context, q querier, cond string, limit int, args ..
 		}
 		if fetched != 0 {
 			r.FetchedAt = time.Unix(fetched, 0).UTC()
-		}
-		if opened != 0 {
-			r.OpenedAt = time.Unix(opened, 0).UTC()
 		}
 		i := index[pushID]
 		pushes[i].Recipients = append(pushes[i].Recipients, r)
@@ -500,47 +496,6 @@ func (a *Auth) getPushTx(ctx context.Context, q querier, p *principal, id string
 		return Push{}, errNotFound
 	}
 	return pushes[0], nil
-}
-
-// markOpened records that the push was opened on the recipient device p. The
-// first call sets opened_at, and fetched_at if the device never fetched the
-// push; repeat calls change nothing. Devices that only sent the push, other
-// devices, and other accounts get errNotFound.
-func (a *Auth) markOpened(ctx context.Context, p *principal, id string) (Push, error) {
-	now := a.now()
-	tx, err := a.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Push{}, err
-	}
-	defer tx.Rollback()
-	var opened sql.NullInt64
-	err = tx.QueryRowContext(ctx, `SELECT r.opened_at FROM push_recipients r JOIN pushes p ON p.id = r.push_id
-		WHERE r.push_id = ? AND r.device_id = ? AND p.user_id = ?`, id, p.device.ID, p.user.ID).Scan(&opened)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Push{}, errNotFound
-	}
-	if err != nil {
-		return Push{}, err
-	}
-	if opened.Valid {
-		return a.getPushTx(ctx, tx, p, id)
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE push_recipients SET opened_at = ?, fetched_at = coalesce(fetched_at, ?)
-		WHERE push_id = ? AND device_id = ?`, now.Unix(), now.Unix(), id, p.device.ID); err != nil {
-		return Push{}, err
-	}
-	if err := recordEvent(ctx, tx, p.user.ID, eventPushUpdated, id, now); err != nil {
-		return Push{}, err
-	}
-	push, err := a.getPushTx(ctx, tx, p, id)
-	if err != nil {
-		return Push{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return Push{}, err
-	}
-	a.live.notify(p.user.ID)
-	return push, nil
 }
 
 // getPush returns a push visible to p. The first fetch by a recipient device

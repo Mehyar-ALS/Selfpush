@@ -24,7 +24,6 @@ data class Recipient(
     val attempts: Int,
     val sentAt: Instant?,
     val fetchedAt: Instant?,
-    val openedAt: Instant?,
     val lastError: String?,
 )
 
@@ -71,17 +70,14 @@ data class InboxItem(
     val push: InboxPush,
     val receivedByMe: Boolean,
     val sentByMe: Boolean,
-    /** Received here and not opened yet, counting opens still waiting to reach the server. */
-    val unread: Boolean,
 ) {
     companion object {
-        fun of(push: InboxPush, myDeviceId: String, openPending: Boolean): InboxItem {
+        fun of(push: InboxPush, myDeviceId: String): InboxItem {
             val me = push.recipient(myDeviceId)
             return InboxItem(
                 push = push,
                 receivedByMe = me != null,
                 sentByMe = push.sender.kind == Sender.Kind.DEVICE && push.sender.deviceId == myDeviceId,
-                unread = me != null && me.openedAt == null && !openPending,
             )
         }
     }

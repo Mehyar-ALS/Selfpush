@@ -47,7 +47,7 @@ class SystemIncomingNotifier @Inject constructor(
             return
         }
         val text = push.preview()
-        val origin = context.resources.originLabel(InboxItem(push, receivedByMe = true, sentByMe = false, unread = true))
+        val origin = context.resources.originLabel(InboxItem(push, receivedByMe = true, sentByMe = false))
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(push.displayTitle())

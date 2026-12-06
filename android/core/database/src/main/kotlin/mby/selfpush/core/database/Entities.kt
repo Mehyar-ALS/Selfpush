@@ -53,7 +53,6 @@ data class RecipientEntity(
     val attempts: Int,
     @ColumnInfo(name = "sent_at") val sentAt: Long?,
     @ColumnInfo(name = "fetched_at") val fetchedAt: Long?,
-    @ColumnInfo(name = "opened_at") val openedAt: Long?,
     @ColumnInfo(name = "last_error") val lastError: String?,
 )
 
@@ -67,8 +66,6 @@ data class PushLocalEntity(
     @PrimaryKey @ColumnInfo(name = "push_id") val pushId: String,
     /** A notification was shown, or the push no longer needs one. */
     val notified: Boolean = false,
-    /** Opened here, and the server has not confirmed it yet. */
-    @ColumnInfo(name = "open_pending") val openPending: Boolean = false,
 )
 
 /** Where the event feed continues. There is at most one row. */

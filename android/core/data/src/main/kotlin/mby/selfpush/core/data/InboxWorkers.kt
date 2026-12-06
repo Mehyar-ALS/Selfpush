@@ -23,8 +23,6 @@ import javax.inject.Inject
 interface InboxScheduler {
     fun sync()
 
-    fun reportOpens()
-
     fun sendOutbox()
 }
 
@@ -32,8 +30,6 @@ internal class WorkManagerInboxScheduler @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) : InboxScheduler {
     override fun sync() = enqueue("inbox-sync", SyncWorker::class.java)
-
-    override fun reportOpens() = enqueue("inbox-opened", OpenedWorker::class.java)
 
     // Replacing a run that is mid-upload is safe: the next run resends under the same key.
     override fun sendOutbox() = enqueue("outbox-send", OutboxWorker::class.java)
@@ -61,15 +57,6 @@ internal class SyncWorker @AssistedInject constructor(
     private val engine: SyncEngine,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork() = engine.sync().toResult(runAttemptCount)
-}
-
-@HiltWorker
-internal class OpenedWorker @AssistedInject constructor(
-    @Assisted context: Context,
-    @Assisted params: WorkerParameters,
-    private val engine: SyncEngine,
-) : CoroutineWorker(context, params) {
-    override suspend fun doWork() = engine.reportOpens().toResult(runAttemptCount)
 }
 
 @HiltWorker

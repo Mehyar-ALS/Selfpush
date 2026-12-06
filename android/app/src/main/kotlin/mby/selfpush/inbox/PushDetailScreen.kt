@@ -242,7 +242,6 @@ private fun FileCard(file: PushFile, download: DownloadState, now: Instant, onDo
 
 /** How far a push got to one device, matching recipientStatus on the website. */
 private fun Resources.deliveryLabel(recipient: Recipient, now: Instant): String {
-    recipient.openedAt?.let { return getString(R.string.recipient_opened, relativeTime(it, now)) }
     recipient.fetchedAt?.let { return getString(R.string.recipient_received, relativeTime(it, now)) }
     val error = recipient.lastError?.takeIf { it.isNotBlank() }
     return when (recipient.state) {

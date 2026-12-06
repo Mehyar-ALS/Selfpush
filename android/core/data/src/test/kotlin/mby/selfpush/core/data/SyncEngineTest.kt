@@ -15,7 +15,6 @@ import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -31,7 +30,6 @@ private const val ME = "dev_me"
 private class FakeInboxServer : Dispatcher() {
     class Push(val id: String, val created: Int, val toMe: Boolean) {
         var fetched = false
-        var opened = false
     }
 
     val pushes = mutableListOf<Push>()
@@ -88,15 +86,6 @@ private class FakeInboxServer : Dispatcher() {
                 }
                 reply(200, json(push))
             }
-            path.size == 3 && path[2] == "opened" && request.method == "POST" -> {
-                val push = find(path[1])?.takeIf { it.toMe } ?: return notFound()
-                if (!push.opened) {
-                    push.fetched = true
-                    push.opened = true
-                    event(push)
-                }
-                reply(200, json(push))
-            }
             else -> notFound()
         }
     }
@@ -110,13 +99,12 @@ private class FakeInboxServer : Dispatcher() {
     private fun json(p: Push): String {
         val device = if (p.toMe) ME else "dev_other"
         val fetched = if (p.fetched) "\"2026-05-01T10:00:02Z\"" else "null"
-        val opened = if (p.opened) "\"2026-05-01T10:00:03Z\"" else "null"
         val minute = (p.created % 60).toString().padStart(2, '0')
         val hour = (p.created / 60).toString().padStart(2, '0')
         return """{"id":"${p.id}","type":"note","title":"T ${p.id}","body":"B","created_at":"2026-05-01T$hour:$minute:00Z",
             "sender":{"kind":"web"},
             "recipients":[{"device_id":"$device","device_name":"D","state":"sent","attempts":1,"sent_at":null,
-            "fetched_at":$fetched,"opened_at":$opened,"last_error":null}]}"""
+            "fetched_at":$fetched,"last_error":null}]}"""
     }
 }
 
@@ -141,7 +129,6 @@ class SyncEngineTest {
     private val notifier = RecordingNotifier()
     private val cipher = FakeCipher()
     private val store = InMemoryStore()
-    private var opensScheduled = 0
     private var targetsRefreshed = 0
     private lateinit var database: SelfpushDatabase
     private lateinit var inbox: RoomInboxStore
@@ -167,16 +154,7 @@ class SyncEngineTest {
         }, object : EnvelopeReceiver {
             override suspend fun receive() = Unit
         })
-        val scheduler = object : InboxScheduler {
-            override fun sync() = Unit
-
-            override fun reportOpens() {
-                opensScheduled++
-            }
-
-            override fun sendOutbox() = Unit
-        }
-        repository = InboxRepository(sessions, inbox, engine, scheduler, notifier)
+        repository = InboxRepository(sessions, inbox, engine, notifier)
     }
 
     @After
@@ -266,27 +244,17 @@ class SyncEngineTest {
     }
 
     @Test
-    fun opensAreReportedWhenThereIsNetwork() = runTest {
+    fun seeingAPushClearsItsNotificationWithoutTellingTheServer() = runTest {
         signIn()
         fake.add("p1")
         engine.sync()
-        fake.down = true
+        val requests = server.requestCount
 
-        repository.markOpened("p1")
+        repository.markSeen("p1")
 
         assertEquals(listOf("p1"), notifier.cancelled)
-        assertEquals(1, opensScheduled)
-        assertFalse(repository.item("p1").first()!!.unread)
-        assertEquals(SyncOutcome.RETRY, engine.reportOpens())
-
-        fake.down = false
-        assertEquals(SyncOutcome.DONE, engine.reportOpens())
-        assertTrue(fake.pushes.single().opened)
-        assertEquals(emptyList<String>(), inbox.pendingOpens())
-        assertNotNull(inbox.observe("p1").first()!!.push.recipient(ME)!!.openedAt)
-
-        repository.markOpened("p1")
-        assertEquals(1, opensScheduled)
+        assertEquals(emptyList<InboxPush>(), inbox.toNotify(ME))
+        assertEquals(requests, server.requestCount)
     }
 
     @Test

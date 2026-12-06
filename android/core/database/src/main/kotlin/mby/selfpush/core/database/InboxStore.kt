@@ -18,7 +18,7 @@ import mby.selfpush.core.model.SendTarget
 import mby.selfpush.core.model.Sender
 
 /** A push plus what only this phone knows about it. */
-data class StoredPush(val push: InboxPush, val notified: Boolean, val openPending: Boolean)
+data class StoredPush(val push: InboxPush, val notified: Boolean)
 
 /** The phone's copy of the inbox and the event cursor it is current to. */
 interface InboxStore {
@@ -44,10 +44,6 @@ interface InboxStore {
     suspend fun markNotified(id: String)
 
     suspend fun unfetched(deviceId: String): List<String>
-
-    suspend fun setOpenPending(id: String, pending: Boolean)
-
-    suspend fun pendingOpens(): List<String>
 
     /** Sends not yet confirmed by the server, newest first. */
     fun observeOutbox(): Flow<List<OutboxEntry>>
@@ -96,10 +92,6 @@ class RoomInboxStore @Inject constructor(private val dao: InboxDao) : InboxStore
     override suspend fun markNotified(id: String) = dao.markNotified(id)
 
     override suspend fun unfetched(deviceId: String) = dao.unfetched(deviceId)
-
-    override suspend fun setOpenPending(id: String, pending: Boolean) = dao.setOpenPending(id, pending)
-
-    override suspend fun pendingOpens() = dao.pendingOpens()
 
     override fun observeOutbox() = dao.observeOutbox().map { rows -> rows.map { it.toModel() } }
 
@@ -189,7 +181,6 @@ internal fun InboxPush.toEntity() = PushWithRecipients(
             attempts = r.attempts,
             sentAt = r.sentAt?.toEpochMilli(),
             fetchedAt = r.fetchedAt?.toEpochMilli(),
-            openedAt = r.openedAt?.toEpochMilli(),
             lastError = r.lastError,
         )
     },
@@ -215,7 +206,6 @@ internal fun PushWithRecipients.toModel(): InboxPush {
                 attempts = r.attempts,
                 sentAt = r.sentAt?.let(Instant::ofEpochMilli),
                 fetchedAt = r.fetchedAt?.let(Instant::ofEpochMilli),
-                openedAt = r.openedAt?.let(Instant::ofEpochMilli),
                 lastError = r.lastError,
             )
         },
@@ -234,7 +224,7 @@ private fun PushEntity.toFile(): PushFile? = PushFile(
 )
 
 private fun PushWithRecipients.toStored() =
-    StoredPush(toModel(), notified = local?.notified ?: false, openPending = local?.openPending ?: false)
+    StoredPush(toModel(), notified = local?.notified ?: false)
 
 private inline fun <reified E : Enum<E>> enumOr(name: String, fallback: E): E =
     enumValues<E>().firstOrNull { it.name == name } ?: fallback

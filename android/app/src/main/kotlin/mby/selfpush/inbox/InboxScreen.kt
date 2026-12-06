@@ -56,7 +56,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -329,7 +328,6 @@ private fun PushCard(
                 name = resources.senderName(item),
                 destination = resources.destination(item),
                 time = resources.cardTime(push.createdAt, now, context),
-                unread = item.unread,
             )
             when (push.type) {
                 PushType.NOTE -> NoteContent(push)
@@ -341,8 +339,7 @@ private fun PushCard(
 }
 
 @Composable
-private fun CardHeader(look: AvatarLook, name: String, destination: String?, time: String, unread: Boolean) {
-    val unreadLabel = stringResource(R.string.inbox_unread)
+private fun CardHeader(look: AvatarLook, name: String, destination: String?, time: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Avatar(look)
         Column(
@@ -353,7 +350,6 @@ private fun CardHeader(look: AvatarLook, name: String, destination: String?, tim
             Text(
                 name,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (unread) FontWeight.Bold else null,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -368,15 +364,6 @@ private fun CardHeader(look: AvatarLook, name: String, destination: String?, tim
             }
         }
         Text(time, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (unread) {
-            Box(
-                Modifier
-                    .padding(start = 8.dp)
-                    .size(10.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape)
-                    .semantics { contentDescription = unreadLabel },
-            )
-        }
     }
 }
 
@@ -583,7 +570,6 @@ private fun OutboxCard(entry: OutboxEntry, context: Context, avatars: Avatars, o
                 name = resources.getString(R.string.inbox_filter_this_phone),
                 destination = resources.getString(R.string.inbox_to, resources.targetLabel(entry.target)),
                 time = resources.typeLabel(push.type),
-                unread = false,
             )
             Text(push.displayTitle(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (preview.isNotBlank()) Text(preview, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
