@@ -16,6 +16,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -51,6 +52,10 @@ import mby.selfpush.sms.SmsThreadViewModel
 /** A sign-in link the activity received; [link] is null when it could not be parsed. */
 @Immutable
 class IncomingLink(val link: EnrollmentLink?)
+
+/** A shared text's notification was tapped: open its conversation from sharing phone [phoneId]. */
+@Immutable
+data class OpenSms(val phoneId: String, val address: String)
 
 // Navigation keys are serializable so the back stack survives process death.
 @Serializable
@@ -89,6 +94,8 @@ fun SelfpushApp(
     onLinkConsumed: () -> Unit,
     openPush: String?,
     onPushOpened: () -> Unit,
+    openSms: OpenSms?,
+    onSmsOpened: () -> Unit,
     viewModel: RootViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -109,6 +116,9 @@ fun SelfpushApp(
     LaunchedEffect(signedOut, openPush) {
         if (signedOut && openPush != null) onPushOpened()
     }
+    LaunchedEffect(signedOut, openSms) {
+        if (signedOut && openSms != null) onSmsOpened()
+    }
 
     when (val current = state) {
         SessionState.Loading -> Unit
@@ -122,6 +132,8 @@ fun SelfpushApp(
             onNotificationsRequested = { justEnrolled = false },
             openPush = openPush,
             onPushOpened = onPushOpened,
+            openSms = openSms,
+            onSmsOpened = onSmsOpened,
         )
     }
 }
@@ -147,6 +159,8 @@ fun SelfpushNavDisplay(
     onNotificationsRequested: () -> Unit,
     openPush: String?,
     onPushOpened: () -> Unit,
+    openSms: OpenSms?,
+    onSmsOpened: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.INBOX) }
@@ -177,6 +191,18 @@ fun SelfpushNavDisplay(
         }
     }
 
+    // The conversation a tapped text notification asks for, until the list finds it.
+    var smsToOpen by remember { mutableStateOf<OpenSms?>(null) }
+    LaunchedEffect(openSms) {
+        if (openSms != null) {
+            tab = Tab.SMS
+            val sms = stacks.getValue(Tab.SMS)
+            while (sms.size > 1) sms.removeLastOrNull()
+            smsToOpen = openSms
+            onSmsOpened()
+        }
+    }
+
     // Each tab keeps its own saved state and ViewModels while another tab is shown.
     val entries = stacks.mapValues { (_, tabStack) ->
         rememberDecoratedNavEntries(
@@ -202,6 +228,8 @@ fun SelfpushNavDisplay(
                 entry<SmsList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { SmsPlaceholder() })) {
                     val smsStack = stacks.getValue(Tab.SMS)
                     SmsListScreen(
+                        open = smsToOpen,
+                        onOpenHandled = { smsToOpen = null },
                         selectedThread = (smsStack.lastOrNull() as? SmsThread)?.thread,
                         detailOpen = smsStack.size > 1,
                         onOpenSharing = { tab = Tab.MIRRORING },

@@ -16,7 +16,9 @@ import mby.selfpush.core.data.ThemeRepository
 import mby.selfpush.core.model.parseEnrollmentLink
 import mby.selfpush.inbox.SystemIncomingNotifier
 import mby.selfpush.navigation.IncomingLink
+import mby.selfpush.navigation.OpenSms
 import mby.selfpush.navigation.SelfpushApp
+import mby.selfpush.sms.SmsNotifications
 import mby.selfpush.ui.theme.SelfpushTheme
 
 @AndroidEntryPoint
@@ -26,6 +28,7 @@ class MainActivity : ComponentActivity() {
 
     private var pendingLink by mutableStateOf<IncomingLink?>(null)
     private var pendingPush by mutableStateOf<String?>(null)
+    private var pendingSms by mutableStateOf<OpenSms?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -42,6 +45,8 @@ class MainActivity : ComponentActivity() {
                     onLinkConsumed = { pendingLink = null },
                     openPush = pendingPush,
                     onPushOpened = { pendingPush = null },
+                    openSms = pendingSms,
+                    onSmsOpened = { pendingSms = null },
                 )
             }
         }
@@ -62,6 +67,11 @@ class MainActivity : ComponentActivity() {
             }
             SystemIncomingNotifier.ACTION_OPEN_PUSH ->
                 pendingPush = intent.getStringExtra(SystemIncomingNotifier.EXTRA_PUSH_ID)
+            SmsNotifications.ACTION_OPEN -> {
+                val phone = intent.getStringExtra(SmsNotifications.EXTRA_PHONE) ?: return
+                val address = intent.getStringExtra(SmsNotifications.EXTRA_ADDRESS) ?: return
+                pendingSms = OpenSms(phone, address)
+            }
         }
     }
 }

@@ -110,6 +110,8 @@ data class SmsListUi(
     val conversations: List<SmsConversation> = emptyList(),
     /** The chosen phone's texts from the last day, one row per sender; shown until it answers. */
     val recent: List<SmsConversation> = emptyList(),
+    /** Counts the times the phone was asked, so a caller can wait for the answer to its own question. */
+    val round: Int = 0,
 )
 
 /** The SMS tab's conversation list, asked of the chosen sharing phone each time the tab opens. */
@@ -120,6 +122,7 @@ class SmsListViewModel @Inject constructor(
 ) : ViewModel() {
     private val chosen = saved.getStateFlow<String?>(KEY_PHONE, null)
     private val answer = MutableStateFlow<PhoneAnswer>(PhoneAnswer.Asking)
+    private val round = MutableStateFlow(0)
     private val conversations = MutableStateFlow<List<SmsConversation>>(emptyList())
     private var job: Job? = null
 
@@ -134,8 +137,9 @@ class SmsListViewModel @Inject constructor(
         if (id == null) flowOf(emptyList()) else sms.recentTexts(id).map(::recentConversations)
     }
 
-    val ui: StateFlow<SmsListUi> = combine(sms.sharingPhones, chosen, answer, conversations, recent) { phones, id, answer, list, recent ->
-        SmsListUi(true, phones, phones.firstOrNull { it.id == id } ?: phones.firstOrNull(), answer, list, recent)
+    val ui: StateFlow<SmsListUi> = combine(sms.sharingPhones, chosen, answer.combine(round, ::Pair), conversations, recent) {
+            phones, id, (answer, round), list, recent ->
+        SmsListUi(true, phones, phones.firstOrNull { it.id == id } ?: phones.firstOrNull(), answer, list, recent, round)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SmsListUi())
 
     fun choose(phoneId: String) {
@@ -145,13 +149,20 @@ class SmsListViewModel @Inject constructor(
         refresh()
     }
 
+    /** Shows [phoneId]'s texts freshly asked for; returns the [SmsListUi.round] whose answer to wait for. */
+    fun show(phoneId: String): Int {
+        if (phoneId == chosen.value) refresh() else choose(phoneId)
+        return round.value
+    }
+
     /** Asks the phone again; the list stays shown meanwhile. */
     fun refresh() {
         job?.cancel()
+        answer.value = PhoneAnswer.Asking
+        round.value++
         job = viewModelScope.launch {
             val phones = sms.sharingPhones.first { it.isNotEmpty() }
             val phone = phones.firstOrNull { it.id == chosen.value } ?: phones.first()
-            answer.value = PhoneAnswer.Asking
             val reply = sms.request(phone.id, null, null) { answer.value = PhoneAnswer.NoAnswer }
             when (reply?.outcome) {
                 null, SmsAnswerOutcome.EXPIRED -> answer.value = PhoneAnswer.NoAnswer

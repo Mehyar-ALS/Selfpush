@@ -102,7 +102,11 @@ class SmsNotifications @Inject constructor(
         val channel = channel(sourceId, sourceName)
         val requestBase = "$sourceId/$address".hashCode()
         val open = PendingIntent.getActivity(
-            context, requestBase, Intent(context, MainActivity::class.java),
+            context, requestBase,
+            Intent(context, MainActivity::class.java)
+                .setAction(ACTION_OPEN)
+                .putExtra(EXTRA_PHONE, sourceId)
+                .putExtra(EXTRA_ADDRESS, address),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val reply = Intent(context, SmsReplyReceiver::class.java)
@@ -172,6 +176,11 @@ class SmsNotifications @Inject constructor(
 
     companion object {
         const val NO_SIM = -1
+
+        /** Opens the SMS tab on the conversation a notification shows. */
+        const val ACTION_OPEN = "mby.selfpush.action.OPEN_SMS"
+        const val EXTRA_PHONE = "mby.selfpush.extra.SMS_PHONE"
+        const val EXTRA_ADDRESS = "mby.selfpush.extra.SMS_ADDRESS"
         private const val TAG_PREFIX = "sms:"
         private const val GROUP = "sms"
         private const val EXTRA_SIM = "mby.selfpush.sms.SIM"

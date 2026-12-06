@@ -18,7 +18,8 @@ class MirrorTest {
         isTest: Boolean = false,
         title: String? = "Alice",
         text: String? = "Hi",
-    ) = NotificationFacts("0|$pkg|1|t|10", pkg, "Chat", title, text, 5L, ongoing, summary, silent, visibility, isTest)
+        sensitive: Boolean = false,
+    ) = NotificationFacts("0|$pkg|1|t|10", pkg, "Chat", title, text, 5L, ongoing, summary, silent, visibility, isTest, sensitive = sensitive)
 
     @Test
     fun onlyChosenAppsAreMirroredWhileSwitchedOn() {
@@ -34,6 +35,7 @@ class MirrorTest {
         assertFalse(Mirror.accepts(on, facts(silent = true), own))
         assertTrue(Mirror.accepts(on.copy(skipSilent = false), facts(silent = true), own))
         assertFalse(Mirror.accepts(on, facts(visibility = -1), own))
+        assertFalse(Mirror.accepts(on, facts(sensitive = true), own))
         assertFalse(Mirror.accepts(on, facts(title = null, text = " "), own))
     }
 

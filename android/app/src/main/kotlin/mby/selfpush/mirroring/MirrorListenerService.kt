@@ -1,8 +1,10 @@
 package mby.selfpush.mirroring
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -106,6 +108,7 @@ class MirrorListenerService : NotificationListenerService() {
             isTest = sbn.packageName == packageName && n.channelId == MirroredNotifications.TEST_CHANNEL,
             actions = remoteActions(n),
             clearable = sbn.isClearable,
+            sensitive = redacted != null && extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() == redacted,
         )
     }
 
@@ -124,6 +127,21 @@ class MirrorListenerService : NotificationListenerService() {
             MirrorAction(index, title, input = action.remoteInputs.orEmpty().any { it.allowFreeFormInput })
         }
     }
+
+    /**
+     * The text Android 15+ puts in place of a notification that holds a
+     * one-time code, as listeners see it. Android has no public way to ask,
+     * so it's matched by its system string, in the phone's language.
+     */
+    private val redacted: String?
+        get() = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            null
+        } else {
+            val res = Resources.getSystem()
+            @SuppressLint("DiscouragedApi")
+            val id = res.getIdentifier("redacted_notification_message", "string", "android")
+            if (id == 0) null else res.getString(id)
+        }
 
     private fun label(pkg: String): String = synchronized(labels) {
         labels.getOrPut(pkg) {

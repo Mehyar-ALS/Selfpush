@@ -269,3 +269,20 @@ internal object SmsBrowse {
         }
     }
 }
+
+/**
+ * Whether two SMS addresses are the same sender, written either way:
+ * "+49 151 2345678" and "01512345678" match on their last nine digits. Short
+ * codes and named senders must match as written.
+ */
+fun samePhoneNumber(a: String, b: String): Boolean {
+    if (a.equals(b, ignoreCase = true)) return true
+    val x = a.filter(Char::isDigit)
+    val y = b.filter(Char::isDigit)
+    if (x.length < MIN_NUMBER_DIGITS || y.length < MIN_NUMBER_DIGITS) return false
+    if (x.length != a.count { it.isLetterOrDigit() } || y.length != b.count { it.isLetterOrDigit() }) return false
+    return x.takeLast(MATCH_DIGITS) == y.takeLast(MATCH_DIGITS)
+}
+
+private const val MIN_NUMBER_DIGITS = 7
+private const val MATCH_DIGITS = 9

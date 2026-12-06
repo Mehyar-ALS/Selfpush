@@ -109,6 +109,11 @@ class NotificationFacts(
     /** Buttons that run without opening a screen, so another phone can use them. */
     val actions: List<MirrorAction> = emptyList(),
     val clearable: Boolean = true,
+    /**
+     * Android marked it as holding a one-time code and gives listeners a copy
+     * with its text blanked (Android 15+). Texts still arrive through SMS sharing.
+     */
+    val sensitive: Boolean = false,
 )
 
 /** One batch of changes from a sender; [seq] orders batches from the same sender. */
@@ -166,6 +171,7 @@ internal object Mirror {
             !facts.groupSummary &&
             !(settings.skipSilent && facts.silent && !facts.isTest) &&
             facts.visibility != -1 &&
+            !facts.sensitive &&
             !(facts.title.isNullOrBlank() && facts.text.isNullOrBlank())
     }
 

@@ -82,9 +82,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.first
 import mby.selfpush.R
 import mby.selfpush.core.data.SharingPhone
 import mby.selfpush.core.data.SmsConversation
+import mby.selfpush.core.data.samePhoneNumber
+import mby.selfpush.navigation.OpenSms
 import mby.selfpush.core.data.SmsMessage
 import mby.selfpush.core.data.SmsMessageState
 import mby.selfpush.core.data.SmsOutcome
@@ -96,6 +99,8 @@ import mby.selfpush.core.data.SmsOutcome
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SmsListScreen(
+    open: OpenSms?,
+    onOpenHandled: () -> Unit,
     selectedThread: Long?,
     detailOpen: Boolean,
     onOpen: (phoneId: String, conversation: SmsConversation) -> Unit,
@@ -105,6 +110,19 @@ fun SmsListScreen(
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val phoneName = ui.phone?.name.orEmpty()
+
+    // A tapped text notification: ask its phone afresh and open the sender's conversation.
+    // Without an answer, the texts this phone was shown still open.
+    LaunchedEffect(open) {
+        val want = open ?: return@LaunchedEffect
+        val phones = viewModel.ui.first { it.loaded }.phones
+        if (phones.none { it.id == want.phoneId }) return@LaunchedEffect onOpenHandled()
+        val asked = viewModel.show(want.phoneId)
+        fun match(list: List<SmsConversation>) = list.firstOrNull { samePhoneNumber(it.address, want.address) }
+        val now = viewModel.ui.first { it.round >= asked && (match(it.conversations) != null || it.answer != PhoneAnswer.Asking) }
+        (match(now.conversations) ?: match(now.recent))?.let { onOpen(want.phoneId, it) }
+        onOpenHandled()
+    }
 
     // Back from a conversation or a new message: what was sent there shows in the list.
     var wasOpen by rememberSaveable { mutableStateOf(detailOpen) }
