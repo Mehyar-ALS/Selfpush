@@ -22,7 +22,6 @@ import mby.selfpush.core.data.DownloadStatus
 import mby.selfpush.core.data.FileDownloads
 import mby.selfpush.core.data.InboxRepository
 import mby.selfpush.core.data.OutboxRepository
-import mby.selfpush.core.data.PushRepository
 import mby.selfpush.core.data.SessionRepository
 import mby.selfpush.core.data.ShareTargetColors
 import mby.selfpush.core.data.SyncOutcome
@@ -30,7 +29,6 @@ import mby.selfpush.core.model.InboxItem
 import mby.selfpush.core.model.OutboxEntry
 import mby.selfpush.core.model.PushFile
 import mby.selfpush.core.model.SessionState
-import mby.selfpush.core.push.DistributorState
 import mby.selfpush.push.PushSetup
 
 data class InboxUiState(
@@ -54,14 +52,11 @@ data class InboxUiState(
     val refreshing: Boolean = false,
     /** The last refresh could not reach the server; the list is the saved copy. */
     val offline: Boolean = false,
-    /** Pushes cannot wake this phone, so new ones only show up while the app is open. */
-    val pushNotReady: Boolean = false,
 )
 
 private data class InboxLocal(
     val refreshing: Boolean = false,
     val offline: Boolean = false,
-    val distributor: DistributorState? = null,
     val filter: InboxFilter = InboxFilter.All,
 )
 
@@ -69,7 +64,6 @@ private data class InboxLocal(
 @HiltViewModel
 class InboxViewModel @Inject constructor(
     sessions: SessionRepository,
-    push: PushRepository,
     colors: ShareTargetColors,
     private val inbox: InboxRepository,
     private val outbox: OutboxRepository,
@@ -92,7 +86,7 @@ class InboxViewModel @Inject constructor(
             }
         }
 
-    private val extras = combine(colors.colors, fileStates, push.status) { c, f, s -> Triple(c, f, s) }
+    private val extras = combine(colors.colors, fileStates) { c, f -> c to f }
 
     val ui: StateFlow<InboxUiState> = combine(
         inbox.items,
@@ -100,8 +94,7 @@ class InboxViewModel @Inject constructor(
         sessions.state,
         extras,
         local,
-    ) { items, sending, session, (shareColors, files, status), local ->
-        val distributor = local.distributor
+    ) { items, sending, session, (shareColors, files), local ->
         val me = (session as? SessionState.SignedIn)?.session?.deviceId
         val filters = InboxFeed.filters(items, me).let { if (local.filter in it) it else it + local.filter }
         InboxUiState(
@@ -116,7 +109,6 @@ class InboxViewModel @Inject constructor(
             accountDisabled = (session as? SessionState.SignedIn)?.accountDisabled == true,
             refreshing = local.refreshing,
             offline = local.offline,
-            pushNotReady = status.problem != null || (distributor != null && distributor !is DistributorState.Ready),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InboxUiState())
 
@@ -130,13 +122,16 @@ class InboxViewModel @Inject constructor(
         viewModelScope.launch { inbox.markSeen(id) }
     }
 
-    /** Catches up quietly and reconnects push delivery if a distributor became available. */
+    /**
+     * Catches up quietly and reconnects push delivery if a distributor became
+     * available. Without one, the built-in connection delivers, so the inbox
+     * has no "not set up" state; problems show on the Devices tab.
+     */
     fun onResume(activity: Activity) {
         viewModelScope.launch { sync() }
         viewModelScope.launch { outbox.resume() }
         viewModelScope.launch {
-            val state = pushSetup.connectIfNeeded(activity)
-            local.update { it.copy(distributor = state) }
+            pushSetup.connectIfNeeded(activity)
         }
     }
 

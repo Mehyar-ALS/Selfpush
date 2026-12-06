@@ -86,7 +86,6 @@ fun InboxScreen(
     requestNotifications: Boolean,
     onNotificationsRequested: () -> Unit,
     onOpenPush: (String) -> Unit,
-    onOpenDevice: () -> Unit,
     viewModel: InboxViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -152,15 +151,6 @@ fun InboxScreen(
                             stringResource(R.string.inbox_notifications_off),
                             action = stringResource(R.string.inbox_notifications_action),
                             onAction = notifications::request,
-                        )
-                    }
-                }
-                if (ui.pushNotReady) {
-                    item(key = "push", contentType = "banner") {
-                        Banner(
-                            stringResource(R.string.inbox_push_not_ready),
-                            action = stringResource(R.string.inbox_push_not_ready_action),
-                            onAction = onOpenDevice,
                         )
                     }
                 }

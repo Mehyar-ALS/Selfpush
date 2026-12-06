@@ -217,7 +217,6 @@ fun SelfpushNavDisplay(
                         requestNotifications = requestNotifications,
                         onNotificationsRequested = onNotificationsRequested,
                         onOpenPush = { stacks.getValue(Tab.INBOX).add(PushDetail(it)) },
-                        onOpenDevice = { tab = Tab.DEVICES },
                     )
                 }
                 entry<PushDetail> { key -> PushDetailScreen(key.id, onBack = ::goBack) }

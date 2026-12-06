@@ -216,8 +216,6 @@
     <string name="inbox_offline">Cannot reach the server, so this is the saved list. Pull down to try again.</string>
     <string name="inbox_notifications_off">Notifications are off, so new pushes arrive without telling you.</string>
     <string name="inbox_notifications_action">Allow</string>
-    <string name="inbox_push_not_ready">Push delivery is not set up, so new pushes only show up while the app is open.</string>
-    <string name="inbox_push_not_ready_action">Set up</string>
     <string name="outbox_sending">Sending…</string>
     <string name="outbox_failed">Not sent: %1$s</string>
     <string name="outbox_expired">Not sent: this phone could not reach the server for 6 days. Check the website, and share it again if it is missing.</string>
