@@ -60,6 +60,18 @@ Milestones:
 - [x] Fixed the unreadable **Sign in with Authelia** and **Try again** link
   buttons: the generic link color was overriding the button text color.
 
+## Small ideas (owner, 2026-12-06)
+
+- [ ] Trim the web Admin tab: the owner reviews the server details moved there
+  in v0.7.0 and removes what is not needed.
+- [ ] Show each device's mirror, receive and SMS settings on the web Devices
+  tab. These settings are end-to-end encrypted today, so the server cannot see
+  them: the app must report them to the server, and the server must store them.
+- [ ] Let automation tokens send files, not only notes and links. Today a file
+  sent with a token gets `403 TOKEN_SCOPE`.
+- [ ] Remove the browser-tool log committed by mistake in v0.6.0
+  (`.playwright-mcp/page-…yml`) and add `.playwright-mcp/` to `.gitignore`.
+
 ## T0: Start the application with Docker Compose
 
 - [x] Complete
@@ -127,6 +139,10 @@ offers **Allow background use** (battery optimization exemption); a
 distributor still takes over once its address reaches the server (PR #43).
 To check on the phones: the matrix below with the built-in connection, with
 and without the exemption, and its battery use.
+
+Progress (2026-12-06, v0.7.0): the owner confirmed the Pixel receives pushes
+over the built-in connection with the screen off and after a reboot. The web
+composer also stays above the phone keyboard (`interactive-widget=resizes-content`).
 
 Acceptance:
 - Receive and fetch a test item under Doze, screen-off, reboot, and network changes.
