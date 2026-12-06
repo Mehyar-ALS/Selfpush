@@ -1292,3 +1292,18 @@
     .action-menu summary, .action-menu summary::after, .composer-title summary::after { transition: none; }
   }
 }
+@layer components {
+  /* Search on the left, Clear history on the right; they stack on narrow screens. */
+  .feed-tools { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.5rem 1rem; }
+  .feed-tools search { flex: 1 1 24rem; }
+  .clear-history .action-panel { inline-size: min(20rem, 85vw); }
+
+  /* Delivery on the left, the delete menu on the right of each push. */
+  .push footer { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+  .push footer > :first-child { flex: 1; min-inline-size: 0; }
+  .push-menu summary { inline-size: 2rem; min-block-size: 2rem; padding: 0; justify-content: center; }
+  .push-menu summary::after, .push-menu[open] summary::after { content: none; display: none; }
+  .push-menu summary .icon { inline-size: 1.125rem; block-size: 1.125rem; }
+  /* Upward, so the last pushes' confirmation is not hidden behind the composer. */
+  .push-menu .action-panel { inset-block: auto calc(100% + 0.25rem); }
+}

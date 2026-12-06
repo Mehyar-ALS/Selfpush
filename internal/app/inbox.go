@@ -49,6 +49,7 @@ const (
 const (
 	eventPushCreated = "push.created"
 	eventPushUpdated = "push.updated"
+	eventPushDeleted = "push.deleted"
 )
 
 var (
@@ -426,7 +427,7 @@ func queryPushes(ctx context.Context, q querier, cond string, limit int, args ..
 		coalesce(u.id, ''), coalesce(u.file_name, ''), coalesce(u.media_type, ''), coalesce(u.size, 0),
 		coalesce(u.sha256, ''), coalesce(u.state, ''), coalesce(u.expires_at, 0)
 		FROM pushes p LEFT JOIN devices d ON d.id = p.sender_device_id LEFT JOIN uploads u ON u.id = p.attachment_id
-		WHERE `+cond+` ORDER BY p.seq DESC LIMIT ?`, append(args, limit)...)
+		WHERE p.deleted_at IS NULL AND `+cond+` ORDER BY p.seq DESC LIMIT ?`, append(args, limit)...)
 	if err != nil {
 		return nil, err
 	}
@@ -606,7 +607,7 @@ func (a *Auth) eventsSince(ctx context.Context, p *principal, cursor int64, limi
 		return nil, 0, false, errCursorExpired
 	}
 	cond, args := visibleTo(p)
-	rows, err := tx.QueryContext(ctx, `SELECT e.seq, e.type, e.push_id FROM events e JOIN pushes p ON p.id = e.push_id
+	rows, err := tx.QueryContext(ctx, `SELECT e.seq, e.type, e.push_id, p.created_at FROM events e JOIN pushes p ON p.id = e.push_id
 		WHERE e.seq > ? AND e.user_id = ? AND `+cond+` ORDER BY e.seq LIMIT ?`,
 		append(append([]any{cursor, p.user.ID}, args...), limit+1)...)
 	if err != nil {
@@ -615,10 +616,13 @@ func (a *Auth) eventsSince(ctx context.Context, p *principal, cursor int64, limi
 	var events []pushEvent
 	for rows.Next() {
 		var e pushEvent
-		if err := rows.Scan(&e.Seq, &e.Type, &e.Push.ID); err != nil {
+		var created int64
+		if err := rows.Scan(&e.Seq, &e.Type, &e.Push.ID, &created); err != nil {
 			rows.Close()
 			return nil, 0, false, err
 		}
+		// What a deleted push still shows: an empty note, which older apps can read.
+		e.Push.Type, e.Push.SenderKind, e.Push.CreatedAt = "note", "web", time.Unix(created, 0).UTC()
 		events = append(events, e)
 	}
 	rows.Close()
@@ -649,7 +653,12 @@ func (a *Auth) eventsSince(ctx context.Context, p *principal, cursor int64, limi
 			byID[push.ID] = push
 		}
 		for i := range events {
-			events[i].Push = byID[events[i].Push.ID]
+			// A push missing here was deleted: every event of it now says so.
+			if push, ok := byID[events[i].Push.ID]; ok {
+				events[i].Push = push
+			} else {
+				events[i].Type = eventPushDeleted
+			}
 		}
 	}
 	return events, next, more, tx.Commit()
@@ -698,6 +707,11 @@ func (a *Auth) pruneInbox(ctx context.Context) error {
 			ON CONFLICT (key) DO UPDATE SET value = excluded.value`, settingEventsPruned, strconv.FormatInt(through.Int64, 10)); err != nil {
 			return err
 		}
+	}
+	// Deleted pushes go once no retained event can still mention them.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM pushes WHERE deleted_at <= ?",
+		now.Add(-eventRetention).Unix()); err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM idempotency_keys WHERE created_at <= ?",
 		now.Add(-idempotencyRetention).Unix()); err != nil {

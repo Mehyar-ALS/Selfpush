@@ -289,6 +289,9 @@ var migrations = []string{
 	`ALTER TABLE push_recipients DROP COLUMN opened_at;`,
 	// What each device reports of its mirroring and SMS choices, as JSON.
 	`ALTER TABLE devices ADD COLUMN settings TEXT;`,
+	// A deleted push stays as an empty row until its events are pruned, so
+	// every device learns of the deletion from the event feed.
+	`ALTER TABLE pushes ADD COLUMN deleted_at INTEGER;`,
 }
 
 var schemaVersion = len(migrations)

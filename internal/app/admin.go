@@ -109,7 +109,7 @@ const accountColumns = `u.id, u.username, u.is_admin, u.password_hash != '', u.c
 	(SELECT COUNT(*) FROM identities i WHERE i.user_id = u.id),
 	(SELECT COUNT(*) FROM devices d WHERE d.user_id = u.id AND d.revoked_at IS NULL),
 	(SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ? AND s.last_seen_at > ?),
-	(SELECT COUNT(*) FROM pushes p WHERE p.user_id = u.id)`
+	(SELECT COUNT(*) FROM pushes p WHERE p.user_id = u.id AND p.deleted_at IS NULL)`
 
 func (a *Auth) scanAccount(row interface{ Scan(...any) error }) (Account, error) {
 	var acct Account

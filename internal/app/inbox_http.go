@@ -29,6 +29,10 @@ func (a *Auth) registerInbox(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/pushes", a.handleCreatePush)
 	mux.HandleFunc("GET /api/v1/pushes", a.handleListPushes)
 	mux.HandleFunc("GET /api/v1/pushes/{id}", a.handleGetPush)
+	mux.HandleFunc("DELETE /api/v1/pushes/{id}", a.handleDeletePush)
+	mux.HandleFunc("DELETE /api/v1/pushes", a.handleDeletePushes)
+	mux.HandleFunc("POST /inbox/{id}/delete", a.handleDeletePushPage)
+	mux.HandleFunc("POST /inbox/clear", a.handleClearPushesPage)
 	mux.HandleFunc("GET /api/v1/devices/{id}/waiting", a.handleWaiting)
 	mux.HandleFunc("GET /api/v1/events", a.handleEvents)
 	mux.HandleFunc("GET /api/v1/live", a.handleLive)
@@ -406,6 +410,8 @@ type inboxPage struct {
 	MaxUpload      string
 	// Form values are kept when the note is rejected.
 	Title, Body, URL, Target, Key, Query string
+	// Until is when the page was made: Clear history deletes no push sent after it.
+	Until int64
 }
 
 // dayView is one day of pushes, newest first.
@@ -664,6 +670,7 @@ func (a *Auth) renderInbox(w http.ResponseWriter, r *http.Request, status int, u
 		return
 	}
 	page.Nav, page.Cursor, page.More = a.nav(r, user, tabPushes), cursor, more
+	page.Until = a.now().Unix()
 	page.MaxUploadBytes, page.MaxUpload = a.uploadMaxBytes, sizeText(a.uploadMaxBytes)
 	now, loc := a.now(), zoneOf(r)
 	for _, push := range pushes {

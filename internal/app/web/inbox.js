@@ -81,6 +81,17 @@
     if (source) source.close();
   };
 
+  const swapClear = (fresh) => {
+    const current = document.querySelector('.clear-history');
+    if (current && fresh) {
+      current.querySelector('input[name="until"]').value = fresh.querySelector('input[name="until"]').value;
+    } else if (current) {
+      current.remove();
+    } else if (fresh) {
+      document.querySelector('search').after(fresh);
+    }
+  };
+
   const refresh = async () => {
     if (loading) {
       again = true;
@@ -102,8 +113,19 @@
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
         const next = page.getElementById('feed');
         if (next) {
-          document.getElementById('feed').replaceWith(next);
+          const feed = document.getElementById('feed');
+          // A Delete confirmation someone has open stays open, with their focus in it.
+          const open = feed.querySelector('details[open]')?.closest('li[id]')?.id;
+          const focused = feed.contains(document.activeElement);
+          feed.replaceWith(next);
+          const kept = open && document.getElementById(open)?.querySelector('details');
+          if (kept) {
+            kept.open = true;
+            if (focused) kept.querySelector('summary').focus();
+          }
         }
+        // Clear history deletes what the page shows, including pushes added just now.
+        swapClear(page.querySelector('.clear-history'));
       } while (again);
       live.textContent = 'Live';
     } catch {
