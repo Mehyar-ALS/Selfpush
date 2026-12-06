@@ -72,7 +72,7 @@ instead of repeating it.
 | One device | `/devices`, or the account's admin page | Its credential fails at once; its unsent notes are cancelled |
 | All of an account's devices | Admin page: **Revoke all devices** | As above, for every device |
 | Web sessions | Admin page: **Sign out everywhere** | Every browser session of the account ends |
-| An automation token | `/devices`: **Revoke** next to the token | The token fails at once; notes it sent keep its name |
+| An automation token | `/automation`: **Revoke** next to the token | The token fails at once; notes it sent keep its name |
 | A whole account | Admin page: **Disable account** | Sign-in, sessions, devices and tokens all stop until **Enable account**; nothing is deleted |
 
 Removing someone from an Authelia group blocks their next sign-in only. Also
@@ -80,7 +80,7 @@ disable the account or sign it out everywhere.
 
 ## Automation tokens
 
-A signed-in user creates tokens on `/devices` for scripts and services. A
+A signed-in user creates tokens on `/automation` for scripts and services. A
 token can send notes, links and files to the user's devices and nothing
 else: it cannot read pushes, devices, files or encrypted messages.
 The page shows a token once; each user can have 20. See the README's

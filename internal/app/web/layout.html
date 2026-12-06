@@ -10,49 +10,44 @@
 {{- end}}
 
 {{define "top"}}
+  <a class="skip-link" href="#content">Skip to content</a>
   <header class="topbar">
     <div class="topbar-row">
-      <a class="brand" href="/inbox">
-        <span class="brand-mark">{{template "i-send"}}</span>
-        <span class="brand-name">{{.Nav.Name}}</span>
-      </a>
-      {{- with .Nav.Version}}
-      <span class="version" title="Server release">{{.}}</span>
-      {{- end}}
-      <button class="account-button" type="button" popovertarget="account" aria-controls="account">
-        <span class="avatar avatar-me" aria-hidden="true">{{.Nav.Initial}}</span>
-        <span class="account-name">{{.Nav.User.Username}}</span>
-      </button>
-      <div id="account" class="account-panel" popover>
-        <p class="account-who">Signed in as <strong>{{.Nav.User.Username}}</strong>{{if .Nav.User.IsAdmin}}, administrator{{end}}</p>
-        <form method="post" action="/theme" class="theme-form">
-          <input type="hidden" name="back" value="{{.Nav.Back}}">
-          <p class="theme-label" id="theme-label">Theme</p>
-          <div class="segmented" role="group" aria-labelledby="theme-label">
-            <button type="submit" name="theme" value="auto" aria-pressed="{{if eq .Nav.Theme ""}}true{{else}}false{{end}}">Auto</button>
-            <button type="submit" name="theme" value="light" aria-pressed="{{if eq .Nav.Theme "light"}}true{{else}}false{{end}}">Light</button>
-            <button type="submit" name="theme" value="dark" aria-pressed="{{if eq .Nav.Theme "dark"}}true{{else}}false{{end}}">Dark</button>
-          </div>
-          <p class="help">Auto follows your browser.</p>
-        </form>
-        {{- if eq .Nav.Link "available"}}
-        <p><a href="/auth/oidc/link">Link Authelia account</a></p>
-        {{- else if eq .Nav.Link "linked"}}
-        <p class="help">Linked to Authelia.</p>
-        {{- end}}
-        <form method="post" action="/logout">
-          <button type="submit" class="secondary">Sign out</button>
-        </form>
-      </div>
+      <a class="brand" href="/inbox"><span class="brand-mark">{{template "i-send"}}</span><span>{{.Nav.Name}}</span></a>
+      {{- with .Nav.Version}}<span class="version" title="Server release">{{.}}</span>{{end}}
+      <span class="identity">{{.Nav.User.Username}}</span>
+      <form method="post" action="/theme" class="theme-form" aria-label="Color theme">
+        <input type="hidden" name="back" value="{{.Nav.Back}}">
+        <button type="submit" name="theme" value="auto" aria-pressed="{{if eq .Nav.Theme ""}}true{{else}}false{{end}}" aria-label="Use system theme">{{template "i-monitor"}}<span>Auto</span></button>
+        <button type="submit" name="theme" value="light" aria-pressed="{{if eq .Nav.Theme "light"}}true{{else}}false{{end}}" aria-label="Use light theme">{{template "i-sun"}}<span>Light</span></button>
+        <button type="submit" name="theme" value="dark" aria-pressed="{{if eq .Nav.Theme "dark"}}true{{else}}false{{end}}" aria-label="Use dark theme">{{template "i-moon"}}<span>Dark</span></button>
+      </form>
+      <form method="post" action="/logout" class="signout"><button type="submit" class="secondary">{{template "i-logout"}}<span>Sign out</span></button></form>
+      {{- if eq .Nav.Link "available"}}<a class="identity-link" href="/auth/oidc/link">Link Authelia account</a>{{else if eq .Nav.Link "linked"}}<span class="identity-link">Authelia linked</span>{{end}}
     </div>
-    <nav class="tabs" aria-label="Sections">
+  </header>
+  <aside class="sidebar" aria-label="Main navigation">
+    <nav class="primary-nav">
       <a href="/inbox"{{if eq .Nav.Tab "pushes"}} aria-current="page"{{end}}>{{template "i-inbox"}}<span>Pushes</span></a>
       <a href="/devices"{{if eq .Nav.Tab "devices"}} aria-current="page"{{end}}>{{template "i-devices"}}<span>Devices</span></a>
-      {{- if .Nav.User.IsAdmin}}
-      <a href="/admin"{{if eq .Nav.Tab "admin"}} aria-current="page"{{end}}>{{template "i-lock"}}<span>Admin</span></a>
-      {{- end}}
+      <a href="/automation"{{if eq .Nav.Tab "automation"}} aria-current="page"{{end}}>{{template "i-bolt"}}<span>Automation</span></a>
     </nav>
-  </header>
+    <p class="sidebar-label">Your devices</p>
+    <nav class="device-nav" aria-label="Pushes from or to a device">
+      {{- range .Nav.Devices}}
+      <a href="/inbox?show={{.ID}}"><span class="connection-dot{{if .Online}} is-online{{end}}" role="img" aria-label="{{if .Online}}Online{{else}}Offline{{end}}"></span><span>{{.Name}}</span></a>
+      {{- else}}<p class="help">No devices enrolled</p>{{- end}}
+    </nav>
+    {{- if .Nav.User.IsAdmin}}
+    <nav class="admin-nav" aria-label="Administration"><a href="/admin"{{if eq .Nav.Tab "admin"}} aria-current="page"{{end}}>{{template "i-lock"}}<span>Admin</span></a></nav>
+    {{- end}}
+  </aside>
+  <nav class="mobile-nav" aria-label="Sections">
+    <a href="/inbox"{{if eq .Nav.Tab "pushes"}} aria-current="page"{{end}}>{{template "i-inbox"}}<span>Pushes</span></a>
+    <a href="/devices"{{if eq .Nav.Tab "devices"}} aria-current="page"{{end}}>{{template "i-devices"}}<span>Devices</span></a>
+    <a href="/automation"{{if eq .Nav.Tab "automation"}} aria-current="page"{{end}}>{{template "i-bolt"}}<span>Automation</span></a>
+    {{- if .Nav.User.IsAdmin}}<a href="/admin"{{if eq .Nav.Tab "admin"}} aria-current="page"{{end}}>{{template "i-lock"}}<span>Admin</span></a>{{end}}
+  </nav>
 {{- end}}
 
 {{define "avatar"}}<span class="avatar avatar-{{.Kind}}{{with .Color}} color-{{.}}{{end}}" aria-hidden="true">
@@ -79,3 +74,8 @@
 {{define "i-edit"}}<svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M200,760L257,760L648,369L591,312L200,703L200,760ZM120,840L120,670L648,143Q660,132 674.5,126Q689,120 705,120Q721,120 736,126Q751,132 762,144L817,200Q829,211 834.5,226Q840,241 840,256Q840,272 834.5,286.5Q829,301 817,313L290,840L120,840ZM760,256L760,256L704,200L704,200L760,256ZM619,341L591,312L591,312L648,369L648,369L619,341Z "/></svg>{{end}}
 {{define "i-lock"}}<svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M240,880Q207,880 183.5,856.5Q160,833 160,800L160,400Q160,367 183.5,343.5Q207,320 240,320L280,320L280,240Q280,157 338.5,98.5Q397,40 480,40Q563,40 621.5,98.5Q680,157 680,240L680,320L720,320Q753,320 776.5,343.5Q800,367 800,400L800,800Q800,833 776.5,856.5Q753,880 720,880L240,880ZM240,800L720,800L720,400L240,400L240,800ZM480,680Q513,680 536.5,656.5Q560,633 560,600Q560,567 536.5,543.5Q513,520 480,520Q447,520 423.5,543.5Q400,567 400,600Q400,633 423.5,656.5Q447,680 480,680ZM360,320L600,320L600,240Q600,190 565,155Q530,120 480,120Q430,120 395,155Q360,190 360,240L360,320Z "/></svg>{{end}}
 {{define "i-attach"}}<svg class="icon" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path d="M720-330q0 104-73 177T470-80q-104 0-177-73t-73-177v-370q0-75 52.5-127.5T400-880q75 0 127.5 52.5T580-700v350q0 46-32 78t-78 32q-46 0-78-32t-32-78v-370h80v370q0 13 8.5 21.5T470-320q13 0 21.5-8.5T500-350v-350q-1-42-29.5-71T400-800q-42 0-71 29t-29 71v370q-1 71 49 120.5T470-160q70 0 119-49.5T640-330v-390h80v390Z"/></svg>{{end}}
+
+{{define "i-monitor"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 21h8m-4-4v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>{{end}}
+{{define "i-sun"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>{{end}}
+{{define "i-logout"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4m7 14 5-5-5-5m5 5H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}
+{{define "i-moon"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.2 15.2A8.5 8.5 0 0 1 8.8 3.8 8.5 8.5 0 1 0 20.2 15.2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>{{end}}

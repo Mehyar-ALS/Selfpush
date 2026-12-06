@@ -640,7 +640,7 @@ func TestPushEndpointRegistration(t *testing.T) {
 		return decode[deviceJSON](t, f.api("GET", "/api/v1/devices/"+phone.Device.ID, nil, alice, "")).PushRegistered
 	}
 	f.registerPush(phone.Token, phone.Device.ID, body["endpoint"])
-	if !registered() || !strings.Contains(f.do("GET", "/devices", nil, alice).Body.String(), "<dd>UnifiedPush</dd>") {
+	if !registered() || !strings.Contains(f.do("GET", "/devices", nil, alice).Body.String(), `data-label="Delivery">UnifiedPush`) {
 		t.Fatal("registration not shown")
 	}
 	if strings.Contains(f.do("GET", "/api/v1/devices", nil, alice).Body.String(), "push.example.net") {
@@ -816,8 +816,8 @@ func TestInboxPage(t *testing.T) {
 		t.Fatalf("send = %d %s", w.Code, w.Body)
 	}
 	page = f.do("GET", "/inbox", nil, alice).Body.String()
-	if !strings.Contains(page, "&lt;b&gt;bold&lt;/b&gt;") || !strings.Contains(page, "Website · ") ||
-		!strings.Contains(page, "<strong>Phone</strong> Waiting for the device") || strings.Contains(page, "No pushes yet.") {
+	if !strings.Contains(page, "&lt;b&gt;bold&lt;/b&gt;") || !strings.Contains(page, `<span class="sender" title="Website">Website</span>`) || !strings.Contains(page, "Waiting for Phone") ||
+		!strings.Contains(page, "<strong>Phone:</strong> Waiting for the device") || strings.Contains(page, "No pushes yet.") {
 		t.Fatalf("list = %s", page)
 	}
 	if strings.Contains(page, key) {
@@ -1002,9 +1002,9 @@ func TestInboxPageLinks(t *testing.T) {
 	f.api("GET", "/api/v1/pushes/"+list.Pushes[0].ID, nil, "", phone.Token)
 	page := f.do("GET", "/inbox", nil, alice).Body.String()
 	item := between(page, `<li id="push-`+list.Pushes[0].ID+`">`, "</ul>")
-	if !strings.Contains(item, `<h3>Link</h3>`) ||
+	if !strings.Contains(item, `<h3>example.com</h3>`) ||
 		!strings.Contains(item, `href="https://example.com/a?b=1&amp;c=%3cx%3e" rel="noopener noreferrer nofollow"`) ||
-		strings.Contains(item, `class="body"`) || !strings.Contains(item, "<strong>Phone</strong> Received by device") {
+		strings.Contains(item, `class="body"`) || !strings.Contains(item, "<strong>Phone:</strong> Received by device") {
 		t.Fatalf("item = %s", item)
 	}
 	for name, tc := range map[string]struct {
@@ -1069,6 +1069,28 @@ func TestWaitingPushes(t *testing.T) {
 	} {
 		if w := f.api("GET", path, nil, tc.session, tc.token); w.Code != tc.code {
 			t.Fatalf("%s = %d %s", name, w.Code, w.Body)
+		}
+	}
+}
+
+func TestDeliverySummary(t *testing.T) {
+	r := func(name, state string) recipientView { return recipientView{Name: name, State: state} }
+	for _, tc := range []struct {
+		in          []recipientView
+		text, state string
+	}{
+		{nil, "", ""},
+		{[]recipientView{r("Pixel", "done")}, "Received by Pixel", "done"},
+		{[]recipientView{r("Pixel", "done"), r("Tab", "done")}, "Received by all 2 devices", "done"},
+		{[]recipientView{r("Pixel", "done"), r("Tab", "waiting"), r("PC", "waiting")}, "Received by 1 of 3 devices", "waiting"},
+		{[]recipientView{r("Pixel", "waiting")}, "Waiting for Pixel", "waiting"},
+		{[]recipientView{r("Pixel", "waiting"), r("Tab", "waiting")}, "Waiting for 2 devices", "waiting"},
+		{[]recipientView{r("Pixel", "done"), r("Tab", "problem")}, "Problem delivering to Tab", "problem"},
+		{[]recipientView{r("Pixel", "problem"), r("Tab", "problem")}, "Problem delivering to 2 devices", "problem"},
+		{[]recipientView{r("Pixel", "off")}, "Not delivered: the device was removed", "off"},
+	} {
+		if text, state := deliverySummary(tc.in); text != tc.text || state != tc.state {
+			t.Errorf("%v = %q %q, want %q %q", tc.in, text, state, tc.text, tc.state)
 		}
 	}
 }

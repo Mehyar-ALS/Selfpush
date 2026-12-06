@@ -6,8 +6,11 @@
 </head>
 <body>
 {{- template "top" .}}
-  <main>
-    <h1 class="visually-hidden">Devices</h1>
+  <main id="content">
+    <header class="page-head">
+      <h1>Devices</h1>
+      <p class="intro">Manage the devices connected to your account.</p>
+    </header>
     {{- with .Error}}
     <p class="error" role="alert">{{.}}</p>
     {{- end}}
@@ -47,105 +50,51 @@
       </div>
       {{- end}}
       {{- if .Devices}}
-      <ul class="device-list">
-        {{- range .Devices}}
-        <li>
-          <article class="device">
-            {{template "avatar" .Avatar}}
-            <header>
-              <h3>{{.Name}}</h3>
-              <p class="meta">
+      <div class="device-table-wrap">
+        <table class="device-table">
+          <caption class="visually-hidden">Your enrolled devices and their reported settings</caption>
+          <thead><tr><th scope="col">Device</th><th scope="col">Status</th><th scope="col">Delivery</th><th scope="col">Reported settings</th><th scope="col">Added</th><th scope="col">Actions</th></tr></thead>
+          <tbody>
+            {{- range .Devices}}
+            <tr>
+              <th scope="row" class="device-primary">
+                <span class="device-name">
+                  <span class="device-icon" aria-hidden="true">{{template "i-devices"}}</span>
+                  <strong>{{.Name}}</strong>
+                </span>
+              </th>
+              <td data-label="Status">
                 {{- if .Online}}<span class="presence presence-online">Online now</span>
                 {{- else}}<span class="presence">Last online <time datetime="{{.LastSeenAt}}">{{.LastSeen}}</time></span>{{end -}}
-              </p>
-            </header>
-            <dl class="facts">
-              <div>
-                <dt>Delivery</dt>
-                <dd>{{if .PushRegistered}}UnifiedPush{{else}}Selfpush connection{{end}}</dd>
-              </div>
-              {{- with .Settings}}
-              <div>
-                <dt>Mirrors notifications</dt>
-                <dd>{{.Mirror}}</dd>
-              </div>
-              <div>
-                <dt>Receives mirrored</dt>
-                <dd>{{.Receive}}</dd>
-              </div>
-              <div>
-                <dt>SMS</dt>
-                <dd>{{.SMS}}</dd>
-              </div>
-              {{- else}}
-              <div>
-                <dt>Settings</dt>
-                <dd>Not reported yet. Update the app on this device.</dd>
-              </div>
-              {{- end}}
-              <div>
-                <dt>Added</dt>
-                <dd><time datetime="{{.AddedAt}}">{{.Added}}</time></dd>
-              </div>
-            </dl>
-            <footer>
-              <form method="post" action="/devices/{{.ID}}/revoke">
-                <button type="submit" class="danger" aria-label="Revoke {{.Name}}">Revoke</button>
-              </form>
-            </footer>
-          </article>
-        </li>
-        {{- end}}
-      </ul>
+              </td>
+              <td data-label="Delivery">{{if .PushRegistered}}UnifiedPush{{else}}Selfpush connection{{end}}</td>
+              <td data-label="Reported settings">
+                {{- with .Settings}}
+                <dl class="device-settings"><div><dt>Mirrors</dt><dd>{{.Mirror}}</dd></div><div><dt>Receives</dt><dd>{{.Receive}}</dd></div><div><dt>SMS</dt><dd>{{.SMS}}</dd></div></dl>
+                {{- else}}<span>Not reported yet. Update the app on this device.</span>{{end}}
+              </td>
+              <td data-label="Added"><time datetime="{{.AddedAt}}">{{.Added}}</time></td>
+              <td data-label="Actions">
+                <details class="action-menu">
+                  <summary>Actions</summary>
+                  <div class="action-panel">
+                    <p>Revoking {{.Name}} stops its access immediately. It must be enrolled again to reconnect.</p>
+                    <form method="post" action="/devices/{{.ID}}/revoke"><button type="submit" class="danger">Confirm revoke</button></form>
+                  </div>
+                </details>
+              </td>
+            </tr>
+            {{- end}}
+          </tbody>
+        </table>
+      </div>
       {{- else}}
       <p class="empty">No devices yet. Add one with an enrollment key.</p>
       {{- end}}
       <p class="help">Mirroring, receiving and SMS sharing are changed on each phone, which reports them here.
         Revoking a device stops its credential at once; to use it again, enroll it with a new key.</p>
     </section>
-    <section class="panel" aria-labelledby="automation">
-      <h2 id="automation">Automation tokens</h2>
-      <p>A token lets a script or another service send notes, links and files to your devices.
-        It cannot read your notes, files, devices or mirrored notifications.</p>
-      {{- with .NewToken}}
-      <div class="new-token">
-        <h3 id="new-token">Token for {{.Name}}</h3>
-        <p><code class="key">{{.Secret}}</code></p>
-        <p class="help">Store it now: this page does not show it again. Anyone with the token can send to your devices until you revoke it.</p>
-        <p>Send a note with it:</p>
-        <pre><code>curl -X POST {{.Server}}/api/v1/pushes \
-  -H "Authorization: Bearer {{.Secret}}" \
-  -H "Idempotency-Key: $(uuidgen)" \
-  -H "Content-Type: application/json" \
-  -d '{"type":"note","title":"Backup","body":"Finished","all_devices":true}'</code></pre>
-      </div>
-      {{- end}}
-      {{- if .Tokens}}
-      <ul class="rows">
-        {{- range .Tokens}}
-        <li>
-          <div>
-            <strong>{{.Name}}</strong>
-            <p class="help">Created {{.Created}}. Last used {{.LastUsed}}.</p>
-          </div>
-          <form method="post" action="/devices/tokens/{{.ID}}/revoke">
-            <button type="submit" class="danger" aria-label="Revoke token {{.Name}}">Revoke</button>
-          </form>
-        </li>
-        {{- end}}
-      </ul>
-      {{- end}}
-      <form class="inline-form" method="post" action="/devices/tokens" aria-labelledby="create-token">
-        <h3 id="create-token">Create a token</h3>
-        <label for="token-name">Name</label>
-        <p id="token-name-help" class="help">What uses it, such as "Backup script".</p>
-        <div class="field-row">
-          <input id="token-name" name="name" type="text" required maxlength="64" autocomplete="off"
-            enterkeyhint="done" aria-describedby="token-name-help">
-          <button type="submit">Create token</button>
-        </div>
-      </form>
-    </section>
+
   </main>
 </body>
 </html>

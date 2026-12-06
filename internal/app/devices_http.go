@@ -12,6 +12,7 @@ import (
 )
 
 var devicesTemplate = template.Must(template.ParseFS(assets, "web/devices.html", "web/layout.html"))
+var automationTemplate = template.Must(template.ParseFS(assets, "web/automation.html", "web/layout.html"))
 
 const displayTime = "2006-01-02 15:04 UTC"
 
@@ -105,6 +106,7 @@ type principal struct {
 
 func (a *Auth) registerDevices(mux *http.ServeMux) {
 	mux.HandleFunc("GET /devices", a.handleDevicesPage)
+	mux.HandleFunc("GET /automation", a.handleAutomationPage)
 	mux.HandleFunc("POST /devices/enrollments", a.handleCreateEnrollmentPage)
 	mux.HandleFunc("POST /devices/enrollments/{id}/cancel", a.handleCancelEnrollmentPage)
 	mux.HandleFunc("POST /devices/{id}/revoke", a.handleRevokeDevicePage)
@@ -479,18 +481,6 @@ func (a *Auth) renderDevices(w http.ResponseWriter, r *http.Request, status int,
 			AddedAt: d.CreatedAt.UTC().Format(time.RFC3339), LastSeenAt: d.LastSeenAt.UTC().Format(time.RFC3339),
 			Avatar: deviceAvatar(d.Name, d.Color), Online: online[d.ID], Settings: toSettingsView(d.Settings)})
 	}
-	tokens, err := a.listAutomationTokens(r.Context(), user.ID)
-	if err != nil {
-		a.serverError(w, "list automation tokens", err)
-		return
-	}
-	for _, t := range tokens {
-		v := tokenView{ID: t.ID, Name: t.Name, Created: t.CreatedAt.UTC().Format(displayTime), LastUsed: "never"}
-		if !t.LastUsedAt.IsZero() {
-			v.LastUsed = t.LastUsedAt.UTC().Format(displayTime)
-		}
-		page.Tokens = append(page.Tokens, v)
-	}
 	if page.New == nil {
 		pending, err := a.pendingEnrollment(r.Context(), user.ID)
 		if err != nil {
@@ -508,6 +498,29 @@ func (a *Auth) renderDevices(w http.ResponseWriter, r *http.Request, status int,
 func (a *Auth) handleDevicesPage(w http.ResponseWriter, r *http.Request) {
 	if user := a.webUser(w, r); user != nil {
 		a.renderDevices(w, r, http.StatusOK, user, devicesPage{})
+	}
+}
+
+func (a *Auth) renderAutomation(w http.ResponseWriter, r *http.Request, status int, user *User, page devicesPage) {
+	page.Nav = a.nav(r, user, tabAutomation)
+	tokens, err := a.listAutomationTokens(r.Context(), user.ID)
+	if err != nil {
+		a.serverError(w, "list automation tokens", err)
+		return
+	}
+	for _, t := range tokens {
+		v := tokenView{ID: t.ID, Name: t.Name, Created: t.CreatedAt.UTC().Format(displayTime), LastUsed: "never"}
+		if !t.LastUsedAt.IsZero() {
+			v.LastUsed = t.LastUsedAt.UTC().Format(displayTime)
+		}
+		page.Tokens = append(page.Tokens, v)
+	}
+	a.render(w, status, automationTemplate, page)
+}
+
+func (a *Auth) handleAutomationPage(w http.ResponseWriter, r *http.Request) {
+	if user := a.webUser(w, r); user != nil {
+		a.renderAutomation(w, r, http.StatusOK, user, devicesPage{})
 	}
 }
 
@@ -585,13 +598,13 @@ func (a *Auth) handleCreateTokenPage(w http.ResponseWriter, r *http.Request) {
 	}
 	name, ok := cleanDeviceName(r.PostFormValue("name"))
 	if !ok {
-		a.renderDevices(w, r, http.StatusBadRequest, user,
+		a.renderAutomation(w, r, http.StatusBadRequest, user,
 			devicesPage{Error: "Give the token a name of 1 to 64 characters, such as the script that uses it."})
 		return
 	}
 	t, secret, err := a.createAutomationToken(r.Context(), user.ID, name)
 	if errors.Is(err, errTooManyTokens) {
-		a.renderDevices(w, r, http.StatusConflict, user,
+		a.renderAutomation(w, r, http.StatusConflict, user,
 			devicesPage{Error: "You have the most automation tokens allowed. Revoke one you no longer use first."})
 		return
 	}
@@ -600,7 +613,7 @@ func (a *Auth) handleCreateTokenPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.logger.Info("automation token created", "user", user.Username, "token", t.ID)
-	a.renderDevices(w, r, http.StatusOK, user, devicesPage{NewToken: &newTokenView{Name: t.Name, Secret: secret, Server: a.publicURL}})
+	a.renderAutomation(w, r, http.StatusOK, user, devicesPage{NewToken: &newTokenView{Name: t.Name, Secret: secret, Server: a.publicURL}})
 }
 
 func (a *Auth) handleRevokeTokenPage(w http.ResponseWriter, r *http.Request) {
@@ -611,11 +624,11 @@ func (a *Auth) handleRevokeTokenPage(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	switch err := a.revokeAutomationToken(r.Context(), user.ID, id); {
 	case errors.Is(err, errNotFound):
-		a.renderDevices(w, r, http.StatusNotFound, user, devicesPage{Error: "That automation token no longer exists."})
+		a.renderAutomation(w, r, http.StatusNotFound, user, devicesPage{Error: "That automation token no longer exists."})
 	case err != nil:
 		a.serverError(w, "revoke automation token", err)
 	default:
 		a.logger.Info("automation token revoked", "user", user.Username, "token", id)
-		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+		http.Redirect(w, r, "/automation", http.StatusSeeOther)
 	}
 }

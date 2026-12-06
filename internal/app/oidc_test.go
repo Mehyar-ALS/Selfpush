@@ -544,8 +544,8 @@ func TestOIDCLinkThenSwitchModes(t *testing.T) {
 	if w.Code != http.StatusSeeOther || f.sessionCookie(w) != nil || f.me(session) != http.StatusOK {
 		t.Fatalf("link = %d; it must keep the current session", w.Code)
 	}
-	if page := f.do("GET", "/inbox", nil, session).Body.String(); !strings.Contains(page, "Linked to Authelia") {
-		t.Fatalf("the account menu must show the link:\n%s", page)
+	if page := f.do("GET", "/inbox", nil, session).Body.String(); !strings.Contains(page, "Authelia linked") {
+		t.Fatalf("the top bar must show the linked identity:\n%s", page)
 	}
 
 	for name, tc := range map[string]struct{ session, sub string }{

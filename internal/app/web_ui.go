@@ -12,12 +12,12 @@ import (
 	_ "time/tzdata"
 )
 
-// The signed-in website has three tabs: Pushes, Devices and, for
-// administrators, Admin. Every tab page shares the top bar in layout.html.
+// The signed-in website shares its navigation and theme controls in layout.html.
 const (
-	tabPushes  = "pushes"
-	tabDevices = "devices"
-	tabAdmin   = "admin"
+	tabPushes     = "pushes"
+	tabDevices    = "devices"
+	tabAutomation = "automation"
+	tabAdmin      = "admin"
 )
 
 // zoneCookie holds the browser's time zone, set by app.js, so pages show
@@ -82,8 +82,14 @@ type navView struct {
 	// Back is where choosing a theme returns to.
 	Back string
 	// Link is "available" or "linked" when the account can be linked to Authelia.
-	Link string
-	User *User
+	Link    string
+	User    *User
+	Devices []sidebarDevice
+}
+
+type sidebarDevice struct {
+	ID, Name string
+	Online   bool
 }
 
 // Initial is the signed-in user's first letter, for the account button.
@@ -102,14 +108,24 @@ func (n navView) ColorScheme() string {
 func (a *Auth) nav(r *http.Request, user *User, tab string) navView {
 	back := r.URL.RequestURI()
 	if r.Method != http.MethodGet {
-		back = map[string]string{tabPushes: "/inbox", tabDevices: "/devices", tabAdmin: "/admin"}[tab]
+		back = map[string]string{tabPushes: "/inbox", tabDevices: "/devices", tabAutomation: "/automation", tabAdmin: "/admin"}[tab]
 	}
 	link, err := a.linkState(r.Context(), user)
 	if err != nil {
 		a.logger.Error("load link state", "error", err)
 	}
-	return navView{Name: DisplayName, Version: releaseName(a.version), Tab: tab, Theme: themeOf(r), Back: back,
+	n := navView{Name: DisplayName, Version: releaseName(a.version), Tab: tab, Theme: themeOf(r), Back: back,
 		Link: link, User: user}
+	devices, err := a.listDevices(r.Context(), user.ID)
+	if err == nil {
+		online := a.live.connected(user.ID)
+		for _, d := range devices {
+			n.Devices = append(n.Devices, sidebarDevice{ID: d.ID, Name: d.Name, Online: online[d.ID]})
+		}
+	} else {
+		a.logger.Error("load sidebar devices", "error", err)
+	}
+	return n
 }
 
 // releaseName shows a release version as "v0.6.1"; other builds keep their name.

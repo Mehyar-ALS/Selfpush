@@ -274,7 +274,7 @@ also closes its live connections and cancels its unsent notes.
 
 ### Automation tokens
 
-On `/devices`, **Create token** gives a script or service its own bearer
+On `/automation`, **Create token** gives a script or service its own bearer
 token (`spa_…`). It is shown once and stored hashed; each user can have 20,
 each listed with when it was created and last used, and **Revoke** stops it
 at once. A token can only send notes, links and files:

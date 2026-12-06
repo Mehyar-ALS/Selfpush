@@ -405,7 +405,7 @@ type inboxPage struct {
 	MaxUploadBytes int64
 	MaxUpload      string
 	// Form values are kept when the note is rejected.
-	Title, Body, URL, Target, Key string
+	Title, Body, URL, Target, Key, Query string
 }
 
 // dayView is one day of pushes, newest first.
@@ -429,6 +429,9 @@ type pushView struct {
 	FileName, FileSize, FileURL, FileExpires, Preview string
 	IsFile, FileExpired                               bool
 	Recipients                                        []recipientView
+	// Delivery sums up the recipients in a few words; DeliveryState styles
+	// its dot like a recipient chip: done, waiting, problem or off.
+	Delivery, DeliveryState string
 }
 
 // avatarView is the round badge beside a push or device: a colored initial
@@ -555,12 +558,22 @@ func toPushView(p Push, colors map[string]string, loc *time.Location) pushView {
 		v.Host = strings.TrimPrefix(u.Hostname(), "www.")
 	}
 	if v.Title == "" {
-		v.Title = "Note"
-		switch p.Type {
-		case pushTypeLink:
-			v.Title = "Link"
-		case pushTypeFile:
-			v.Title = "File"
+		switch {
+		case p.Type == pushTypeFile && p.File != nil:
+			v.Title = p.File.Name
+		case v.Host != "":
+			v.Title = v.Host
+		case strings.TrimSpace(p.Body) != "":
+			first, rest, _ := strings.Cut(strings.TrimSpace(p.Body), "\n")
+			v.Title = strings.TrimSpace(first)
+			if runes := []rune(v.Title); len(runes) > 88 {
+				v.Title = string(runes[:85]) + "…"
+			} else {
+				// The heading already shows the first line; the body keeps only the rest.
+				v.Body = strings.TrimSpace(rest)
+			}
+		default:
+			v.Title = "Untitled push"
 		}
 	}
 	if f := p.File; f != nil {
@@ -574,10 +587,54 @@ func toPushView(p Push, colors map[string]string, loc *time.Location) pushView {
 		status, detail := recipientStatus(r)
 		v.Recipients = append(v.Recipients, recipientView{Name: r.DeviceName, Status: status, Detail: detail, State: chipState(r)})
 	}
+	v.Delivery, v.DeliveryState = deliverySummary(v.Recipients)
 	return v
 }
 
+// deliverySummary says in a few words how far a push got, for example
+// "Received by Pixel 9" or "Received by 1 of 3 devices". A problem outranks
+// waiting, and waiting outranks done.
+func deliverySummary(rs []recipientView) (text, state string) {
+	if len(rs) == 0 {
+		return "", ""
+	}
+	count := map[string]int{}
+	for _, r := range rs {
+		count[r.State]++
+	}
+	n := len(rs)
+	first := func(state string) string {
+		for _, r := range rs {
+			if r.State == state {
+				return r.Name
+			}
+		}
+		return ""
+	}
+	switch {
+	case count["problem"] == 1:
+		return "Problem delivering to " + first("problem"), "problem"
+	case count["problem"] > 1:
+		return "Problem delivering to " + strconv.Itoa(count["problem"]) + " devices", "problem"
+	case count["done"] == n && n == 1:
+		return "Received by " + rs[0].Name, "done"
+	case count["done"] == n:
+		return "Received by all " + strconv.Itoa(n) + " devices", "done"
+	case count["off"] == n:
+		return "Not delivered: the device was removed", "off"
+	case count["done"] > 0:
+		return "Received by " + strconv.Itoa(count["done"]) + " of " + strconv.Itoa(n) + " devices", "waiting"
+	case n == 1:
+		return "Waiting for " + rs[0].Name, "waiting"
+	default:
+		return "Waiting for " + strconv.Itoa(n) + " devices", "waiting"
+	}
+}
+
 func (a *Auth) renderInbox(w http.ResponseWriter, r *http.Request, status int, user *User, page inboxPage) {
+	if page.Query == "" {
+		page.Query = r.URL.Query().Get("q")
+	}
 	devices, err := a.listDevices(r.Context(), user.ID)
 	if err != nil {
 		a.serverError(w, "list devices", err)
@@ -661,14 +718,21 @@ func (a *Auth) handleSendNotePage(w http.ResponseWriter, r *http.Request) {
 			a.logger.Error("receive web upload", "error", err)
 			status, msg = http.StatusInsufficientStorage, "The server could not store the file."
 		}
-		a.renderInbox(w, r, status, user, inboxPage{Error: msg})
+		a.renderInbox(w, r, status, user, inboxPage{Error: msg, Show: r.FormValue("show"), Query: r.FormValue("q")})
 		return
 	}
 	page := inboxPage{Title: fields["title"], Body: fields["body"], URL: fields["url"],
-		Target: fields["target"], Key: fields["key"], Show: fields["show"]}
+		Target: fields["target"], Key: fields["key"], Show: fields["show"], Query: r.FormValue("q")}
 	back := "/inbox"
+	params := url.Values{}
 	if page.Show != "" {
-		back += "?show=" + url.QueryEscape(page.Show)
+		params.Set("show", page.Show)
+	}
+	if page.Query != "" {
+		params.Set("q", page.Query)
+	}
+	if len(params) > 0 {
+		back += "?" + params.Encode()
 	}
 	reject := func(status int, msg string) {
 		page.Error = msg

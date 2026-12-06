@@ -32,7 +32,7 @@ func TestTabsAndTheme(t *testing.T) {
 	page = f.do("GET", "/devices", nil, alice, "Cookie", "theme=dark").Body.String()
 	if !strings.Contains(page, `<meta name="color-scheme" content="dark">`) ||
 		!strings.Contains(page, `value="dark" aria-pressed="true"`) {
-		t.Fatal("the chosen theme must apply and show as chosen")
+		t.Fatalf("the chosen theme must apply and show as chosen: %s", page)
 	}
 	w = f.do("POST", "/theme", url.Values{"theme": {"auto"}, "back": {"//evil.example/"}}, alice)
 	if c := f.cookie(w, themeCookie); w.Header().Get("Location") != "/" || c == nil || c.MaxAge >= 0 {
@@ -164,7 +164,7 @@ func TestDevicesShowDeliveryAndPresence(t *testing.T) {
 	alice := f.signIn("alice")
 	phone := f.enroll(alice, "Phone")
 	page := f.do("GET", "/devices", nil, alice).Body.String()
-	if !strings.Contains(page, "<dd>Selfpush connection</dd>") || !strings.Contains(page, "Last online") ||
+	if !strings.Contains(page, `data-label="Delivery">Selfpush connection`) || !strings.Contains(page, "Last online") ||
 		strings.Contains(page, "Online now") {
 		t.Fatalf("devices page = %s", page)
 	}

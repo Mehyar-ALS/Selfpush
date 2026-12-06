@@ -11,7 +11,7 @@ import (
 
 var tokenPattern = regexp.MustCompile(`spa_[A-Z0-9]+`)
 
-// createToken makes an automation token on the devices page and returns its secret.
+// createToken makes an automation token and returns its one-time secret.
 func (f *authFixture) createToken(session, name string) string {
 	f.t.Helper()
 	w := f.post("/devices/tokens", session, url.Values{"name": {name}})
@@ -109,9 +109,12 @@ func TestAutomationTokenLifecycle(t *testing.T) {
 		return f.api("POST", "/api/v1/pushes", note, "", secret, "Idempotency-Key", key)
 	}
 
-	page := f.do("GET", "/devices", nil, alice).Body.String()
+	page := f.do("GET", "/automation", nil, alice).Body.String()
 	if !strings.Contains(page, "Backup script") || strings.Contains(page, secret) {
-		t.Fatal("the devices page must list the token without its secret")
+		t.Fatal("the automation page must list the token without its secret")
+	}
+	if page := f.do("GET", "/devices", nil, alice).Body.String(); strings.Contains(page, "Backup script") {
+		t.Fatal("automation tokens belong on their dedicated page")
 	}
 	var id string
 	if err := f.auth.db.QueryRow("SELECT id FROM automation_tokens").Scan(&id); err != nil {

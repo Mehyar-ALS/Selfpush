@@ -7,11 +7,12 @@
 </head>
 <body class="with-composer">
 {{- template "top" .}}
-  <main class="pushes-page">
+  <main id="content" class="pushes-page">
     <h1 class="visually-hidden">Pushes</h1>
     {{- with .Error}}
     <p class="error" role="alert">{{.}}</p>
     {{- end}}
+    <search>
     <form class="filter" method="get" action="/inbox">
       <label for="show">Show</label>
       <select id="show" name="show" data-auto-submit>
@@ -19,9 +20,12 @@
         <option value="{{.Value}}"{{if eq .Value $.Show}} selected{{end}}>{{.Label}}</option>
         {{- end}}
       </select>
+      <label class="visually-hidden" for="push-search">Search pushes</label>
+      <input id="push-search" name="q" type="search" autocomplete="off" placeholder="Search this history" value="{{.Query}}" aria-controls="feed">
       <button type="submit" class="secondary" data-auto-submit-hide>Apply</button>
       <p id="live" class="live" role="status"></p>
     </form>
+    </search>
     <div id="feed" class="feed" data-cursor="{{.Cursor}}">
       {{- range .Days}}
       <section class="day" aria-label="{{.Name}}">
@@ -31,14 +35,15 @@
           <li id="push-{{.ID}}">
             <article class="push">
               {{template "avatar" .Avatar}}
-              <header>
+              <header class="push-heading">
                 <h3>{{.Title}}</h3>
-                <p class="meta">{{.From}} · <time datetime="{{.At}}" title="{{.Sent}}">{{.Clock}}</time></p>
+                <p class="meta"><span class="push-kind">{{if .IsFile}}{{template "i-draft"}}File{{else if .URL}}{{template "i-link"}}Link{{else}}{{template "i-edit"}}Note{{end}}</span>
+                  <span class="sender" title="{{.From}}">{{.From}}</span> <time datetime="{{.At}}" title="{{.Sent}}">{{.Clock}}</time></p>
               </header>
               {{- if .URL}}
               <a class="link-card" href="{{.URL}}" rel="noopener noreferrer nofollow">
                 {{template "i-link"}}
-                <span><strong>{{.Host}}</strong><span class="url">{{.URL}}</span></span>
+                <span>{{if ne .Title .Host}}<strong>{{.Host}}</strong>{{end}}<span class="url">{{.URL}}</span></span>
               </a>
               {{- end}}
               {{- if .IsFile}}
@@ -48,9 +53,9 @@
               <p class="file-card">
                 {{template "i-draft"}}
                 {{- if .FileExpired}}
-                <span><strong>{{.FileName}}</strong><span class="help">{{.FileSize}}, expired and deleted</span></span>
+                <span>{{if ne .Title .FileName}}<strong>{{.FileName}}</strong>{{end}}<span class="help">{{.FileSize}}, expired and deleted</span></span>
                 {{- else}}
-                <span><a href="{{.FileURL}}"><strong>{{.FileName}}</strong></a><span class="help">{{.FileSize}}, kept until {{.FileExpires}}</span></span>
+                <span><a href="{{.FileURL}}" download>{{if ne .Title .FileName}}<strong>{{.FileName}}</strong>{{else}}Download{{end}}</a><span class="help">{{.FileSize}}, kept until {{.FileExpires}}</span></span>
                 {{- end}}
               </p>
               {{- end}}
@@ -59,13 +64,16 @@
               {{- end}}
               <footer>
                 {{- if .Recipients}}
-                <ul class="chips" aria-label="Delivery">
-                  {{- range .Recipients}}
-                  <li class="chip chip-{{.State}}"{{with .Detail}} title="{{.}}"{{end}}><strong>{{.Name}}</strong> {{.Status}}</li>
-                  {{- end}}
-                </ul>
+                <details class="delivery-details">
+                  <summary><span class="state-dot state-{{.DeliveryState}}" aria-hidden="true"></span>{{.Delivery}}</summary>
+                  <ul aria-label="Per-device delivery details">
+                    {{- range .Recipients}}
+                    <li><strong>{{.Name}}:</strong> {{.Status}}{{with .Detail}} ({{.}}){{end}}</li>
+                    {{- end}}
+                  </ul>
+                </details>
                 {{- else}}
-                <p class="help">No devices were addressed.</p>
+                <p class="delivery-details delivery-none"><span class="state-dot state-off" aria-hidden="true"></span>No other device to deliver to</p>
                 {{- end}}
               </footer>
             </article>
@@ -84,16 +92,20 @@
   <form id="composer" class="composer" method="post" action="/inbox" enctype="multipart/form-data">
     <input type="hidden" name="key" value="{{.Key}}">
     <input type="hidden" name="show" value="{{.Show}}">
+    <input type="hidden" name="q" value="{{.Query}}">
     {{- with .URL}}
     <input type="hidden" name="url" value="{{.}}">
     {{- end}}
     <div class="composer-inner">
       <div class="composer-text">
-        <label class="visually-hidden" for="title">Title (optional)</label>
-        <input id="title" name="title" maxlength="200" autocomplete="off" enterkeyhint="next"
-          placeholder="Title (optional)" value="{{.Title}}">
+        <details class="composer-title">
+          <summary>Add a title</summary>
+          <label class="visually-hidden" for="title">Title (optional)</label>
+          <input id="title" name="title" maxlength="200" autocomplete="off" enterkeyhint="next"
+            placeholder="Title (optional)" value="{{.Title}}">
+        </details>
         <label class="visually-hidden" for="body">Note or link</label>
-        <textarea id="body" name="body" rows="1" maxlength="65536" placeholder="Write a note or paste a link">{{.Body}}</textarea>
+          <textarea id="body" name="body" rows="1" maxlength="65536" placeholder="Write a note or paste a link">{{.Body}}</textarea>
         <p id="file-chosen" class="file-chosen" hidden></p>
         <p id="file-error" class="error" hidden></p>
       </div>

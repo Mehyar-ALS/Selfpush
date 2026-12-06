@@ -32,6 +32,38 @@
   });
 })();
 
+// Search enhances the current server-rendered page. Device and sender filters
+// remain server-side and continue to work when JavaScript is unavailable.
+(() => {
+  const input = document.getElementById('push-search');
+  const feed = document.getElementById('feed');
+  const live = document.getElementById('live');
+  if (!input || !feed) return;
+
+  const apply = () => {
+    const currentFeed = document.getElementById('feed');
+    if (!currentFeed) return;
+    const query = input.value.trim().toLocaleLowerCase();
+    let matches = 0;
+    for (const day of currentFeed.querySelectorAll('.day')) {
+      let dayMatches = 0;
+      for (const item of day.querySelectorAll('.push-list > li')) {
+        const visible = !query || item.textContent.toLocaleLowerCase().includes(query);
+        item.hidden = !visible;
+        if (visible) dayMatches++;
+      }
+      day.hidden = dayMatches === 0;
+      matches += dayMatches;
+    }
+    if (live && query) live.textContent = matches + (matches === 1 ? ' matching push' : ' matching pushes');
+    else if (live) live.textContent = '';
+  };
+
+  input.addEventListener('input', apply);
+  new MutationObserver(apply).observe(document.body, { childList: true, subtree: true });
+  apply();
+})();
+
 // Live updates. The server sends a "changed" hint over server-sent events;
 // the page then reads itself again and swaps in the new list, so the list is
 // only ever rendered by the server.
