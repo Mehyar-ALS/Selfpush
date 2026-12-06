@@ -543,6 +543,7 @@ push endpoint until the network passes the check.
 | `GET /api/v1/attachments/{id}/content` | File download for the sender, recipient devices, and web sessions, with `Range` and `ETag` support; `404 NOT_FOUND` when not visible, `410 ATTACHMENT_EXPIRED` after retention. Expiry sends a `push.updated` event |
 | `GET /api/v1/pushes?limit=&before=` | Newest notes first (up to 100 per page) with a `cursor` for `/api/v1/events`. A device sees only notes it sent or received |
 | `GET /api/v1/pushes/{id}` | One note or link with its recipients (`url` only on links; `sent_at` and `fetched_at` per recipient); the recipient device's first read marks it received |
+| `GET /api/v1/devices/{id}/waiting` | The device itself only: `{"pushes":n}`, how many pushes to it it has not fetched, without fetching them. A phone still locked after a reboot uses it to say that pushes wait. `403 FORBIDDEN` for web sessions and other devices |
 | `GET /api/v1/events?cursor=` | Changes after the cursor, up to 100 per page; `410 CURSOR_EXPIRED` when too old |
 | `GET /api/v1/live` | Server-sent events: `event: changed` means read `/api/v1/events`. At most 16 streams per user (`429 TOO_MANY_STREAMS`); ends on sign-out, session expiry, or device revocation |
 | `GET /delivery-test` | Browser UI for sending a synthetic Android delivery hint |

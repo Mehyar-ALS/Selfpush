@@ -28,6 +28,9 @@ internal data class PushEndpointRequest(val endpoint: String)
 @Serializable
 internal data class DeviceColorRequest(val color: String)
 
+@Serializable
+internal data class WaitingResponse(val pushes: Int)
+
 /** What the website shows of a device's mirroring and SMS choices. */
 @Serializable
 data class DeviceSettingsReport(

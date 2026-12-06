@@ -4,12 +4,15 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.UserManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import dagger.hilt.android.AndroidEntryPoint
@@ -23,6 +26,8 @@ import kotlinx.coroutines.launch
 import mby.selfpush.MainActivity
 import mby.selfpush.R
 import mby.selfpush.core.data.LiveUpdates
+import mby.selfpush.core.data.LockedBoot
+import mby.selfpush.inbox.SystemIncomingNotifier
 
 /**
  * Selfpush's own connection to the server, for phones without a UnifiedPush
@@ -32,28 +37,68 @@ import mby.selfpush.core.data.LiveUpdates
  */
 @AndroidEntryPoint
 class ConnectionService : Service() {
+    // Lazy: before the first unlock the app's normal storage can't be opened.
     @Inject
-    lateinit var liveUpdates: LiveUpdates
+    lateinit var liveUpdates: dagger.Lazy<LiveUpdates>
+
+    @Inject
+    lateinit var lockedBoot: LockedBoot
+
+    @Inject
+    lateinit var notifier: SystemIncomingNotifier
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var stream: Job? = null
+    private var locked = false
+
+    /** The first unlock after a reboot: hand over from the locked-phone watch to the full connection. */
+    private val unlocked = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_USER_UNLOCKED) connect()
+        }
+    }
+    private var unlockWatched = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannel(this)
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), FOREGROUND_TYPE)
-        if (stream?.isActive != true) {
-            stream = scope.launch {
-                // Returns only once signed out or the credential is refused.
-                liveUpdates.run()
-                stopSelf()
-            }
-        }
+        connect()
         return START_STICKY
     }
 
+    @Synchronized
+    private fun connect() {
+        val userUnlocked = getSystemService(UserManager::class.java).isUserUnlocked
+        if (!userUnlocked) {
+            if (!unlockWatched) {
+                registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_UNLOCKED))
+                unlockWatched = true
+            }
+            if (stream?.isActive == true) return
+            locked = true
+            stream = scope.launch {
+                // Says only how many pushes wait; returns when there is nothing to watch with.
+                lockedBoot.watch { count -> notifier.showWaiting(count) }
+            }
+            return
+        }
+        if (locked) {
+            locked = false
+            stream?.cancel()
+            notifier.hideWaiting()
+        }
+        if (stream?.isActive == true) return
+        stream = scope.launch {
+            // Returns only once signed out or the credential is refused.
+            liveUpdates.get().run()
+            stopSelf()
+        }
+    }
+
     override fun onDestroy() {
+        if (unlockWatched) unregisterReceiver(unlocked)
         scope.cancel()
         super.onDestroy()
     }

@@ -73,6 +73,51 @@ class SystemIncomingNotifier @Inject constructor(
 
     override fun cancel(pushId: String) = manager.cancel(pushId, NOTIFICATION_ID)
 
+    /**
+     * Says that [count] pushes wait while the phone is still locked after a
+     * reboot. It names no sender or content: none is known before the unlock.
+     * Shown again with sound only when the count grows.
+     */
+    fun showWaiting(count: Int) {
+        if (count <= 0) {
+            hideWaiting()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val alert = count > shownWaiting
+        shownWaiting = count
+        val res = context.resources
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(res.getQuantityString(R.plurals.locked_waiting_title, count, count))
+            .setContentText(context.getString(R.string.locked_waiting_text))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOnlyAlertOnce(!alert)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    context, 0, Intent(context, MainActivity::class.java),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
+            .build()
+        manager.notify(WAITING_TAG, NOTIFICATION_ID, notification)
+    }
+
+    /** Removes the locked-phone notice; after the unlock the pushes get their own notifications. */
+    fun hideWaiting() {
+        shownWaiting = 0
+        manager.cancel(WAITING_TAG, NOTIFICATION_ID)
+    }
+
+    @Volatile
+    private var shownWaiting = 0
+
     private fun openIntent(pushId: String): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
             .setAction(ACTION_OPEN_PUSH)
@@ -96,6 +141,9 @@ class SystemIncomingNotifier @Inject constructor(
         const val EXTRA_PUSH_ID = "mby.selfpush.extra.PUSH_ID"
         private const val CHANNEL_ID = "incoming_push"
         private const val NOTIFICATION_ID = 1
+
+        /** Push IDs are 22 letters and digits, so this tag never names a push. */
+        private const val WAITING_TAG = "locked-waiting"
     }
 }
 

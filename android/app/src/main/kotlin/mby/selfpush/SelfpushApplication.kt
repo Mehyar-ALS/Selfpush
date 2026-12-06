@@ -1,6 +1,11 @@
 package mby.selfpush
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.UserManager
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -20,6 +25,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import mby.selfpush.core.data.DeviceSettingsReporter
 import mby.selfpush.core.data.LiveUpdates
+import mby.selfpush.core.data.LockedBoot
 import mby.selfpush.core.data.SessionRepository
 import mby.selfpush.core.data.SmsRepository
 import mby.selfpush.core.model.SessionState
@@ -71,6 +77,9 @@ class SelfpushApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var settingsReporter: DeviceSettingsReporter
 
+    @Inject
+    lateinit var lockedBoot: LockedBoot
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
@@ -78,6 +87,25 @@ class SelfpushApplication : Application(), Configuration.Provider {
         super.onCreate()
         notifier.createChannel()
         joinedDevices.createChannel()
+        // Before the first unlock after a reboot only the connection runs (LockedBoot); the rest waits.
+        if (getSystemService(UserManager::class.java).isUserUnlocked) {
+            startUnlocked()
+        } else {
+            registerReceiver(
+                object : BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: Intent) {
+                        unregisterReceiver(this)
+                        startUnlocked()
+                    }
+                },
+                IntentFilter(Intent.ACTION_USER_UNLOCKED),
+            )
+        }
+    }
+
+    private fun startUnlocked() {
+        // Keeps the credential copy the connection uses before the first unlock in step.
+        MainScope().launch { lockedBoot.follow(connection.needed) }
         // Keeps watching the SMS store across restarts while this phone shares its texts.
         MainScope().launch {
             sms.shareEnabled.distinctUntilChanged().collect { on ->

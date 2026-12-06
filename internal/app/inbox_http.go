@@ -29,6 +29,7 @@ func (a *Auth) registerInbox(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/pushes", a.handleCreatePush)
 	mux.HandleFunc("GET /api/v1/pushes", a.handleListPushes)
 	mux.HandleFunc("GET /api/v1/pushes/{id}", a.handleGetPush)
+	mux.HandleFunc("GET /api/v1/devices/{id}/waiting", a.handleWaiting)
 	mux.HandleFunc("GET /api/v1/events", a.handleEvents)
 	mux.HandleFunc("GET /api/v1/live", a.handleLive)
 	mux.HandleFunc("GET /inbox", a.handleInboxPage)
@@ -220,6 +221,26 @@ func (a *Auth) handleGetPush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, toPushJSON(push))
+}
+
+// handleWaiting tells a device how many pushes to it it has not fetched yet,
+// without fetching them: a phone that is still locked after a reboot uses it
+// to say that pushes wait, before it can store or show them.
+func (a *Auth) handleWaiting(w http.ResponseWriter, r *http.Request) {
+	p := a.authenticateAPI(w, r)
+	if p == nil {
+		return
+	}
+	if p.device == nil || p.device.ID != r.PathValue("id") {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "Only the device itself can ask what waits for it")
+		return
+	}
+	n, err := a.waitingPushes(r.Context(), p.user.ID, p.device.ID)
+	if err != nil {
+		a.serverError(w, "count waiting pushes", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"pushes": n})
 }
 
 func (a *Auth) handleEvents(w http.ResponseWriter, r *http.Request) {

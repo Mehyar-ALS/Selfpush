@@ -3,6 +3,7 @@ package mby.selfpush.push
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.UserManager
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import mby.selfpush.core.data.LockedBoot
 import mby.selfpush.core.data.PushRepository
 import mby.selfpush.core.data.SessionRepository
 import mby.selfpush.core.model.SessionState
@@ -39,19 +41,37 @@ class BuiltInConnection @Inject constructor(
     suspend fun neededNow(): Boolean = needed.filterNot { it == null }.first() == true
 }
 
-/** Starts the connection after a reboot or an app update, which Android allows from the background. */
+/**
+ * Starts the connection after a reboot or an app update, which Android allows
+ * from the background. Before the first unlock only [LockedBoot] knows whether
+ * the connection delivers to this phone.
+ */
 @AndroidEntryPoint
 class ConnectionStartReceiver : BroadcastReceiver() {
+    // Lazy: before the first unlock the app's normal storage can't be opened.
     @Inject
-    lateinit var connection: BuiltInConnection
+    lateinit var connection: dagger.Lazy<BuiltInConnection>
+
+    @Inject
+    lateinit var lockedBoot: LockedBoot
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val action = intent.action
+        if (action != Intent.ACTION_LOCKED_BOOT_COMPLETED && action != Intent.ACTION_BOOT_COMPLETED &&
+            action != Intent.ACTION_MY_PACKAGE_REPLACED
+        ) {
+            return
+        }
         val app = context.applicationContext
         val pending = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {
-                if (connection.neededNow()) ConnectionService.start(app)
+                val start = if (app.getSystemService(UserManager::class.java).isUserUnlocked) {
+                    connection.get().neededNow()
+                } else {
+                    lockedBoot.kept()
+                }
+                if (start) ConnectionService.start(app)
             } finally {
                 pending.finish()
             }

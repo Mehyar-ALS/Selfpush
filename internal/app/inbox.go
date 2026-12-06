@@ -705,3 +705,13 @@ func (a *Auth) pruneInbox(ctx context.Context) error {
 	}
 	return tx.Commit()
 }
+
+// waitingPushes counts the pushes to device id that it has not fetched and
+// that are still on their way to it.
+func (a *Auth) waitingPushes(ctx context.Context, userID, deviceID string) (int, error) {
+	var n int
+	err := a.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM push_recipients r JOIN pushes p ON p.id = r.push_id
+		WHERE r.device_id = ? AND p.user_id = ? AND r.fetched_at IS NULL AND r.state != ?`,
+		deviceID, userID, deliveryCancelled).Scan(&n)
+	return n, err
+}

@@ -1028,3 +1028,47 @@ func TestInboxPageLinks(t *testing.T) {
 		t.Fatal("rejected links must not be stored")
 	}
 }
+
+func TestWaitingPushes(t *testing.T) {
+	f := mustFixture(t, t.TempDir(), "")
+	alice := f.signIn("alice")
+	phone, tablet := f.enroll(alice, "Phone"), f.enroll(alice, "Tablet")
+	path := "/api/v1/devices/" + tablet.Device.ID + "/waiting"
+	waiting := func() int {
+		w := f.api("GET", path, nil, "", tablet.Token)
+		if w.Code != http.StatusOK {
+			t.Fatalf("waiting = %d %s", w.Code, w.Body)
+		}
+		return decode[map[string]int](t, w)["pushes"]
+	}
+	if n := waiting(); n != 0 {
+		t.Fatalf("nothing sent yet, waiting = %d", n)
+	}
+	first := f.mustSend("", phone.Token, "k1", note("one", tablet.Device.ID))
+	f.mustSend("", phone.Token, "k2", note("two", tablet.Device.ID))
+	f.mustSend("", tablet.Token, "k3", note("to the phone", phone.Device.ID))
+	if n := waiting(); n != 2 {
+		t.Fatalf("waiting = %d, want 2", n)
+	}
+	// Asking fetches nothing: the sender still sees the pushes undelivered.
+	got := decode[pushJSON](t, f.api("GET", "/api/v1/pushes/"+first.ID, nil, alice, ""))
+	if r := recipientState(got, tablet.Device.ID); r.FetchedAt != nil {
+		t.Fatalf("asking marked a push received: %+v", r)
+	}
+	f.api("GET", "/api/v1/pushes/"+first.ID, nil, "", tablet.Token)
+	if n := waiting(); n != 1 {
+		t.Fatalf("after one fetch, waiting = %d", n)
+	}
+	for name, tc := range map[string]struct {
+		session, token string
+		code           int
+	}{
+		"other device": {"", phone.Token, http.StatusForbidden},
+		"web session":  {alice, "", http.StatusForbidden},
+		"anonymous":    {"", "", http.StatusUnauthorized},
+	} {
+		if w := f.api("GET", path, nil, tc.session, tc.token); w.Code != tc.code {
+			t.Fatalf("%s = %d %s", name, w.Code, w.Body)
+		}
+	}
+}

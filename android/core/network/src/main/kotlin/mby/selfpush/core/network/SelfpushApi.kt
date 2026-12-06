@@ -248,6 +248,12 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
         return callNoContent(authorized(url, credential).put(body).build())
     }
 
+    /** How many pushes to this device it has not fetched yet. Asking fetches none of them. */
+    suspend fun waitingPushes(credential: DeviceCredential): ApiResult<Int> {
+        val url = apiUrl(credential.server, "devices", credential.deviceId, "waiting") ?: return invalidServer(credential.server)
+        return call(authorized(url, credential).get().build(), WaitingResponse.serializer()) { it.pushes }
+    }
+
     /** Reports this device's mirroring and SMS choices, which the server shows on its Devices tab. */
     suspend fun putDeviceSettings(credential: DeviceCredential, deviceId: String, report: DeviceSettingsReport): ApiResult<Unit> {
         val url = apiUrl(credential.server, "devices", deviceId, "settings") ?: return invalidServer(credential.server)

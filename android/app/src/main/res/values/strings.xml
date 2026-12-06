@@ -138,6 +138,12 @@
     <string name="channel_connection_description">Shows while Selfpush keeps its own connection to your server open.</string>
     <string name="connection_notification_title">Ready for pushes</string>
     <string name="connection_notification_text">Connected to your Selfpush server</string>
+    <!-- Shown before the first unlock after a reboot, when only the number of waiting pushes is known. -->
+    <plurals name="locked_waiting_title">
+        <item quantity="one">%d push waiting for this phone</item>
+        <item quantity="other">%d pushes waiting for this phone</item>
+    </plurals>
+    <string name="locked_waiting_text">Unlock to read. After a restart, Selfpush can open pushes only once the phone has been unlocked.</string>
     <string name="home_push_choose_action">Choose app</string>
     <string name="home_push_failed">The distributor could not register Selfpush (%1$s).</string>
     <string name="home_push_rejected">The server refused the push address: %1$s</string>

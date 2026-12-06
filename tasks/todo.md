@@ -65,6 +65,13 @@ Milestones:
 - [x] Drop the opened state: received is the last delivery state. The app no
   longer shows Unread or reports opens, and the server drops `opened_at`
   (schema migration; older apps get 404 and drop the report).
+- [ ] Pushes before the first unlock after a reboot (built-in connection
+  only). Built: `LockedBoot` keeps the sealed credential in device-protected
+  storage, the connection starts at `LOCKED_BOOT_COMPLETED`, asks
+  `GET /api/v1/devices/{id}/waiting` on each live hint and shows "N pushes
+  waiting for this phone" without fetching; at the unlock it switches to the
+  full connection. Phone check pending: reboot the Pixel, send a push before
+  unlocking, then unlock.
 - [ ] Trim the web Admin tab: the owner reviews the server details moved there
   in v0.7.0 and removes what is not needed.
 - [x] Show each device's mirror, receive and SMS settings on the web Devices
