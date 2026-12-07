@@ -219,11 +219,31 @@ impl P<'_> {
 /// The first JSON value of `body`, or None when it is not one (an empty
 /// body, broken syntax, or a value cut short).
 pub fn first_value(body: &[u8]) -> Option<J> {
+    first_with_end(body).map(|(v, _)| v)
+}
+
+/// The first value and the offset just past it.
+fn first_with_end(body: &[u8]) -> Option<(J, usize)> {
     let mut p = P { b: body, i: 0 };
     let v = p.value(0)?;
-    // A number at the end of the stream is complete; one followed by more
-    // digit-like bytes was handled by the scanner already.
-    Some(v)
+    Some((v, p.i))
+}
+
+/// Go's `decodeOneJSON`: one object (or `null`) and nothing but white space
+/// after it.
+pub fn decode_one(body: &[u8]) -> Result<Obj, TypeError> {
+    let (v, end) = first_with_end(body).ok_or(TypeError)?;
+    if !body[end..]
+        .iter()
+        .all(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r'))
+    {
+        return Err(TypeError);
+    }
+    match v {
+        J::Obj(pairs) => Ok(Obj { pairs }),
+        J::Null => Ok(Obj { pairs: Vec::new() }),
+        _ => Err(TypeError),
+    }
 }
 
 /// A body that is not JSON, or a value of the wrong type for its field.
@@ -329,6 +349,30 @@ impl Obj {
                         .map(|i| match i {
                             J::Str(s) => Ok(s.clone()),
                             J::Null => Ok(String::new()),
+                            _ => Err(TypeError),
+                        })
+                        .collect::<Result<_, TypeError>>()?;
+                }
+                J::Null => out = Vec::new(),
+                _ => return Err(TypeError),
+            }
+        }
+        Ok(out)
+    }
+
+    /// A `[]struct` field: each element an object, or `null` for a zero one.
+    pub fn objects(&self, name: &str) -> Result<Vec<Obj>, TypeError> {
+        let mut out = Vec::new();
+        for v in self.matches(name) {
+            match v {
+                J::Arr(items) => {
+                    out = items
+                        .iter()
+                        .map(|i| match i {
+                            J::Obj(pairs) => Ok(Obj {
+                                pairs: pairs.clone(),
+                            }),
+                            J::Null => Ok(Obj { pairs: Vec::new() }),
                             _ => Err(TypeError),
                         })
                         .collect::<Result<_, TypeError>>()?;

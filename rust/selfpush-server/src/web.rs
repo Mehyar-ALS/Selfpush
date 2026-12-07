@@ -7,6 +7,7 @@ mod attachments;
 pub mod auth;
 mod bad;
 pub mod config;
+mod crypto;
 mod devices;
 mod files;
 pub mod goenc;
@@ -19,6 +20,7 @@ pub mod live;
 mod migrations;
 mod mux;
 mod outbox;
+mod qr;
 mod store;
 mod ui;
 mod urltable;
@@ -114,6 +116,29 @@ const PORTED: &[&str] = &[
     "POST /inbox",
     "PUT /api/v1/devices/{id}/push-endpoint",
     "DELETE /api/v1/devices/{id}/push-endpoint",
+    "GET /devices",
+    "GET /automation",
+    "POST /devices/enrollments",
+    "POST /devices/enrollments/{id}/cancel",
+    "POST /devices/{id}/revoke",
+    "POST /devices/tokens",
+    "POST /devices/tokens/{id}/revoke",
+    "POST /api/v1/enrollments",
+    "DELETE /api/v1/enrollments/{id}",
+    "POST /api/v1/enrollments/exchange",
+    "GET /api/v1/devices",
+    "GET /api/v1/devices/{id}",
+    "DELETE /api/v1/devices/{id}",
+    "PUT /api/v1/devices/{id}/color",
+    "PUT /api/v1/devices/{id}/settings",
+    "GET /api/v1/crypto/roster",
+    "PUT /api/v1/devices/{id}/crypto-keys",
+    "PUT /api/v1/crypto/vouches/{subject}",
+    "POST /api/v1/crypto/pairing-messages",
+    "GET /api/v1/crypto/pairing-messages",
+    "POST /api/v1/crypto/envelopes",
+    "GET /api/v1/crypto/envelopes",
+    "DELETE /api/v1/crypto/envelopes/{id}",
 ];
 
 impl App {
@@ -259,6 +284,29 @@ impl App {
             "POST /inbox" => self.page_send_note(r, None, None).await,
             "PUT /api/v1/devices/{id}/push-endpoint" => self.api_put_push_endpoint(r).await,
             "DELETE /api/v1/devices/{id}/push-endpoint" => self.api_delete_push_endpoint(&r),
+            "GET /devices" => self.page_devices(&r),
+            "GET /automation" => self.page_automation(&r),
+            "POST /devices/enrollments" => self.page_create_enrollment(&r),
+            "POST /devices/enrollments/{id}/cancel" => self.page_cancel_enrollment(&r),
+            "POST /devices/{id}/revoke" => self.page_revoke_device(&r),
+            "POST /devices/tokens" => self.page_create_token(r).await,
+            "POST /devices/tokens/{id}/revoke" => self.page_revoke_token(&r),
+            "POST /api/v1/enrollments" => self.api_create_enrollment(&r),
+            "DELETE /api/v1/enrollments/{id}" => self.api_cancel_enrollment(&r),
+            "POST /api/v1/enrollments/exchange" => self.api_exchange(r).await,
+            "GET /api/v1/devices" => self.api_list_devices(&r),
+            "GET /api/v1/devices/{id}" => self.api_get_device(&r),
+            "DELETE /api/v1/devices/{id}" => self.api_revoke_device(&r),
+            "PUT /api/v1/devices/{id}/color" => self.api_put_device_color(r).await,
+            "PUT /api/v1/devices/{id}/settings" => self.api_put_device_settings(r).await,
+            "GET /api/v1/crypto/roster" => self.api_crypto_roster(&r),
+            "PUT /api/v1/devices/{id}/crypto-keys" => self.api_register_crypto_keys(r).await,
+            "PUT /api/v1/crypto/vouches/{subject}" => self.api_vouch(r).await,
+            "POST /api/v1/crypto/pairing-messages" => self.api_send_pairing_message(r).await,
+            "GET /api/v1/crypto/pairing-messages" => self.api_take_pairing_messages(&r),
+            "POST /api/v1/crypto/envelopes" => self.api_send_envelopes(r).await,
+            "GET /api/v1/crypto/envelopes" => self.api_list_envelopes(&r),
+            "DELETE /api/v1/crypto/envelopes/{id}" => self.api_ack_envelope(&r),
             _ => not_found(),
         }
     }

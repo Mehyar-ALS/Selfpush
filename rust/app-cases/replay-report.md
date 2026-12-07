@@ -1,9 +1,9 @@
 # App replay
 
-Build: `/home/mehyar/code/Selfpush/rust/app/target/debug/selfpush`
+Build: `/home/mehyar/code/Selfpush/rust/fixture/run-rust.sh`
 
 Passed: 383/383
 
-Fallback rate: 8.4% (32/383 cases answered by the original)
+Fallback rate: 2.3% (9/383 cases answered by the original)
 
 Every case matches.

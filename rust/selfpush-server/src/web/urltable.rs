@@ -1,5 +1,6 @@
 // Generated from Go's net/url: bit set when the byte is left as is.
 pub const PATH: u8 = 1;
+#[allow(dead_code)]
 pub const PATH_SEGMENT: u8 = 2;
 pub const HOST: u8 = 4;
 pub const USER_PASSWORD: u8 = 8;

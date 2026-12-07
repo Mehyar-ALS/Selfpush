@@ -218,6 +218,26 @@ fn delivery_error(s: &Sent) -> String {
     }
 }
 
+fn classify(e: &reqwest::Error) -> Sent {
+    let mut src: Option<&(dyn std::error::Error + 'static)> = Some(e);
+    while let Some(s) = src {
+        if s.is::<Blocked>() {
+            return Sent::Blocked;
+        }
+        src = s.source();
+    }
+    if e.is_timeout() {
+        Sent::Timeout
+    } else {
+        Sent::Unreachable
+    }
+}
+
+/// Go's `deliveryError(0, err)` for a send that failed.
+pub fn send_problem(e: &reqwest::Error) -> String {
+    delivery_error(&classify(e))
+}
+
 fn random_below(n: i64) -> i64 {
     if n <= 0 {
         return 0;
@@ -239,6 +259,9 @@ impl App {
             if now.saturating_sub(last_prune) >= OUTBOX_PRUNE {
                 if let Err(e) = self.prune_inbox() {
                     super::httpx::log_error("prune inbox", &e.to_string());
+                }
+                if let Err(e) = self.prune_envelopes() {
+                    super::httpx::log_error("prune envelopes", &e.to_string());
                 }
                 last_prune = now;
             }
@@ -378,20 +401,7 @@ impl App {
                 let _ = resp.bytes().await;
                 Sent::Status(status)
             }
-            Err(e) => {
-                let mut src: Option<&(dyn std::error::Error + 'static)> = Some(&e);
-                while let Some(s) = src {
-                    if s.is::<Blocked>() {
-                        return Sent::Blocked;
-                    }
-                    src = s.source();
-                }
-                if e.is_timeout() {
-                    Sent::Timeout
-                } else {
-                    Sent::Unreachable
-                }
-            }
+            Err(e) => classify(&e),
         }
     }
 
