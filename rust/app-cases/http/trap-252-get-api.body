@@ -1,2 +1,1 @@
-<a href="/api/me">Temporary Redirect</a>.
-
+{"error":{"code":"NOT_FOUND","message":"Push not found"}}

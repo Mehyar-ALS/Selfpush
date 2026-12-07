@@ -1,0 +1,1 @@
+{"error":{"code":"INVALID_REQUEST","message":"Send a JSON object with the content's sha256 in hexadecimal"}}

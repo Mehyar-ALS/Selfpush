@@ -1,0 +1,14 @@
+[request]
+method = "GET"
+path = "/delivery-test"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+cache-control = "no-store"
+content-security-policy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src https:; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+content-type = "text/html; charset=utf-8"
+referrer-policy = "no-referrer"
+x-content-type-options = "nosniff"

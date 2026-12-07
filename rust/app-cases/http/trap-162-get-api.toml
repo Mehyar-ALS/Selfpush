@@ -1,11 +1,9 @@
 [request]
 method = "GET"
-path = "/api/v1/h%C3%A9llo%20w%C3%B6rld/fixtureAttachText00001/content"
+path = "/api/v1/%E6%97%A5%E6%9C%AC%E8%AA%9E"
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"
-If-Range = '"nope"'
-Range = "bytes=0-1"
 
 [response]
 status = 404

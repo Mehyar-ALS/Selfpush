@@ -1,9 +1,10 @@
 [request]
 method = "GET"
-path = "/api/v1/h%C3%A9llo%20w%C3%B6rld/fixtureAttachText00001/preview"
+path = "/api/v1/h%C3%A9llo%20w%C3%B6rld/fixtureAttachText00001/content"
 
 [request.headers]
-Cookie = "selfpush_session=fixture-session-token"
+Authorization = "Bearer fixture-phone-token"
+Range = "bytes=-2"
 
 [response]
 status = 404

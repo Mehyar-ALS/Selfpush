@@ -3,6 +3,7 @@
 //! `ServeMux` and the handlers. Routes not ported yet come back as
 //! `Answer::Original`, for the front door to pass to the Go server.
 
+mod account;
 mod attachments;
 pub mod auth;
 mod bad;
@@ -150,6 +151,10 @@ const PORTED: &[&str] = &[
     "POST /api/v1/uploads/{id}/completion",
     "GET /api/v1/attachments/{id}/content",
     "GET /api/v1/attachments/{id}/preview",
+    "GET /account",
+    "POST /account/password",
+    "GET /delivery-test",
+    "GET /v1/items/ZGVsaXZlcnktdGVzdC0wMQ",
 ];
 
 impl App {
@@ -318,6 +323,10 @@ impl App {
             "POST /api/v1/uploads/{id}/completion" => self.api_complete_upload(r).await,
             "GET /api/v1/attachments/{id}/content" => self.api_download_attachment(&r),
             "GET /api/v1/attachments/{id}/preview" => self.api_preview_attachment(&r),
+            "GET /account" => self.page_account(&r),
+            "POST /account/password" => self.page_change_password(r).await,
+            "GET /delivery-test" => self.page_delivery_test(),
+            "GET /v1/items/ZGVsaXZlcnktdGVzdC0wMQ" => self.api_delivery_item(&r),
             _ => not_found(),
         }
     }

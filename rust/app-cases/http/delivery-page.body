@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
+  <title>Android delivery test - Selfpush</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/delivery-test.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow"><a href="/">Selfpush</a> / Test</p>
+      <h1>Android delivery test</h1>
+      <p class="intro">Check whether a push wakes the test app and it fetches a synthetic item.</p>
+    </header>
+    <section aria-labelledby="setup">
+      <h2 id="setup">Set up the phone</h2>
+      <ol>
+        <li>Install the updated delivery spike app and a distributor such as ntfy.</li>
+        <li>In the spike app, use <code id="relay-origin">this website's base address</code> as the relay URL.</li>
+        <li>Use the public test token <code>selfpush-delivery-spike-test-token-not-secret</code>, then save.</li>
+        <li>Select the distributor and register. Allow notifications.</li>
+        <li>Copy the push endpoint from the app and paste it below.</li>
+      </ol>
+      <p>This test token is public and does not protect data. The test item is fixed and contains no personal information.</p>
+    </section>
+    <section aria-labelledby="send-heading">
+      <h2 id="send-heading">Send a test push</h2>
+      <form id="delivery-form" data-item-id="ZGVsaXZlcnktdGVzdC0wMQ" method="post" action="/delivery-test">
+        <label for="endpoint">Push endpoint</label>
+        <p id="endpoint-help" class="help">Keep this URL private. Your browser sends the test hint directly to the HTTPS distributor; Selfpush does not store the endpoint.</p>
+        <input id="endpoint" name="endpoint" type="url" required maxlength="2048"
+          placeholder="https://..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"
+          enterkeyhint="send" aria-describedby="endpoint-help">
+        <button type="submit">Send test push</button>
+        <p id="delivery-status" class="status" role="status" aria-live="polite"></p>
+      </form>
+      <noscript><p>JavaScript is required to send the test push.</p></noscript>
+      <p>After sending, look for a notification titled <strong>Fetched from relay: Delivery check</strong>.
+        Reopen the app to refresh its last event and fetched item.</p>
+    </section>
+  </main>
+</body>
+</html>

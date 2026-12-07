@@ -292,3 +292,8 @@ pub fn valid_utf8_lossless(b: &[u8]) -> String {
     }
     out
 }
+
+/// `subtle.ConstantTimeCompare(a, b) == 1`.
+pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}

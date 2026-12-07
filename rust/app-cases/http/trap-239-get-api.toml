@@ -1,10 +1,9 @@
 [request]
 method = "GET"
-path = "/api/v1/attachments/h%C3%A9llo%20w%C3%B6rld/content"
+path = "/api/v1/uploads/h%C3%A9llo%20w%C3%B6rld"
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"
-If-None-Match = '"5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03"'
 
 [response]
 status = 404

@@ -14,7 +14,7 @@ CREATE TABLE users (
 		created_at INTEGER NOT NULL,
 		updated_at INTEGER NOT NULL
 	, disabled_at INTEGER) STRICT;
-INSERT INTO users VALUES('3WDJJZBYFFHOKMWKBOXYXM62CQ','admin','$argon2id$v=19$m=65536,t=3,p=4$z+k5y7Al3odLIKEDb++A5w$xNDtte4HjBGs72RuwUQRDMvbd7Kgv0/X+qVwC44KJcQ',1,1796667402,1796667402,NULL);
+INSERT INTO users VALUES('3WDJJZBYFFHOKMWKBOXYXM62CQ','admin','$argon2id$v=19$m=65536,t=3,p=4$[..]',1,1796667402,[..],NULL);
 CREATE TABLE sessions (
 		token_hash BLOB PRIMARY KEY NOT NULL,
 		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -78,7 +78,7 @@ INSERT INTO events VALUES(2,'3WDJJZBYFFHOKMWKBOXYXM62CQ','push.created','fixture
 INSERT INTO events VALUES(3,'3WDJJZBYFFHOKMWKBOXYXM62CQ','push.created','fixturePushGone0000001',[..]);
 INSERT INTO events VALUES(4,'3WDJJZBYFFHOKMWKBOXYXM62CQ','push.created','[..]);
 INSERT INTO events VALUES(5,'3WDJJZBYFFHOKMWKBOXYXM62CQ','push.created','[..]);
-INSERT INTO events VALUES(6,'3WDJJZBYFFHOKMWKBOXYXM62CQ','push.created','[..]',[..]);
+INSERT INTO events VALUES(6,'3WDJJZBYFFHOKMWKBOXYXM62CQ','push.created','[..]);
 CREATE TABLE idempotency_keys (
 		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 		operation TEXT NOT NULL,
@@ -90,7 +90,7 @@ CREATE TABLE idempotency_keys (
 	) STRICT;
 INSERT INTO idempotency_keys VALUES('3WDJJZBYFFHOKMWKBOXYXM62CQ','push.create','f1',x'0ab76b93db7deabdfedd511f64af874c21992a892c4971b3e237df11096a7bc9','[..]);
 INSERT INTO idempotency_keys VALUES('3WDJJZBYFFHOKMWKBOXYXM62CQ','push.create','k1',x'f44083555131dc0d2ca20c30a4c6cc619b4aee443517f68c8676ff890509147f','[..]);
-INSERT INTO idempotency_keys VALUES('3WDJJZBYFFHOKMWKBOXYXM62CQ','push.create','mp-k6',x'[..]','[..]',[..]);
+INSERT INTO idempotency_keys VALUES('3WDJJZBYFFHOKMWKBOXYXM62CQ','push.create','mp-k6',x'[..]);
 CREATE TABLE invites (
 		id TEXT PRIMARY KEY NOT NULL,
 		kind TEXT NOT NULL CHECK (kind IN ('password', 'link')),
@@ -114,6 +114,7 @@ CREATE TABLE audit_log (
 		remote TEXT NOT NULL
 	) STRICT;
 INSERT INTO audit_log VALUES(1,1796667402,'','operator','account.create','3WDJJZBYFFHOKMWKBOXYXM62CQ','admin','operator setup code; administrator','127.0.0.1');
+INSERT INTO audit_log VALUES(2,[..],'3WDJJZBYFFHOKMWKBOXYXM62CQ','admin','account.password.change','3WDJJZBYFFHOKMWKBOXYXM62CQ','admin','','127.0.0.1');
 CREATE TABLE uploads (
 		id TEXT PRIMARY KEY NOT NULL,
 		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -132,7 +133,7 @@ INSERT INTO uploads VALUES('fixtureUploadComplet01','3WDJJZBYFFHOKMWKBOXYXM62CQ'
 INSERT INTO uploads VALUES('fixtureAttachPng000001','3WDJJZBYFFHOKMWKBOXYXM62CQ','KALVAS3W4WULCLPWIBA25TLFFI','dot.png','image/png',70,'6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0','attached',[..]);
 INSERT INTO uploads VALUES('fixtureAttachText00001','3WDJJZBYFFHOKMWKBOXYXM62CQ','KALVAS3W4WULCLPWIBA25TLFFI','notes.txt','text/plain',6,'5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03','attached',[..]);
 INSERT INTO uploads VALUES('fixtureAttachGone00001','3WDJJZBYFFHOKMWKBOXYXM62CQ','KALVAS3W4WULCLPWIBA25TLFFI','old.txt','text/plain',6,'5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03','expired',[..]);
-INSERT INTO uploads VALUES('[..]);
+INSERT INTO uploads VALUES('[..]','3WDJJZBYFFHOKMWKBOXYXM62CQ','','pic.png','image/png',7,'84b43f6d79a9335d09ab13942419200d2c4b53d3af709ad403a021b617a89701','attached',[..]);
 CREATE TABLE device_crypto_keys (
 		device_id TEXT PRIMARY KEY NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
 		encryption_public_key BLOB NOT NULL CHECK (length(encryption_public_key) = 32),
@@ -204,7 +205,7 @@ INSERT INTO pushes VALUES(6,'[..],NULL);
 PRAGMA writable_schema=ON;
 CREATE TABLE IF NOT EXISTS sqlite_sequence(name,seq);
 DELETE FROM sqlite_sequence;
-INSERT INTO sqlite_sequence VALUES('audit_log',1);
+INSERT INTO sqlite_sequence VALUES('audit_log',2);
 INSERT INTO sqlite_sequence VALUES('pushes',6);
 INSERT INTO sqlite_sequence VALUES('events',6);
 CREATE INDEX sessions_user_id ON sessions(user_id);

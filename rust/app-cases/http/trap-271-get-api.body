@@ -1,2 +1,1 @@
-<a href="/api/pushes">Temporary Redirect</a>.
-
+{"error":{"code":"NOT_FOUND","message":"Attachment not found"}}

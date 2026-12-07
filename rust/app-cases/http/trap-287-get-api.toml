@@ -3,9 +3,7 @@ method = "GET"
 path = "/api/v1/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs"
 
 [request.headers]
-Authorization = "Bearer fixture-phone-token"
-Origin = "moz-extension://abc"
-Sec-Fetch-Site = "cross-site"
+Authorization = "Bearer wrong-token"
 
 [response]
 status = 404

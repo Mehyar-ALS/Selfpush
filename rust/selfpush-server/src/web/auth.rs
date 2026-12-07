@@ -376,7 +376,11 @@ impl App {
     }
 
     /// Go's `authenticate`: equal work for unknown and disabled users.
-    async fn authenticate(&self, username: &str, password: &str) -> Result<Option<User>, String> {
+    pub(super) async fn authenticate(
+        &self,
+        username: &str,
+        password: &str,
+    ) -> Result<Option<User>, String> {
         let row = self
             .db()
             .query_row(

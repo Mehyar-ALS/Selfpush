@@ -1,12 +1,12 @@
 [request]
 method = "GET"
-path = "/api/v1/events?cursor=h%C3%A9llo%20w%C3%B6rld"
+path = "/api/v1/h%C3%A9llo%20w%C3%B6rld/fixtureAttachPng000001/preview"
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"
 
 [response]
-status = 400
+status = 404
 optional_headers = []
 
 [response.headers]

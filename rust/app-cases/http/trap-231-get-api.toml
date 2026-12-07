@@ -1,6 +1,6 @@
 [request]
 method = "GET"
-path = "/api/e%CC%81/pushes"
+path = "/api/v1/"
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"

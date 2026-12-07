@@ -1,0 +1,15 @@
+[request]
+method = "GET"
+path = "/v1/items/ZGVsaXZlcnktdGVzdC0wMQ"
+
+[response]
+status = 401
+optional_headers = []
+
+[response.headers]
+cache-control = "no-store"
+content-security-policy = "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+content-type = "application/json"
+referrer-policy = "no-referrer"
+www-authenticate = 'Bearer realm="delivery-test"'
+x-content-type-options = "nosniff"

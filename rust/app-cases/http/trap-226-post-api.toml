@@ -1,10 +1,9 @@
 [request]
 method = "POST"
-path = "/api/v1/uploads/h%C3%A9llo%20w%C3%B6rld/completion"
-body = '{"sha256": "5891B5B522D5DF086D0FF0B110FBD9D21BB4FC7163AF34D08286A2E846F6BE03"}'
+path = "/api/v1/enrollments/h%C3%A9llo%20w%C3%B6rld"
+body = '{"key": "NOPE", "name": "X"}'
 
 [request.headers]
-Authorization = "Bearer fixture-phone-token"
 Content-Type = "application/json"
 
 [response]

@@ -13,7 +13,7 @@ CREATE TABLE users (
 		created_at INTEGER NOT NULL,
 		updated_at INTEGER NOT NULL
 	, disabled_at INTEGER) STRICT;
-INSERT INTO users VALUES('3WDJJZBYFFHOKMWKBOXYXM62CQ','admin','$argon2id$v=19$m=65536,t=3,p=4$z+k5y7Al3odLIKEDb++A5w$xNDtte4HjBGs72RuwUQRDMvbd7Kgv0/X+qVwC44KJcQ',1,1796667402,1796667402,NULL);
+INSERT INTO users VALUES('3WDJJZBYFFHOKMWKBOXYXM62CQ','admin','$argon2id$v=19$m=65536,t=3,p=4$[..]',1,1796667402,[..],NULL);
 CREATE TABLE sessions (
 		token_hash BLOB PRIMARY KEY NOT NULL,
 		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -110,6 +110,7 @@ CREATE TABLE audit_log (
 		remote TEXT NOT NULL
 	) STRICT;
 INSERT INTO audit_log VALUES(1,1796667402,'','operator','account.create','3WDJJZBYFFHOKMWKBOXYXM62CQ','admin','operator setup code; administrator','127.0.0.1');
+INSERT INTO audit_log VALUES(2,[..],'3WDJJZBYFFHOKMWKBOXYXM62CQ','admin','account.password.change','3WDJJZBYFFHOKMWKBOXYXM62CQ','admin','','127.0.0.1');
 CREATE TABLE uploads (
 		id TEXT PRIMARY KEY NOT NULL,
 		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -198,7 +199,7 @@ INSERT INTO pushes VALUES(5,'[..],NULL);
 PRAGMA writable_schema=ON;
 CREATE TABLE IF NOT EXISTS sqlite_sequence(name,seq);
 DELETE FROM sqlite_sequence;
-INSERT INTO sqlite_sequence VALUES('audit_log',1);
+INSERT INTO sqlite_sequence VALUES('audit_log',2);
 INSERT INTO sqlite_sequence VALUES('pushes',5);
 INSERT INTO sqlite_sequence VALUES('events',5);
 CREATE INDEX sessions_user_id ON sessions(user_id);

@@ -1,12 +1,11 @@
 [request]
 method = "POST"
 path = "/api/v1/h%C3%A9llo%20w%C3%B6rld"
-body = '{"type": "file", "title": "Hello", "upload_id": "fixtureUploadComplet01", "all_devices": true}'
+body = '{"file_name": "x", "media_type": "nonsense", "size": 0}'
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"
 Content-Type = "application/json"
-Idempotency-Key = "f1"
 
 [response]
 status = 404

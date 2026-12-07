@@ -140,6 +140,7 @@
     <section aria-labelledby="audit">
       <h2 id="audit">Audit log</h2>
       <ul class="recipients">
+        <li>[..] UTC: <span>admin</span> account.password.change admin from 127.0.0.1</li>
         <li>[..] UTC: <span>operator</span> account.create admin (operator setup code; administrator) from 127.0.0.1</li>
       </ul>
       <p class="help">The 100 most recent entries. Entries are kept for 400 days.</p>
