@@ -17,3 +17,21 @@ Status: accepted (2026-12-07)
 Context: the ledger cannot prove these families complete (`export`: partial, 5 listed, 2 not listed; `command`: unknown, 0 listed, 2 not listed; `flag`: unknown, 0 listed, 2 not listed; `route`: unknown, 0 listed, 2 not listed; `env`: unknown, 0 listed, 2 not listed; `error-path`: partial, 23 listed, 2 not listed)
 Decision: attested by a person, because Every route answers in Rust with fallback rate 0 over 477 replayed cases; app healthcheck is the only command and is ported; the server takes no flags; rust/fixture/startup-compare.py covers every APP_* setting and startup error; exports are internal entry points the binary replaces
 Consequences: `app lift` accepts the family as it is listed today; the attestation stops holding as soon as the ledger of the family changes, and a new one is then needed
+
+## ADR-004: Lift to a pure Rust app
+Status: accepted (2026-12-07)
+Context: `rust-anything app lift` passed on 2026-12-07. All 477 recorded cases pass against `rust/app/target/debug/selfpush`, with 0 fallbacks.
+Decision: `rust/app` no longer starts or proxies to the Go server. `rust/app` (binary `selfpush`) and `rust/selfpush-server` (binary `selfpush-rs`) share `selfpush_server::port::cli`. The lift removes the Go bridge (`rust/selfpush-server/go` and `src/wire.rs`). The server code now lives under `src/port/` (`port::web` and `port::cli`) because the lift keeps only `pub mod port` in `lib.rs`.
+Consequences: To keep up with Go, run `rust-anything app drift`, record again, and port each change. The Go server remains the reference until the owner decides to cut over.
+
+## ADR-005: The app binary reads PORT
+Status: accepted (2026-12-07)
+Context: The lift and replay start `rust/app` with only `PORT` set. The Go server ignores `PORT`.
+Decision: In `rust/app` only, when `APP_LISTEN_ADDR` is unset and `PORT` is set, the listen address becomes `127.0.0.1:PORT`. If `APP_PUBLIC_URL` is unset, it defaults to `http://127.0.0.1:PORT`. `selfpush-rs` does not use this behavior.
+Consequences: This differs from Go. Production setups must set `APP_LISTEN_ADDR`; the container already does. Alternatively, use `selfpush-rs`, which behaves exactly like Go.
+
+## ADR-006: Web assets are a copy in the crate
+Status: accepted (2026-12-07)
+Context: `rust/selfpush-server/web` was a symlink to `internal/app/web`. The lift builds a copy of the repository without that symlink, so the embedded templates, CSS, and scripts were missing.
+Decision: `rust/selfpush-server/web` is a real copy of `internal/app/web`. The 19 files matched on 2026-12-07.
+Consequences: Copy changes from `internal/app/web` to `rust/selfpush-server/web`. Run `diff -r internal/app/web rust/selfpush-server/web` to find drift. `app drift` replays also catch changed pages.
