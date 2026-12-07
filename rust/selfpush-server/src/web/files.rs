@@ -2,7 +2,6 @@
 //! ETag, so only `If-Match: *`, `If-None-Match: *` and byte ranges change the
 //! answer. Ported from net/http/fs.go.
 
-use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 
@@ -41,6 +40,12 @@ pub static ASSETS: &[Asset] = &[
         content_type: "text/javascript; charset=utf-8",
         body: include_bytes!("../../web/code.js"),
         needs_login: true,
+    },
+    Asset {
+        path: "/delivery-test.js",
+        content_type: "text/javascript; charset=utf-8",
+        body: include_bytes!("../../web/delivery-test.js"),
+        needs_login: false,
     },
 ];
 
@@ -204,9 +209,8 @@ fn boundary() -> String {
 }
 
 /// Answers `req` with `asset` as Go's `serveContent` would.
-pub fn serve(req: &Request, asset: &Asset) -> Response {
-    let rh = req.headers();
-    let get_or_head = req.method() == Method::GET || req.method() == Method::HEAD;
+pub fn serve(method: &Method, rh: &HeaderMap, asset: &Asset) -> Response {
+    let get_or_head = method == Method::GET || method == Method::HEAD;
     let mut h = HeaderMap::new();
     h.insert(
         header::CONTENT_TYPE,
@@ -291,7 +295,7 @@ pub fn serve(req: &Request, asset: &Asset) -> Response {
     };
     h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     h.insert(header::CONTENT_LENGTH, value(&body.len().to_string()));
-    let body = if req.method() == Method::HEAD {
+    let body = if method == Method::HEAD {
         Vec::new()
     } else {
         body

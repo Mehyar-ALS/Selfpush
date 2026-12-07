@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use axum::Router;
 use axum::extract::{Request, State};
 use axum::response::Response;
-use axum::routing::get;
 
 use crate::original::{self, Original};
 
@@ -17,62 +16,12 @@ fn sent_to_original(unit: &str) -> bool {
 }
 
 pub fn router() -> Router<Original> {
-    Router::new()
-        .route("/app.js", get(route_4).fallback(original::proxy))
-        .route("/code.js", get(route_6).fallback(original::proxy))
-        .route("/favicon.ico", get(route_2).fallback(original::proxy))
-        .route("/healthz", get(route_0).fallback(original::proxy))
-        .route("/inbox.js", get(route_5).fallback(original::proxy))
-        .route("/readyz", get(route_1).fallback(original::proxy))
-        .route("/style.css", get(route_3).fallback(original::proxy))
-        .fallback(original::proxy)
+    Router::new().fallback(fallback)
 }
 
-async fn route_0(State(original): State<Original>, req: Request) -> Response {
+async fn fallback(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("SELFPUSH_SERVER") {
         return original::proxy(State(original), req).await;
     }
-    selfpush_server::handle("GET /healthz", HashMap::new(), req).await
-}
-
-async fn route_1(State(original): State<Original>, req: Request) -> Response {
-    if sent_to_original("SELFPUSH_SERVER") {
-        return original::proxy(State(original), req).await;
-    }
-    selfpush_server::handle("GET /readyz", HashMap::new(), req).await
-}
-
-async fn route_2(State(original): State<Original>, req: Request) -> Response {
-    if sent_to_original("SELFPUSH_SERVER") {
-        return original::proxy(State(original), req).await;
-    }
-    selfpush_server::handle("GET /favicon.ico", HashMap::new(), req).await
-}
-
-async fn route_3(State(original): State<Original>, req: Request) -> Response {
-    if sent_to_original("SELFPUSH_SERVER") {
-        return original::proxy(State(original), req).await;
-    }
-    selfpush_server::handle("GET /style.css", HashMap::new(), req).await
-}
-
-async fn route_4(State(original): State<Original>, req: Request) -> Response {
-    if sent_to_original("SELFPUSH_SERVER") {
-        return original::proxy(State(original), req).await;
-    }
-    selfpush_server::handle("GET /app.js", HashMap::new(), req).await
-}
-
-async fn route_5(State(original): State<Original>, req: Request) -> Response {
-    if sent_to_original("SELFPUSH_SERVER") {
-        return original::proxy(State(original), req).await;
-    }
-    selfpush_server::handle("GET /inbox.js", HashMap::new(), req).await
-}
-
-async fn route_6(State(original): State<Original>, req: Request) -> Response {
-    if sent_to_original("SELFPUSH_SERVER") {
-        return original::proxy(State(original), req).await;
-    }
-    selfpush_server::handle("GET /code.js", HashMap::new(), req).await
+    selfpush_server::handle("*", HashMap::new(), req).await
 }

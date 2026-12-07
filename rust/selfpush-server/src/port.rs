@@ -6,8 +6,8 @@
 pub fn validate_listen_addr(addr: String) -> Result<(), String> {
     let (host, port) = split_host_port(&addr)
         .map_err(|e| format!("APP_LISTEN_ADDR must be an IP address and port: {e}"))?;
-    let valid =
-        atoi(port).is_some_and(|n| (1..=65535).contains(&n)) && (host.is_empty() || parse_ip(host));
+    let valid = go_atoi(port).is_some_and(|n| (1..=65535).contains(&n))
+        && (host.is_empty() || parse_ip(host));
     if valid {
         Ok(())
     } else {
@@ -19,7 +19,7 @@ pub fn validate_listen_addr(addr: String) -> Result<(), String> {
 }
 
 /// Go's `net.SplitHostPort`, with its `AddrError` text.
-fn split_host_port(hostport: &str) -> Result<(&str, &str), String> {
+pub fn split_host_port(hostport: &str) -> Result<(&str, &str), String> {
     let err = |why: &str| {
         if hostport.is_empty() {
             why.to_string()
@@ -65,7 +65,7 @@ fn split_host_port(hostport: &str) -> Result<(&str, &str), String> {
 }
 
 /// Go's `strconv.Atoi`: an optional sign and decimal digits, within 64 bits.
-fn atoi(s: &str) -> Option<i64> {
+pub fn go_atoi(s: &str) -> Option<i64> {
     let digits = s.strip_prefix(['+', '-']).unwrap_or(s);
     if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) {
         return None;

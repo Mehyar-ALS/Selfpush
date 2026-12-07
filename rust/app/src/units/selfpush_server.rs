@@ -1,27 +1,36 @@
-//! Glue from the front door to `selfpush-server`'s HTTP handlers.
+//! Glue from the front door to `selfpush-server`: every request goes to the
+//! Rust server, which hands back the ones it does not answer yet.
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use axum::extract::{Request, State};
 use axum::response::Response;
-use selfpush_server::web::{self, Server};
+use selfpush_server::web::{self, Answer, App};
 
-/// The settings and database, opened on first use (the original creates the database at start).
-fn server() -> Option<Server> {
-    static SERVER: OnceLock<Result<Server, String>> = OnceLock::new();
-    SERVER.get_or_init(Server::from_env).as_ref().ok().cloned()
+use crate::ORIGINAL;
+use crate::original;
+
+/// The Rust server, started on first use: the original has set up the data
+/// directory by then.
+fn app() -> Option<Arc<App>> {
+    static APP: OnceLock<Result<Arc<App>, String>> = OnceLock::new();
+    APP.get_or_init(|| App::from_env("dev").inspect_err(|e| eprintln!("selfpush-server: {e}")))
+        .as_ref()
+        .ok()
+        .cloned()
 }
 
-/// `route` is the route as wired (`GET /users/{id}`, or `*`), `params` its path parameters.
-pub async fn handle(route: &str, _params: HashMap<String, String>, req: Request) -> Response {
-    match route {
-        "GET /healthz" => web::healthz().await,
-        "GET /favicon.ico" => web::favicon().await,
-        _ => match server() {
-            Some(s) if route == "GET /readyz" => web::readyz(State(s)).await,
-            Some(s) => web::asset(State(s), req).await,
-            None => web::unavailable(),
+/// `route` is the route as wired (`*` here), `params` its path parameters.
+pub async fn handle(_route: &str, _params: HashMap<String, String>, req: Request) -> Response {
+    let Some(app) = app() else {
+        return web::not_found();
+    };
+    match app.serve(req).await {
+        Answer::Done(res) => res,
+        Answer::Original(req) => match ORIGINAL.get() {
+            Some(o) => original::proxy(State(o.clone()), req).await,
+            None => web::not_found(),
         },
     }
 }

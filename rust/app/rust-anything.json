@@ -9,13 +9,7 @@
       "path": "../selfpush-server",
       "commands": [],
       "routes": [
-        "GET /healthz",
-        "GET /readyz",
-        "GET /favicon.ico",
-        "GET /style.css",
-        "GET /app.js",
-        "GET /inbox.js",
-        "GET /code.js"
+        "*"
       ],
       "switch": "RUST_ANYTHING_UNIT_SELFPUSH_SERVER"
     }
