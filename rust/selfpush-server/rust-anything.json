@@ -1,0 +1,60 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "internal/app/",
+  "language": "go",
+  "kind": "ffi",
+  "crate_name": "selfpush-server",
+  "exports": [
+    {
+      "name": "ValidateListenAddr",
+      "file": "internal/app/config.go",
+      "line": 209,
+      "params": [
+        {
+          "name": "addr",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "void",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(error)",
+      "prototype": "func ValidateListenAddr(addr string) error"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "NewAuth",
+      "file": "internal/app/auth.go",
+      "line": 94,
+      "reason": "uses `context.Context` from another package"
+    },
+    {
+      "name": "LoadConfig",
+      "file": "internal/app/config.go",
+      "line": 55,
+      "reason": "takes or returns a function"
+    },
+    {
+      "name": "Handler",
+      "file": "internal/app/http.go",
+      "line": 21,
+      "reason": "takes or returns a pointer (`*sql.DB`)"
+    },
+    {
+      "name": "OpenStore",
+      "file": "internal/app/store.go",
+      "line": 299,
+      "reason": "uses `context.Context` from another package"
+    }
+  ],
+  "messages": true,
+  "end_state": "replace"
+}

@@ -1,1 +1,1 @@
-{"error":{"code":"FORBIDDEN","message":"Only the device itself can ask what waits for it"}}
+{"error":{"code":"INVALID_REQUEST","message":"limit must be between 1 and 100"}}

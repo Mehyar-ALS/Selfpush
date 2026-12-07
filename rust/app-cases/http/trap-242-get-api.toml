@@ -1,6 +1,6 @@
 [request]
 method = "GET"
-path = "/api/%E6%97%A5%E6%9C%AC%E8%AA%9E/crypto/envelopes"
+path = "/api/%E6%97%A5%E6%9C%AC%E8%AA%9E/pushes?limit=5"
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"

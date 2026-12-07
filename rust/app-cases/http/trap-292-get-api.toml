@@ -1,9 +1,9 @@
 [request]
 method = "GET"
-path = "/api/%C4%B1l%C4%B1k%20%C4%B1rmak/me"
+path = "/api/v1/%E6%97%A5%E6%9C%AC%E8%AA%9E/roster"
 
 [request.headers]
-Cookie = "selfpush_session=fixture-session-token"
+Authorization = "Bearer fixture-phone-token"
 
 [response]
 status = 404

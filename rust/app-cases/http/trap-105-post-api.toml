@@ -1,14 +1,15 @@
 [request]
 method = "POST"
-path = "/api/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/pushes"
-body = '{"type": "link", "url": "javascript:alert(1)", "all_devices": true}'
+path = "/api/v1/pushes"
+body = '{"n":9007199254740993,"f":1e21,"t":0.1,"neg":-7}'
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"
 Content-Type = "application/json"
+Idempotency-Key = "k1"
 
 [response]
-status = 404
+status = 400
 optional_headers = []
 
 [response.headers]

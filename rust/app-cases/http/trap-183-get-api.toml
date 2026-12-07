@@ -1,9 +1,9 @@
 [request]
 method = "GET"
-path = "/api/v1/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs?cursor=x"
+path = "/api/e%CC%81/me"
 
 [request.headers]
-Authorization = "Bearer fixture-phone-token"
+Cookie = "selfpush_session=fixture-session-token"
 
 [response]
 status = 404

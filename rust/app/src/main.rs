@@ -10,7 +10,16 @@ use original::shutdown_signal;
 async fn main() {
     original::report_fallbacks();
     let original = original::Original::start().await;
-    let app = units::router().with_state(original.clone());
+    // axum adds `Allow` when a method falls through to the original. The Go
+    // server never sends it: its catch-all route answers every method.
+    let app = axum::Router::new()
+        .fallback_service(units::router().with_state(original.clone()))
+        .layer(axum::middleware::map_response(
+            |mut res: axum::response::Response| async move {
+                res.headers_mut().remove(axum::http::header::ALLOW);
+                res
+            },
+        ));
     let port = std::env::var("PORT")
         .ok()
         .and_then(|p| p.parse().ok())

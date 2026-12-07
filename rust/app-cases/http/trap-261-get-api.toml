@@ -1,9 +1,9 @@
 [request]
 method = "GET"
-path = "/api/%E6%97%A5%E6%9C%AC%E8%AA%9E/events?cursor=x"
+path = "/api/v1/%C4%B0stanbul"
 
 [request.headers]
-Authorization = "Bearer fixture-phone-token"
+Cookie = "selfpush_session=fixture-session-token"
 
 [response]
 status = 404

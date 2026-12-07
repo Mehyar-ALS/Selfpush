@@ -71,7 +71,7 @@ CREATE TABLE events (
 		push_id TEXT NOT NULL REFERENCES pushes(id) ON DELETE CASCADE,
 		created_at INTEGER NOT NULL
 	) STRICT;
-INSERT INTO events VALUES(1,'D7YDISW4DVOU6O6FXWVFYB7RXG','push.created','[..]',[..]);
+INSERT INTO events VALUES(1,'D7YDISW4DVOU6O6FXWVFYB7RXG','push.created','[..]);
 CREATE TABLE idempotency_keys (
 		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 		operation TEXT NOT NULL,
@@ -81,7 +81,7 @@ CREATE TABLE idempotency_keys (
 		created_at INTEGER NOT NULL,
 		PRIMARY KEY (user_id, operation, key)
 	) STRICT;
-INSERT INTO idempotency_keys VALUES('D7YDISW4DVOU6O6FXWVFYB7RXG','push.create','k1',x'f44083555131dc0d2ca20c30a4c6cc619b4aee443517f68c8676ff890509147f','[..]',[..]);
+INSERT INTO idempotency_keys VALUES('D7YDISW4DVOU6O6FXWVFYB7RXG','push.create','k1',x'f44083555131dc0d2ca20c30a4c6cc619b4aee443517f68c8676ff890509147f','[..]);
 CREATE TABLE invites (
 		id TEXT PRIMARY KEY NOT NULL,
 		kind TEXT NOT NULL CHECK (kind IN ('password', 'link')),
@@ -180,7 +180,7 @@ CREATE TABLE IF NOT EXISTS "pushes" (
 			CHECK ((type = 'file') = (attachment_id IS NOT NULL)),
 		created_at INTEGER NOT NULL
 	, deleted_at INTEGER) STRICT;
-INSERT INTO pushes VALUES(1,'[..]','D7YDISW4DVOU6O6FXWVFYB7RXG','device','2KK4GG5TTHKMTEBQPAP4OIADRU',NULL,'note','Hi','héllo 👋',NULL,NULL,[..],NULL);
+INSERT INTO pushes VALUES(1,'[..],NULL);
 PRAGMA writable_schema=ON;
 CREATE TABLE IF NOT EXISTS sqlite_sequence(name,seq);
 DELETE FROM sqlite_sequence;

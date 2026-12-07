@@ -1,9 +1,10 @@
 [request]
 method = "POST"
-path = "/api/v1/h%C3%A9llo%20w%C3%B6rld/exchange"
-body = '{"key": "NOPE", "name": "X"}'
+path = "/api/v1/h%C3%A9llo%20w%C3%B6rld"
+body = '{"name": "a.txt", "size": -1}'
 
 [request.headers]
+Authorization = "Bearer fixture-phone-token"
 Content-Type = "application/json"
 
 [response]

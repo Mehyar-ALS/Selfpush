@@ -61,3 +61,20 @@
 {"name": "account-password-bad", "method": "POST", "path": "/account/password", "headers": {"Cookie": "selfpush_session=fixture-session-token", "Content-Type": "application/x-www-form-urlencoded"}, "body": "current=nope&password=newpass123&confirm=newpass123"}
 {"name": "logout", "method": "POST", "path": "/logout", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
 {"name": "me-after-logout", "method": "GET", "path": "/api/v1/me", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "head-style", "method": "HEAD", "path": "/style.css", "headers": {}}
+{"name": "range-first-10", "method": "GET", "path": "/style.css", "headers": {"Range": "bytes=0-9"}}
+{"name": "range-suffix", "method": "GET", "path": "/style.css", "headers": {"Range": "bytes=-5"}}
+{"name": "range-open", "method": "GET", "path": "/code.js", "headers": {"Range": "bytes=10-"}}
+{"name": "range-past-end", "method": "GET", "path": "/style.css", "headers": {"Range": "bytes=999999-"}}
+{"name": "range-invalid", "method": "GET", "path": "/style.css", "headers": {"Range": "bytes=x-y"}}
+{"name": "range-not-bytes", "method": "GET", "path": "/style.css", "headers": {"Range": "items=0-1"}}
+{"name": "range-multi", "method": "GET", "path": "/app.js", "headers": {"Range": "bytes=0-1,4-5"}}
+{"name": "range-if-range", "method": "GET", "path": "/style.css", "headers": {"Range": "bytes=0-9", "If-Range": "\"abc\""}}
+{"name": "if-none-match-star", "method": "GET", "path": "/style.css", "headers": {"If-None-Match": "*"}}
+{"name": "if-none-match-tag", "method": "GET", "path": "/style.css", "headers": {"If-None-Match": "\"abc\""}}
+{"name": "if-match-tag", "method": "GET", "path": "/style.css", "headers": {"If-Match": "\"abc\""}}
+{"name": "if-match-star", "method": "GET", "path": "/style.css", "headers": {"If-Match": "*"}}
+{"name": "healthz-post", "method": "POST", "path": "/healthz", "headers": {}}
+{"name": "healthz-head", "method": "HEAD", "path": "/healthz", "headers": {}}
+{"name": "healthz-query", "method": "GET", "path": "/healthz?x=1", "headers": {}}
+{"name": "healthz-slash", "method": "GET", "path": "/healthz/", "headers": {}}

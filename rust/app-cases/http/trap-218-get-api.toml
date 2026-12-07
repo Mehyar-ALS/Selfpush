@@ -1,6 +1,6 @@
 [request]
 method = "GET"
-path = "/api/%C4%B0stanbul/devices"
+path = "/api/v1/e%CC%81"
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"

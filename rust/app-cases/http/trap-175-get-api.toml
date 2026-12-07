@@ -1,9 +1,11 @@
 [request]
 method = "GET"
-path = "/api/e%CC%81/me"
+path = "/api/v1/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs"
 
 [request.headers]
-Cookie = "selfpush_session=fixture-session-token"
+Authorization = "Bearer fixture-phone-token"
+Origin = "moz-extension://abc"
+Sec-Fetch-Site = "cross-site"
 
 [response]
 status = 404

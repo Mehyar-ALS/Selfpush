@@ -1,12 +1,12 @@
 [request]
 method = "GET"
-path = "/api/v1/events?cursor=2147483648"
+path = "/api/e%CC%81/me"
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"
 
 [response]
-status = 410
+status = 404
 optional_headers = []
 
 [response.headers]

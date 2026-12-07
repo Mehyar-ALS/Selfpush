@@ -1,12 +1,12 @@
 [request]
 method = "GET"
-path = "/api/%E6%97%A5%E6%9C%AC%E8%AA%9E/pushes?limit=5"
+path = "/api/v1/events?cursor=%F0%9F%91%8D%F0%9F%8F%BD%20thumbs"
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"
 
 [response]
-status = 404
+status = 400
 optional_headers = []
 
 [response.headers]

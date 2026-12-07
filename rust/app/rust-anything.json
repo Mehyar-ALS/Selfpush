@@ -2,7 +2,24 @@
   "schema": "rust-anything/front-door@1",
   "name": "selfpush",
   "commands": [],
-  "units": [],
+  "units": [
+    {
+      "name": "selfpush-server",
+      "crate": "selfpush-server",
+      "path": "../selfpush-server",
+      "commands": [],
+      "routes": [
+        "GET /healthz",
+        "GET /readyz",
+        "GET /favicon.ico",
+        "GET /style.css",
+        "GET /app.js",
+        "GET /inbox.js",
+        "GET /code.js"
+      ],
+      "switch": "RUST_ANYTHING_UNIT_SELFPUSH_SERVER"
+    }
+  ],
   "kind": "http",
   "routes": [
     "POST /account/password",

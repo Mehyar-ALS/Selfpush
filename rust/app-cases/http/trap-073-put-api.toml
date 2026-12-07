@@ -1,7 +1,7 @@
 [request]
 method = "PUT"
-path = "/api/v1/h%C3%A9llo%20w%C3%B6rld/2KK4GG5TTHKMTEBQPAP4OIADRU/settings"
-body = '{"mirror_notifications": true}'
+path = "/api/v1/h%C3%A9llo%20w%C3%B6rld/2KK4GG5TTHKMTEBQPAP4OIADRU/color"
+body = '{"color": "#047857"}'
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"
