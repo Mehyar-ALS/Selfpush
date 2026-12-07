@@ -75,13 +75,9 @@
               </td>
               <td data-label="Added"><time datetime="{{.AddedAt}}">{{.Added}}</time></td>
               <td data-label="Actions">
-                <details class="action-menu">
-                  <summary>Actions</summary>
-                  <div class="action-panel">
-                    <p>Revoking {{.Name}} stops its access immediately. It must be enrolled again to reconnect.</p>
-                    <form method="post" action="/devices/{{.ID}}/revoke"><button type="submit" class="danger">Confirm revoke</button></form>
-                  </div>
-                </details>
+                <form method="post" action="/devices/{{.ID}}/revoke">
+                  <button type="submit" class="danger">Revoke<span class="visually-hidden"> {{.Name}}</span></button>
+                </form>
               </td>
             </tr>
             {{- end}}
