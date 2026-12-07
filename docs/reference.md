@@ -632,6 +632,16 @@ not a continuous disk-capacity, attachment-integrity, or product-readiness test.
 Storage is never served directly over HTTP. Cross-origin form posts are
 rejected with 403 using Go's `http.CrossOriginProtection`.
 
+Connection limits: a client has 5 seconds to send the request headers (at
+most 16 KiB; more gets `431`), 15 seconds to send the whole request, and the
+server has 15 seconds to write the response. An idle keep-alive connection
+closes after 60 seconds. File transfers are exempt while they keep moving:
+uploads (`PUT /api/v1/uploads/{id}/content` and the inbox form's file) and
+downloads close only after a minute without data, and an upload may then still
+write its response. The live stream has no read limit, and each event must be
+written within 10 seconds. On shutdown, open requests have 10 seconds to
+finish; push hints still being sent are dropped and retried after the restart.
+
 ## Implementation layout
 
 `cmd/server` owns startup, shutdown, and the health-probe command.
