@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{- template "head" .}}
+  <title>Account - {{.Nav.Name}}</title>
+</head>
+<body>
+{{- template "top" .}}
+  <main id="content">
+    <header class="page-head">
+      <h1>Account</h1>
+      <p class="intro">Signed in as <strong>{{.Nav.User.Username}}</strong>{{if .Nav.User.IsAdmin}}, an administrator{{end}}.</p>
+    </header>
+    {{- with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+    {{- if .Changed}}<p class="notice" role="status">Password changed. Your other browser sessions were signed out; your devices keep working.</p>{{end}}
+    <section aria-labelledby="password-heading">
+      <h2 id="password-heading">Password</h2>
+      {{- if not .LocalMode}}
+      <p>This server signs in through Authelia. Change your password there.</p>
+      {{- else if not .HasPassword}}
+      <p>This account has no password yet. Ask whoever runs the server for a password reset.</p>
+      {{- else}}
+      <form method="post" action="/account/password">
+        {{- /* Lets password managers save the new password under the right account. */}}
+        <input type="text" name="username" value="{{.Nav.User.Username}}" autocomplete="username" hidden>
+        <label for="current">Current password</label>
+        <input id="current" name="current" type="password" autocomplete="current-password"
+          enterkeyhint="next" maxlength="256" required>
+        <label for="password">New password</label>
+        <p class="help" id="password-help">At least 8 characters. A passphrase of several random words works well.</p>
+        <input id="password" name="password" type="password" autocomplete="new-password"
+          enterkeyhint="next" minlength="8" maxlength="256" required aria-describedby="password-help">
+        <label for="confirm">Confirm new password</label>
+        <input id="confirm" name="confirm" type="password" autocomplete="new-password"
+          enterkeyhint="go" minlength="8" maxlength="256" required>
+        <button type="submit">Change password</button>
+      </form>
+      <p class="help">Changing it signs out your other browser sessions. Phones and automation tokens keep working.
+        Forgot it? Whoever runs the server can reset it.</p>
+      {{- end}}
+    </section>
+  </main>
+</body>
+</html>

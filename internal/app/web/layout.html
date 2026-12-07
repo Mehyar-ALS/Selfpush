@@ -15,7 +15,7 @@
     <div class="topbar-row">
       <a class="brand" href="/inbox"><span class="brand-mark">{{template "i-send"}}</span><span>{{.Nav.Name}}</span></a>
       {{- with .Nav.Version}}<span class="version" title="Server release">{{.}}</span>{{end}}
-      <span class="identity">{{.Nav.User.Username}}</span>
+      <a class="identity" href="/account"{{if eq .Nav.Tab "account"}} aria-current="page"{{end}} aria-label="Account: {{.Nav.User.Username}}">{{.Nav.User.Username}}</a>
       <form method="post" action="/theme" class="theme-form" aria-label="Color theme">
         <input type="hidden" name="back" value="{{.Nav.Back}}">
         <button type="submit" name="theme" value="auto" aria-pressed="{{if eq .Nav.Theme ""}}true{{else}}false{{end}}" aria-label="Use system theme">{{template "i-monitor"}}<span>Auto</span></button>

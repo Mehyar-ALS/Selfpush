@@ -18,6 +18,7 @@ const (
 	tabDevices    = "devices"
 	tabAutomation = "automation"
 	tabAdmin      = "admin"
+	tabAccount    = "account"
 )
 
 // zoneCookie holds the browser's time zone, set by app.js, so pages show
@@ -102,7 +103,7 @@ func (n navView) ColorScheme() string {
 func (a *Auth) nav(r *http.Request, user *User, tab string) navView {
 	back := r.URL.RequestURI()
 	if r.Method != http.MethodGet {
-		back = map[string]string{tabPushes: "/inbox", tabDevices: "/devices", tabAutomation: "/automation", tabAdmin: "/admin"}[tab]
+		back = map[string]string{tabPushes: "/inbox", tabDevices: "/devices", tabAutomation: "/automation", tabAdmin: "/admin", tabAccount: "/account"}[tab]
 	}
 	link, err := a.linkState(r.Context(), user)
 	if err != nil {

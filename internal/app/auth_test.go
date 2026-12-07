@@ -240,7 +240,7 @@ func TestLoginSessions(t *testing.T) {
 	if w := f.do("GET", "/", nil, first); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/inbox" {
 		t.Fatalf("signed-in home page = %d, want the Pushes tab", w.Code)
 	}
-	if w := f.do("GET", "/inbox", nil, first); !strings.Contains(w.Body.String(), `<span class="identity">admin</span>`) {
+	if w := f.do("GET", "/inbox", nil, first); !strings.Contains(w.Body.String(), `href="/account" aria-label="Account: admin">admin</a>`) {
 		t.Fatal("the top bar must show the signed-in account")
 	}
 

@@ -239,7 +239,10 @@ In `local` mode administrators also create accounts. A new account is never an
 administrator and has no password: the administrator sends its single-use
 setup link (`<APP_PUBLIC_URL>/account/setup#<code>`, valid for 24 hours), and
 its owner chooses a password there. A new code can be issued only while the
-account is unused. Forgotten passwords use the operator reset above, so an
+account is unused. Anyone signed in with a password can change it on the
+**Account** page (`/account`, the username in the top bar) by entering the
+current one; that signs out their other browser sessions but not their devices
+or automation tokens. Forgotten passwords use the operator reset above, so an
 administrator cannot take over someone else's account. Invitation and setup
 codes travel in the URL fragment, which browsers do not send to the server,
 and only their hashes are stored. Administrators cannot disable, sign out
@@ -509,6 +512,8 @@ push endpoint until the network passes the check.
 | `GET /` | Status page with build revision and account state; no settings or secrets |
 | `GET`, `POST /login` | Sign-in page; in local mode the form sets the session cookie and redirects to `/`. In `oidc` mode only `GET` exists and links to Authelia |
 | `POST /logout` | Ends the current session |
+| `GET /account` | The signed-in account: name and, in local mode, the password change form |
+| `POST /account/password` | Local mode only: change the signed-in account's password with the current one; ends its other browser sessions |
 | `GET`, `POST /setup` | Local mode only: first administrator or password reset with the logged one-time code; 404 when none is pending |
 | `GET /auth/oidc/login` | `oidc` mode: redirects to Authelia |
 | `GET /auth/oidc/link` | Local mode with OIDC settings: links the signed-in account to an Authelia identity |
