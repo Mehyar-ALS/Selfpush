@@ -43,6 +43,7 @@ import mby.selfpush.mirroring.MirroringAppsScreen
 import mby.selfpush.mirroring.MirroringScreen
 import mby.selfpush.onboarding.OnboardingScreen
 import mby.selfpush.pairing.PairingScreen
+import mby.selfpush.send.SendScreen
 import mby.selfpush.sms.NewMessageScreen
 import mby.selfpush.sms.SmsListScreen
 import mby.selfpush.sms.SmsPlaceholder
@@ -63,6 +64,10 @@ data object Inbox : NavKey
 
 @Serializable
 data class PushDetail(val id: String) : NavKey
+
+/** Writing a push in the app. */
+@Serializable
+data object NewPush : NavKey
 
 @Serializable
 data object Device : NavKey
@@ -172,7 +177,8 @@ fun SelfpushNavDisplay(
     val listDetail = rememberListDetailSceneStrategy<NavKey>(directive = directive)
     // A conversation on a phone takes the whole screen, like a messaging app; the keyboard sits under the reply box.
     val navigation = rememberNavigationSuiteScaffoldState()
-    val hideNavigation = tab == Tab.SMS && !twoPane && (stack.lastOrNull() is SmsThread || stack.lastOrNull() is NewSms)
+    // So does writing a push: the Send button sits on the keyboard.
+    val hideNavigation = !twoPane && (stack.lastOrNull() is SmsThread || stack.lastOrNull() is NewSms || stack.lastOrNull() is NewPush)
     LaunchedEffect(hideNavigation) {
         if (hideNavigation) navigation.hide() else navigation.show()
     }
@@ -217,8 +223,10 @@ fun SelfpushNavDisplay(
                         requestNotifications = requestNotifications,
                         onNotificationsRequested = onNotificationsRequested,
                         onOpenPush = { stacks.getValue(Tab.INBOX).add(PushDetail(it)) },
+                        onSend = { stacks.getValue(Tab.INBOX).let { inbox -> if (inbox.lastOrNull() != NewPush) inbox.add(NewPush) } },
                     )
                 }
+                entry<NewPush> { SendScreen(onBack = ::goBack) }
                 entry<PushDetail> { key -> PushDetailScreen(key.id, onBack = ::goBack) }
                 entry<Mirroring> {
                     MirroringScreen(onOpenApps = { stacks.getValue(Tab.MIRRORING).add(MirroringApps) })

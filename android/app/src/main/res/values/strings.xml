@@ -275,6 +275,26 @@
     </plurals>
     <string name="share_unreadable">Selfpush could not read the shared file. Try sharing it again, or from another app.</string>
     <string name="share_too_long">This is too long to send. A push holds up to %1$s characters.</string>
+    <string name="inbox_send">Send</string>
+    <string name="send_title">New push</string>
+    <string name="send_close">Close</string>
+    <string name="send_to">To %1$s</string>
+    <string name="send_to_description">Send to %1$s. Choose where it goes</string>
+    <string name="send_title_label">Title (optional)</string>
+    <string name="send_body_label">Note or link</string>
+    <string name="send_attach_photos">Photos</string>
+    <string name="send_attach_files">Files</string>
+    <string name="send_remove_file">Remove %1$s</string>
+    <string name="send_files_hint">Each file arrives as its own push. The title and note go with the first one.</string>
+    <string name="send_server_note">Pushes are stored on your server, not end-to-end encrypted: don\'t send passwords.</string>
+    <string name="send_lost_files">Some attached files were cleaned up while this screen was open. Attach them again.</string>
+    <plurals name="send_unreadable">
+        <item quantity="one">Selfpush could not read one of the files. It was left out.</item>
+        <item quantity="other">Selfpush could not read %1$d of the files. They were left out.</item>
+    </plurals>
+    <string name="send_discard_title">Discard this push?</string>
+    <string name="send_discard">Discard</string>
+    <string name="send_keep_editing">Keep editing</string>
 
     <!-- A push -->
     <string name="push_type_note">Note</string>

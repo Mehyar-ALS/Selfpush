@@ -1,25 +1,19 @@
 package mby.selfpush.share
 
-import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.core.content.pm.ShortcutManagerCompat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.InputStream
 import javax.inject.Inject
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import mby.selfpush.core.data.OutboxFiles
 import mby.selfpush.core.data.OutboxRepository
 import mby.selfpush.core.data.SessionRepository
 import mby.selfpush.core.model.AccountDevice
@@ -67,7 +61,7 @@ class ShareViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val sessions: SessionRepository,
     private val outbox: OutboxRepository,
-    private val files: OutboxFiles,
+    private val files: SharedFiles,
 ) : ViewModel() {
     private val state = MutableStateFlow(ShareUiState())
     val ui: StateFlow<ShareUiState> = state.asStateFlow()
@@ -129,16 +123,16 @@ class ShareViewModel @Inject constructor(
 
     /** Copies the shared files; the shared text and subject go with the first one only. */
     private suspend fun prepare(streams: List<Uri>, type: String?, text: String?, subject: String?) {
-        val files = streams.distinct().mapNotNull { copyShared(it, type) }
-        copies = files
-        val pushes = files.mapIndexed { index, file ->
+        val copied = streams.distinct().mapNotNull { files.copy(it, type) }
+        copies = copied
+        val pushes = copied.mapIndexed { index, file ->
             if (index == 0) sharedFilePush(file, text, subject) else sharedFilePush(file, null, null)
         }
         state.update {
             it.copy(
                 preparing = false,
-                unreadable = files.isEmpty(),
-                skipped = streams.distinct().size - files.size,
+                unreadable = copied.isEmpty(),
+                skipped = streams.distinct().size - copied.size,
                 pushes = pushes,
             )
         }
@@ -176,40 +170,4 @@ class ShareViewModel @Inject constructor(
         val devices = outbox.otherDevices()?.sortedBy { it.name.lowercase() }
         state.update { it.copy(devices = devices, devicesFailed = devices == null) }
     }
-
-    private suspend fun copyShared(uri: Uri, type: String?): OutgoingFile? {
-        // A file:// address could name this app's own private files.
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null
-        val resolver = context.contentResolver
-        val shared = withContext(Dispatchers.IO) {
-            val input = runCatching { resolver.openInputStream(uri) }.getOrNull() ?: return@withContext null
-            Shared(input, fileName(resolver, uri), mediaType(resolver.getType(uri), type))
-        } ?: return null
-        return files.copy(shared.input, shared.name, shared.mediaType)
-    }
-
-    private class Shared(val input: InputStream, val name: String, val mediaType: String)
-
-    private fun fileName(resolver: ContentResolver, uri: Uri): String {
-        val name = runCatching {
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getString(0) else null
-            }
-        }.getOrNull() ?: uri.lastPathSegment
-        return shortFileName(name.orEmpty().substringAfterLast('/').trim().ifEmpty { "file" })
-    }
-
-    private fun mediaType(fromProvider: String?, fromIntent: String?): String =
-        listOfNotNull(fromProvider, fromIntent).firstOrNull { '/' in it && '*' !in it } ?: "application/octet-stream"
 }
-
-/** The server takes names up to 255 characters; a longer one loses the end of its base name, not its extension. */
-internal fun shortFileName(name: String): String {
-    if (name.codePointCount(0, name.length) <= MAX_FILE_NAME) return name
-    val extension = name.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 16 }?.let { ".$it" }.orEmpty()
-    val base = name.removeSuffix(extension)
-    val keep = MAX_FILE_NAME - extension.length
-    return base.substring(0, base.offsetByCodePoints(0, keep)).trimEnd() + extension
-}
-
-private const val MAX_FILE_NAME = 255

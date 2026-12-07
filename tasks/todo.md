@@ -65,25 +65,30 @@ Milestones:
 - [x] Drop the opened state: received is the last delivery state. The app no
   longer shows Unread or reports opens, and the server drops `opened_at`
   (schema migration; older apps get 404 and drop the report).
-- [ ] Pushes before the first unlock after a reboot (built-in connection
+- [x] Pushes before the first unlock after a reboot (built-in connection
   only). Built: `LockedBoot` keeps the sealed credential in device-protected
   storage, the connection starts at `LOCKED_BOOT_COMPLETED`, asks
   `GET /api/v1/devices/{id}/waiting` on each live hint and shows "N pushes
   waiting for this phone" without fetching; at the unlock it switches to the
-  full connection. Phone check pending: reboot the Pixel, send a push before
-  unlocking, then unlock.
+  full connection. The owner checked v0.9.0 on the Pixel (2026-12-07).
 - [ ] Trim the web Admin tab: the owner reviews the server details moved there
   in v0.7.0 and removes what is not needed.
 - [x] Show each device's mirror, receive and SMS settings on the web Devices
   tab. The app reports a summary (mirroring on and app count, receiving
   mirrored, SMS shared) with `PUT /api/v1/devices/{id}/settings`; the server
   stores it in `devices.settings` (schema migration). Devices on older apps
-  show "Not reported yet". Phone check pending.
+  show "Not reported yet". Checked on the Pixel with v0.9.0 (2026-12-07).
 - [x] Let automation tokens send files, not only notes and links. A token now
   uses the upload endpoints (its uploads are its own, uploader
   `automation:<token id>`) and sends file pushes; it still cannot download.
 - [x] Remove the browser-tool log committed by mistake in v0.6.0
   (`.playwright-mcp/page-…yml`) and add `.playwright-mcp/` to `.gitignore`.
+- [ ] Send from inside the Android app (owner, 2026-12-07). The inbox has a
+  **Send** button that opens **New push**: a To menu (all devices or one), an
+  optional title, a note or link, and **Photos** / **Files** to attach any
+  number of files. It queues through the outbox like a share (one push per
+  file, the text with the first) and asks before discarding a draft. Phone
+  check pending.
 
 ## T0: Start the application with Docker Compose
 

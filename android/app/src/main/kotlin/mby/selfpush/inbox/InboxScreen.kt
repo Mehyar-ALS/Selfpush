@@ -27,6 +27,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -92,6 +93,7 @@ fun InboxScreen(
     requestNotifications: Boolean,
     onNotificationsRequested: () -> Unit,
     onOpenPush: (String) -> Unit,
+    onSend: () -> Unit,
     viewModel: InboxViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -139,6 +141,13 @@ fun InboxScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onSend,
+                icon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
+                text = { Text(stringResource(R.string.inbox_send)) },
+            )
+        },
         topBar = {
             Column(Modifier.background(MaterialTheme.colorScheme.background)) {
                 TopAppBar(
@@ -170,7 +179,8 @@ fun InboxScreen(
         ) {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                // Room under the last card for the Send button.
+                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (ui.accountDisabled) {
