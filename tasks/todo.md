@@ -1071,8 +1071,8 @@ is read once (marking it delivered) and shown as a notification; links open
 in a background tab (setting, on by default), and a click goes to that tab or
 the inbox. Node tests cover the sync, the notification text and the stream
 parser; the flow ran end to end against a local server (live hint, one
-notification each, sender sees delivered). Still open: try it in real Firefox,
-including how long the background page stays awake.
+notification each, sender sees delivered). The owner tried it in real Firefox
+on 2026-12-07: notifications and opened links work.
 
 Description: Add a Chromium extension for sending the current URL or selection.
 Keep Firefox support a separate compatibility decision.
