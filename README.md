@@ -1,11 +1,11 @@
 # Selfpush
 
 Selfpush sends notes, links and files between your own devices through a
-server you run yourself. Phones, browsers and the website all join one
-account. Paired phones can also mirror notifications and share SMS, end-to-end
+server you run yourself.
+Paired phones can also mirror notifications and share SMS, end-to-end
 encrypted.
 
-The server stores notes and links unencrypted. Do not send passwords with it.
+The server stores notes and links unencrypted. Do not send passwords with it!
 
 ## Download
 
