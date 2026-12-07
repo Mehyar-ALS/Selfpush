@@ -6,3 +6,4 @@ bin/
 coverage.out
 *.exe
 .playwright-mcp/
+/rust/.rust-anything/
