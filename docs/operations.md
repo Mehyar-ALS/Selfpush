@@ -105,3 +105,9 @@ Wiping or losing the volume deletes every account, note and file. Afterwards:
 
 An older image refuses a database migrated by a newer one, so rolling back
 past a schema change also means starting with an empty volume.
+
+## Run the Rust server
+
+Set `APP_IMAGE=ghcr.io/mehyar-als/selfpush:rust` in `.env`, then run
+`docker compose pull` and `docker compose up -d` to switch. To go back, set
+`APP_IMAGE=ghcr.io/mehyar-als/selfpush:latest` and run those commands again.

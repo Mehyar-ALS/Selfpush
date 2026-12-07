@@ -431,6 +431,37 @@ Retain the original volume until the restored instance is verified.
 `docker compose down` preserves data; `docker compose down --volumes` destroys
 it. Never remove the volume to apply an ordinary image update.
 
+## Rust server
+
+The Rust server is an alternative build of the Go server. Its source is in
+`rust/selfpush-server`: the `selfpush_server` library has server code in
+`src/port/web`, and `src/port/cli` builds the `selfpush-rs` binary. The
+`rust/app` package builds the `selfpush` binary, which runs the same program
+and is used by the rust-anything replay. Only `rust/app` reads `PORT` when
+`APP_LISTEN_ADDR` is unset; see [ADR-005](../rust/DECISIONS.md#adr-005-the-app-binary-reads-port).
+
+Build the image from the `rust/` context:
+
+```sh
+podman build --format docker --platform linux/amd64,linux/arm64 -f rust/Dockerfile rust/
+```
+
+The build stage cross-compiles static musl binaries with cargo-zigbuild. The
+runtime stage uses the same Alpine image, user `10001`, `/data` directory,
+port `8080`, and `app healthcheck` command as the Go image. Image tags are
+`:rust`, `:v<version>-rust`, and `:sha-<commit>-rust`. No GitHub Actions
+workflow builds this image.
+
+Settings, routes, HTTP limits, and data format match the Go server. Everything
+in this reference applies to both images. The embedded web files in
+`rust/selfpush-server/web` are copied from `internal/app/web`; keep them in
+step and compare them with `diff -r internal/app/web rust/selfpush-server/web`.
+
+Behavior is checked with the 477 recorded HTTP cases in `rust/app-cases`,
+using `rust-anything app replay`, and with the Go-against-Rust scripts in
+`rust/fixture`: `oidc-compare.py`, `startup-compare.py`,
+`timeout-compare.py`, and `bench.py`.
+
 ## Local development
 
 Requires Go 1.27.4 or newer. The SQLite driver is pure Go; no C compiler or external
