@@ -1,6 +1,7 @@
 //! Go's inbox.go, inbox_http.go and push_delete.go: pushes, their
 //! recipients and events, the push API, the live stream and the Pushes page.
 
+use super::httpx::LogText;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -1602,7 +1603,7 @@ impl App {
             }
             if let Err(e) = self.store_web_upload(&user.id, &input.upload_id, up) {
                 if matches!(e, Bad::Storage(_)) {
-                    httpx::log_error("store web upload", &e.to_string());
+                    httpx::log_error("store web upload", &e.log_text());
                     return reject(page, 507, "The server could not store the file.");
                 }
                 return Resp::new().server_error("store web upload", e);

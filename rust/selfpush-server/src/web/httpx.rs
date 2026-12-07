@@ -356,8 +356,8 @@ impl Resp {
     }
 
     /// `serverError`.
-    pub fn server_error(self, action: &str, err: impl std::fmt::Display) -> Response {
-        log_error(action, &err.to_string());
+    pub fn server_error(self, action: &str, err: impl LogText) -> Response {
+        log_error(action, &err.log_text());
         self.http_error(500, "Internal server error")
     }
 
@@ -505,5 +505,60 @@ mod tests {
         assert_eq!(path_clean("/api//me"), "/api/me");
         assert_eq!(path_clean("/a/../.."), "/");
         assert_eq!(path_clean("/a/./b/"), "/a/b");
+    }
+}
+
+/// An error as Go writes it in the log. SQLite errors take modernc.org/sqlite's
+/// form; the rest are their `Display` text.
+pub trait LogText {
+    fn log_text(&self) -> String;
+}
+
+impl LogText for rusqlite::Error {
+    fn log_text(&self) -> String {
+        super::store::go_sqlite_error(self)
+    }
+}
+
+impl LogText for str {
+    fn log_text(&self) -> String {
+        self.to_string()
+    }
+}
+
+impl LogText for String {
+    fn log_text(&self) -> String {
+        self.clone()
+    }
+}
+
+impl<T: LogText + ?Sized> LogText for &T {
+    fn log_text(&self) -> String {
+        (**self).log_text()
+    }
+}
+
+/// Types whose `Display` already gives Go's text.
+macro_rules! log_text_by_display {
+    ($($t:ty),*) => {$(
+        impl LogText for $t {
+            fn log_text(&self) -> String {
+                self.to_string()
+            }
+        }
+    )*};
+}
+
+log_text_by_display!(
+    super::bad::Bad,
+    super::admin::AdminErr,
+    super::crypto::Refused,
+    super::attachments::UpErr,
+    std::io::Error
+);
+
+impl<E: std::fmt::Display> LogText for super::auth::StartError<E> {
+    fn log_text(&self) -> String {
+        self.to_string()
     }
 }

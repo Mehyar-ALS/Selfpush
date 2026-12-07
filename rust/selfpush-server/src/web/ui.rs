@@ -1,6 +1,7 @@
 //! Go's web_ui.go and the page helpers around it: time zones and the times
 //! shown in pages, the top bar, the theme form, avatars and sizes.
 
+use super::httpx::LogText;
 use chrono::{DateTime, Datelike, TimeZone, Utc};
 use chrono_tz::Tz;
 
@@ -223,7 +224,7 @@ impl App {
         match linked {
             Ok(true) => Ok("linked".into()),
             Ok(false) => Ok("available".into()),
-            Err(e) => Err(e.to_string()),
+            Err(e) => Err(e.log_text()),
         }
     }
 

@@ -23,7 +23,7 @@ enum ChangeError {
 
 impl From<rusqlite::Error> for ChangeError {
     fn from(e: rusqlite::Error) -> Self {
-        ChangeError::Db(e.to_string())
+        ChangeError::Db(super::store::go_sqlite_error(&e))
     }
 }
 

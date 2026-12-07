@@ -2,6 +2,7 @@
 //! pairing messages and end-to-end encrypted envelopes. The server stores
 //! public keys and ciphertext only.
 
+use super::httpx::LogText;
 use std::collections::{HashMap, HashSet};
 
 use axum::response::Response;
@@ -29,7 +30,7 @@ const ENVELOPE_LIST_LIMIT: i64 = 100;
 const ENVELOPE_REQUEST_MAX_BYTES: usize = 4 << 20;
 
 /// Why a crypto request was refused.
-enum Refused {
+pub(super) enum Refused {
     NotFound,
     KeysRegistered,
     KeyInUse,
@@ -52,7 +53,7 @@ impl From<rusqlite::Error> for Refused {
 impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Refused::Db(e) => e.fmt(f),
+            Refused::Db(e) => f.write_str(&super::store::go_sqlite_error(e)),
             Refused::Recipient(id) => write!(f, "device {id} can't receive encrypted envelopes"),
             _ => f.write_str("crypto request refused"),
         }
@@ -675,7 +676,7 @@ impl App {
                         httpx::log(
                             "WARN",
                             "find devices to wake for a vouch",
-                            &[("error", &e.to_string())],
+                            &[("error", &e.log_text())],
                         );
                         Vec::new()
                     });

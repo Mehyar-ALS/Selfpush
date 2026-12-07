@@ -33,7 +33,7 @@ impl fmt::Display for Bad {
             Bad::CursorExpired => f.write_str("event cursor expired"),
             Bad::UploadNotReady => f.write_str("upload is not complete or no longer available"),
             Bad::Storage(e) => write!(f, "upload could not be stored\n{e}"),
-            Bad::Db(e) => e.fmt(f),
+            Bad::Db(e) => f.write_str(&super::store::go_sqlite_error(e)),
             Bad::Other(e) => f.write_str(e),
         }
     }

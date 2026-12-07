@@ -42,7 +42,7 @@ pub enum AdminErr {
 
 impl From<rusqlite::Error> for AdminErr {
     fn from(e: rusqlite::Error) -> Self {
-        AdminErr::Db(e.to_string())
+        AdminErr::Db(super::store::go_sqlite_error(&e))
     }
 }
 

@@ -1,6 +1,7 @@
 //! Go's auth.go, auth_http.go and password.go: accounts, sessions, setup
 //! codes, sign-in and sign-out, and who an API request comes from.
 
+use super::httpx::LogText;
 use argon2::{Algorithm, Argon2, Params, Version};
 use axum::response::Response;
 use base64::Engine;
@@ -238,7 +239,7 @@ impl App {
     /// Go's `newAuth`: drops expired sessions and issues a setup code when needed.
     pub(super) fn new_auth(&self) -> Result<(), String> {
         self.delete_expired_sessions(&self.db())
-            .map_err(|e| format!("delete expired sessions: {e}"))?;
+            .map_err(|e| format!("delete expired sessions: {}", e.log_text()))?;
         if self.cfg.login_mode == "oidc" {
             if self
                 .cfg
@@ -264,7 +265,7 @@ impl App {
                     [&reset],
                     |r| r.get(0),
                 )
-                .map_err(|e| format!("look up password reset user: {e}"))?;
+                .map_err(|e| format!("look up password reset user: {}", e.log_text()))?;
             if !exists {
                 return Err(format!(
                     "APP_PASSWORD_RESET_USER: account {} does not exist",
@@ -286,7 +287,7 @@ impl App {
         let users: i64 = self
             .db()
             .query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))
-            .map_err(|e| format!("count users: {e}"))?;
+            .map_err(|e| format!("count users: {}", e.log_text()))?;
         if users == 0 {
             let code = self.begin_setup(SetupKind::Bootstrap, "");
             httpx::log(
@@ -361,7 +362,7 @@ impl App {
                 },
             )
             .optional()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.log_text())?;
         let Some((user, last_seen)) = row else {
             return Ok(None);
         };
@@ -371,7 +372,7 @@ impl App {
                     "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?",
                     params![now, sum],
                 )
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| e.log_text())?;
         }
         Ok(Some(user))
     }
@@ -399,7 +400,7 @@ impl App {
                 },
             )
             .optional()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.log_text())?;
         let (user, encoded, found) = match row {
             Some((u, e)) if !e.is_empty() => (Some(u), e, true),
             _ => (None, self.dummy_hash(), false),
@@ -444,11 +445,9 @@ impl App {
         prepare: impl FnOnce(&rusqlite::Transaction) -> Result<String, E>,
     ) -> Result<(), StartError<E>> {
         let mut db = self.db();
-        let tx = db
-            .transaction()
-            .map_err(|e| StartError::Db(e.to_string()))?;
+        let tx = db.transaction().map_err(|e| StartError::Db(e.log_text()))?;
         let user_id = prepare(&tx).map_err(StartError::Prepare)?;
-        let db_err = |e: rusqlite::Error| StartError::Db(e.to_string());
+        let db_err = |e: rusqlite::Error| StartError::Db(e.log_text());
         if let Some(c) = r.cookie(&self.cookie_name)
             && !c.is_empty()
         {
@@ -917,7 +916,7 @@ impl App {
                 },
             )
             .optional()
-            .map_err(|e| Lookup::Db(e.to_string()))?;
+            .map_err(|e| Lookup::Db(e.log_text()))?;
         let Some((mut d, revoked, u, disabled)) = row else {
             return Ok(None);
         };
@@ -934,7 +933,7 @@ impl App {
                     "UPDATE devices SET last_seen_at = ? WHERE id = ?",
                     params![now, d.id],
                 )
-                .map_err(|e| Lookup::Db(e.to_string()))?;
+                .map_err(|e| Lookup::Db(e.log_text()))?;
             d.last_seen_at = now;
         }
         Ok(Some((d, u)))
@@ -972,7 +971,7 @@ impl App {
                 },
             )
             .optional()
-            .map_err(|e| Lookup::Db(e.to_string()))?;
+            .map_err(|e| Lookup::Db(e.log_text()))?;
         let Some((t, used, u, disabled)) = row else {
             return Ok(None);
         };
@@ -986,7 +985,7 @@ impl App {
                     "UPDATE automation_tokens SET last_used_at = ? WHERE id = ?",
                     params![now, t.id],
                 )
-                .map_err(|e| Lookup::Db(e.to_string()))?;
+                .map_err(|e| Lookup::Db(e.log_text()))?;
         }
         Ok(Some((t, u)))
     }
@@ -1027,7 +1026,7 @@ impl std::fmt::Display for SetupError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             SetupError::Conflict => f.write_str("an account already exists"),
-            SetupError::Db(e) => e.fmt(f),
+            SetupError::Db(e) => f.write_str(&super::store::go_sqlite_error(e)),
         }
     }
 }

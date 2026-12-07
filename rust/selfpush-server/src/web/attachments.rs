@@ -1,5 +1,6 @@
 //! Go's attachments.go: the parts the push code needs. Transfers follow.
 
+use super::httpx::LogText;
 use rusqlite::params;
 
 use super::goenc::now_unix;
@@ -49,7 +50,7 @@ impl App {
             super::httpx::log(
                 "ERROR",
                 "discard upload",
-                &[("upload", id), ("error", &e.to_string())],
+                &[("upload", id), ("error", &e.log_text())],
             );
         }
         let _ = std::fs::remove_file(self.attachment_path(id));
@@ -117,7 +118,7 @@ impl std::fmt::Display for UpErr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             UpErr::Storage(e) => write!(f, "upload could not be stored\n{e}"),
-            UpErr::Db(e) => e.fmt(f),
+            UpErr::Db(e) => f.write_str(&super::store::go_sqlite_error(e)),
             other => write!(f, "{other:?}"),
         }
     }

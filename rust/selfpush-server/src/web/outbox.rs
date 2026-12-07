@@ -1,6 +1,7 @@
 //! Go's outbox.go: push hints sent to each device's push service, retried
 //! with backoff, and the hourly pruning that runs in the same loop.
 
+use super::httpx::LogText;
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
@@ -261,13 +262,13 @@ impl App {
             let now = now_unix();
             if now.saturating_sub(last_prune) >= OUTBOX_PRUNE {
                 if let Err(e) = self.prune_inbox() {
-                    super::httpx::log_error("prune inbox", &e.to_string());
+                    super::httpx::log_error("prune inbox", &e.log_text());
                 }
                 if let Err(e) = self.prune_uploads() {
-                    super::httpx::log_error("prune uploads", &e.to_string());
+                    super::httpx::log_error("prune uploads", &e.log_text());
                 }
                 if let Err(e) = self.prune_envelopes() {
-                    super::httpx::log_error("prune envelopes", &e.to_string());
+                    super::httpx::log_error("prune envelopes", &e.log_text());
                 }
                 last_prune = now;
             }
@@ -278,7 +279,7 @@ impl App {
             let wait = match result {
                 Ok(w) => w,
                 Err(e) => {
-                    super::httpx::log_error("deliver push hints", &e.to_string());
+                    super::httpx::log_error("deliver push hints", &e.log_text());
                     Duration::from_secs(30)
                 }
             };
@@ -317,7 +318,7 @@ impl App {
                             &[
                                 ("push", &d.push_id),
                                 ("device", &d.device_id),
-                                ("error", &e.to_string()),
+                                ("error", &e.log_text()),
                             ],
                         );
                     }
