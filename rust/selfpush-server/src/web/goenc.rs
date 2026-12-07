@@ -297,3 +297,112 @@ pub fn valid_utf8_lossless(b: &[u8]) -> String {
 pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
+
+/// When the process started: the base of Go's monotonic clock reading.
+static PROCESS_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// Starts the monotonic clock that `go_time` reports; call it early.
+pub fn start_clock() {
+    PROCESS_START.get_or_init(std::time::Instant::now);
+}
+
+/// Go's `time.Local`: `TZ` when set (empty means UTC), else /etc/localtime.
+fn go_local() -> Option<chrono_tz::Tz> {
+    let name = match std::env::var("TZ") {
+        Ok(tz) => tz.trim_start_matches(':').to_string(),
+        Err(_) => {
+            let target = std::fs::read_link("/etc/localtime").ok()?;
+            let s = target.to_string_lossy().into_owned();
+            s.split_once("zoneinfo/")?.1.to_string()
+        }
+    };
+    if name.is_empty() || name == "UTC" {
+        return None;
+    }
+    name.parse().ok()
+}
+
+/// Go's `Time.String` for a time in `time.Local`:
+/// `2006-01-02 15:04:05.999999999 -0700 MST`, and ` m=+1.000000000` when the
+/// time carries a monotonic reading (that is, came from `time.Now`).
+pub fn go_time(unix: i64, nanos: u32, monotonic: bool) -> String {
+    use chrono::TimeZone;
+    let utc = DateTime::<Utc>::from_timestamp(unix, nanos).unwrap_or_default();
+    let mut frac = String::new();
+    if nanos > 0 {
+        frac = format!(".{nanos:09}").trim_end_matches('0').to_string();
+    }
+    let mut s = match go_local() {
+        Some(tz) => {
+            let t = tz.from_utc_datetime(&utc.naive_utc());
+            format!(
+                "{}{frac} {} {}",
+                t.format("%Y-%m-%d %H:%M:%S"),
+                t.format("%z"),
+                t.format("%Z")
+            )
+        }
+        None => format!("{}{frac} +0000 UTC", utc.format("%Y-%m-%d %H:%M:%S")),
+    };
+    if monotonic {
+        let m = PROCESS_START.get_or_init(std::time::Instant::now).elapsed();
+        s.push_str(&format!(" m=+{}.{:09}", m.as_secs(), m.subsec_nanos()));
+    }
+    s
+}
+
+/// Go's zero `time.Time`, as `String` writes it.
+pub const GO_ZERO_TIME: &str = "0001-01-01 00:00:00 +0000 UTC";
+
+/// The JSON kind encoding/json names in "cannot unmarshal X into ...".
+pub fn json_kind(v: &serde_json::Value) -> &'static str {
+    use serde_json::Value;
+    match v {
+        Value::Null => "null",
+        Value::Bool(_) => "bool",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    }
+}
+
+/// Whether `s` is a JSON number literal, as encoding/json's `isValidNumber`.
+pub fn is_json_number(s: &str) -> bool {
+    let b = s.as_bytes();
+    let mut i = 0;
+    if b.get(i) == Some(&b'-') {
+        i += 1;
+    }
+    match b.get(i) {
+        Some(b'0') => i += 1,
+        Some(b'1'..=b'9') => {
+            while b.get(i).is_some_and(u8::is_ascii_digit) {
+                i += 1;
+            }
+        }
+        _ => return false,
+    }
+    if b.get(i) == Some(&b'.') {
+        i += 1;
+        if !b.get(i).is_some_and(u8::is_ascii_digit) {
+            return false;
+        }
+        while b.get(i).is_some_and(u8::is_ascii_digit) {
+            i += 1;
+        }
+    }
+    if matches!(b.get(i), Some(b'e' | b'E')) {
+        i += 1;
+        if matches!(b.get(i), Some(b'+' | b'-')) {
+            i += 1;
+        }
+        if !b.get(i).is_some_and(u8::is_ascii_digit) {
+            return false;
+        }
+        while b.get(i).is_some_and(u8::is_ascii_digit) {
+            i += 1;
+        }
+    }
+    i == b.len()
+}

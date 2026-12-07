@@ -183,6 +183,7 @@ const PORTED: &[&str] = &[
 impl App {
     /// Go's `main` up to serving: config, store, and `NewAuth`.
     pub fn from_env(version: &str) -> Result<Arc<App>, String> {
+        goenc::start_clock();
         let cfg = config::load(&|k| std::env::var(k).unwrap_or_default())?;
         Self::start(cfg, version)
     }

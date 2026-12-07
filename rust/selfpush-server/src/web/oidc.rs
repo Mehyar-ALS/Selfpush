@@ -30,22 +30,13 @@ const TXN_TIMEOUT: i64 = 600;
 const MAX_PENDING: usize = 1000;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
 /// go-oidc's allowance for a `nbf` in the future.
-const NBF_LEEWAY: f64 = 300.0;
+const NBF_LEEWAY: i64 = 300;
 
-/// The asymmetric algorithms Go accepts. ES512 is in Go's list too, but
-/// jsonwebtoken cannot verify it, so such a token is refused here.
-const SIGNING_ALGS: &[Algorithm] = &[
-    Algorithm::RS256,
-    Algorithm::RS384,
-    Algorithm::RS512,
-    Algorithm::ES256,
-    Algorithm::ES384,
-    Algorithm::PS256,
-    Algorithm::PS384,
-    Algorithm::PS512,
-    Algorithm::EdDSA,
+/// The asymmetric algorithms Go accepts, in Go's order. jsonwebtoken cannot
+/// verify ES512, so such a token never finds a key here.
+const GO_SIGNING_ALGS: &[&str] = &[
+    "RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "PS256", "PS384", "PS512", "EdDSA",
 ];
-
 /// One authorization request, bound to the browser by a cookie.
 #[derive(Clone, Default)]
 pub struct Txn {
@@ -233,11 +224,8 @@ impl Oidc {
         if info.get("sub").and_then(Value::as_str).unwrap_or("") != subject {
             return Err(Invalid("UserInfo subject does not match the ID token".into()));
         }
-        let username = match info.get("preferred_username") {
-            None | Some(Value::Null) => String::new(),
-            Some(Value::String(s)) => s.clone(),
-            Some(_) => return Err(Invalid("UserInfo claims: preferred_username".into())),
-        };
+        let username = go_string(&info, "preferred_username", "")
+            .map_err(|e| Invalid(format!("UserInfo claims: {e}")))?;
         let groups = match info.get("groups") {
             None | Some(Value::Null) => Vec::new(),
             Some(Value::Array(a)) => {
@@ -245,12 +233,23 @@ impl Oidc {
                 for g in a {
                     match g {
                         Value::String(s) => out.push(s.clone()),
-                        _ => return Err(Invalid("UserInfo claims: groups".into())),
+                        Value::Null => out.push(String::new()),
+                        v => {
+                            return Err(Invalid(format!(
+                                "UserInfo claims: json: cannot unmarshal {} into Go struct field .groups of type string",
+                                goenc::json_kind(v)
+                            )));
+                        }
                     }
                 }
                 out
             }
-            Some(_) => return Err(Invalid("UserInfo claims: groups".into())),
+            Some(v) => {
+                return Err(Invalid(format!(
+                    "UserInfo claims: json: cannot unmarshal {} into Go struct field .groups of type []string",
+                    goenc::json_kind(v)
+                )));
+            }
         };
         Ok(Identity {
             subject: subject.to_string(),
@@ -333,64 +332,123 @@ impl Oidc {
         Ok((access, field("token_type"), field("id_token")))
     }
 
-    /// go-oidc's `IDTokenVerifier.Verify`: claims first, then the signature
-    /// with the provider's keys, fetched again when none of them fits.
+    /// go-oidc's `IDTokenVerifier.Verify`: the algorithm, then the signature
+    /// with the provider's keys (fetched again when none of them fits), then
+    /// the claims.
     async fn verify_id_token(&self, p: &Provider, raw: &str) -> Result<(Value, Algorithm), String> {
+        let malformed = |e: &str| format!("oidc: malformed jwt: {e}");
         let parts: Vec<&str> = raw.split('.').collect();
-        if parts.len() < 2 {
-            return Err("oidc: malformed jwt, expected 3 parts".into());
+        if parts.len() != 3 {
+            return Err(malformed("go-jose/go-jose: compact JWS format must have three parts"));
         }
-        let payload = URL_SAFE_NO_PAD
+        let header: Value = URL_SAFE_NO_PAD
+            .decode(parts[0])
+            .map_err(|e| malformed(&e.to_string()))
+            .and_then(|b| serde_json::from_slice(&b).map_err(|e| malformed(&e.to_string())))?;
+        let alg_name = header.get("alg").and_then(Value::as_str).unwrap_or("");
+        if !GO_SIGNING_ALGS.contains(&alg_name) {
+            let expected: Vec<String> = GO_SIGNING_ALGS.iter().map(|a| format!("{a:?}")).collect();
+            return Err(malformed(&format!(
+                "unexpected signature algorithm {alg_name:?}; expected [{}]",
+                expected.join(" ")
+            )));
+        }
+        let kid = header.get("kid").and_then(Value::as_str).unwrap_or("").to_string();
+        // ES512 is allowed but jsonwebtoken cannot verify it: no key fits.
+        let alg: Option<Algorithm> = alg_name.parse().ok();
+        let cached = self.keys.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let fits = |keys: &[Jwk]| alg.is_some_and(|a| verify_with(raw, a, &kid, keys));
+        if !fits(&cached) {
+            let fresh = self.fetch_keys(p).await?;
+            let ok = fits(&fresh);
+            *self.keys.lock().unwrap_or_else(|e| e.into_inner()) = fresh;
+            if !ok {
+                return Err("failed to verify signature: failed to verify id token signature".into());
+            }
+        }
+        let alg = alg.unwrap_or(Algorithm::ES256);
+        let bad_claims = |e: &str| format!("oidc: failed to unmarshal claims: {e}");
+        let claims: Value = URL_SAFE_NO_PAD
             .decode(parts[1])
-            .map_err(|e| format!("oidc: malformed jwt payload: {e}"))?;
-        let claims: Value =
-            serde_json::from_slice(&payload).map_err(|e| format!("oidc: failed to unmarshal claims: {e}"))?;
-        if claims.get("iss").and_then(Value::as_str).unwrap_or("") != self.cfg.issuer {
-            return Err("oidc: id token issued by a different provider".into());
+            .map_err(|e| bad_claims(&e.to_string()))
+            .and_then(|b| serde_json::from_slice(&b).map_err(|e| bad_claims(&e.to_string())))?;
+        if !claims.is_object() {
+            return Err(bad_claims(&format!(
+                "json: cannot unmarshal {} into Go value of type oidc.idToken",
+                goenc::json_kind(&claims)
+            )));
         }
-        let aud_ok = match claims.get("aud") {
-            Some(Value::String(a)) => *a == self.cfg.client_id,
-            Some(Value::Array(a)) => a.iter().any(|v| v.as_str() == Some(&self.cfg.client_id)),
-            None | Some(Value::Null) => false,
-            Some(_) => return Err("oidc: failed to unmarshal claims: aud".into()),
-        };
-        if !aud_ok {
-            return Err("oidc: expected audience".into());
+        for field in ["iss", "sub", "nonce", "at_hash"] {
+            go_string(&claims, field, "idToken").map_err(|e| bad_claims(&e))?;
         }
-        let now = goenc::now_nanos() as f64 / 1e9;
-        let time_claim = |k: &str| -> Result<Option<f64>, String> {
-            match claims.get(k) {
-                None | Some(Value::Null) => Ok(None),
-                Some(Value::Number(n)) => Ok(n.as_f64()),
-                Some(_) => Err(format!("oidc: failed to unmarshal claims: {k}")),
+        let audience: Vec<String> = match claims.get("aud") {
+            None => Vec::new(),
+            Some(Value::Null) => vec![String::new()],
+            Some(Value::String(a)) => vec![a.clone()],
+            Some(Value::Array(list)) => {
+                let mut out = Vec::new();
+                for v in list {
+                    match v {
+                        Value::String(a) => out.push(a.clone()),
+                        Value::Null => out.push(String::new()),
+                        v => {
+                            return Err(bad_claims(&format!(
+                                "json: cannot unmarshal {} into Go value of type string",
+                                goenc::json_kind(v)
+                            )));
+                        }
+                    }
+                }
+                out
+            }
+            Some(v) => {
+                return Err(bad_claims(&format!(
+                    "json: cannot unmarshal {} into Go value of type []string",
+                    goenc::json_kind(v)
+                )));
             }
         };
-        let exp = time_claim("exp")?.unwrap_or(0.0);
-        if exp < now {
-            return Err("oidc: token is expired".into());
+        let exp = go_json_time(&claims, "exp").map_err(|e| bad_claims(&e))?;
+        go_json_time(&claims, "iat").map_err(|e| bad_claims(&e))?;
+        let nbf = match claims.get("nbf") {
+            None | Some(Value::Null) => None,
+            _ => go_json_time(&claims, "nbf").map_err(|e| bad_claims(&e))?,
+        };
+        let issuer = claims.get("iss").and_then(Value::as_str).unwrap_or("");
+        if issuer != self.cfg.issuer {
+            return Err(format!(
+                "oidc: id token issued by a different provider, expected {:?} got {issuer:?}",
+                self.cfg.issuer
+            ));
         }
-        if let Some(nbf) = time_claim("nbf")?
-            && now + NBF_LEEWAY < nbf
+        if !audience.contains(&self.cfg.client_id) {
+            let got: Vec<String> = audience.iter().map(|a| format!("{a:?}")).collect();
+            return Err(format!(
+                "oidc: expected audience {:?} got [{}]",
+                self.cfg.client_id,
+                got.join(" ")
+            ));
+        }
+        let now = goenc::now_nanos() as i64;
+        let (now_s, now_n) = (now.div_euclid(1_000_000_000), now.rem_euclid(1_000_000_000) as u32);
+        let expired = match exp {
+            None => true,
+            Some(e) => e < now_s || (e == now_s && now_n > 0),
+        };
+        if expired {
+            let expiry = exp.map_or(goenc::GO_ZERO_TIME.to_string(), |e| goenc::go_time(e, 0, false));
+            return Err(format!("oidc: token is expired (Token Expiry: {expiry})"));
+        }
+        if let Some(nbf) = nbf
+            && now_s + NBF_LEEWAY < nbf
         {
-            return Err("oidc: current time before the nbf (not before) time".into());
+            return Err(format!(
+                "oidc: current time {} before the nbf (not before) time: {}",
+                goenc::go_time(now_s, now_n, true),
+                goenc::go_time(nbf, 0, false)
+            ));
         }
-        let header = jsonwebtoken::decode_header(raw).map_err(|e| format!("oidc: malformed jwt: {e}"))?;
-        if !SIGNING_ALGS.contains(&header.alg) {
-            return Err(format!("oidc: id token signed with unsupported algorithm, expected {:?}", SIGNING_ALGS));
-        }
-        let kid = header.kid.unwrap_or_default();
-        let cached = self.keys.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        if verify_with(raw, header.alg, &kid, &cached) {
-            return Ok((claims, header.alg));
-        }
-        let fresh = self.fetch_keys(p).await?;
-        let ok = verify_with(raw, header.alg, &kid, &fresh);
-        *self.keys.lock().unwrap_or_else(|e| e.into_inner()) = fresh;
-        if ok {
-            Ok((claims, header.alg))
-        } else {
-            Err("failed to verify signature: failed to verify id token signature".into())
-        }
+        Ok((claims, alg))
     }
 
     async fn fetch_keys(&self, p: &Provider) -> Result<Vec<Jwk>, String> {
@@ -439,7 +497,18 @@ impl Oidc {
         if status != reqwest::StatusCode::OK {
             return Err(format!("{status}: {}", String::from_utf8_lossy(&body)));
         }
-        serde_json::from_slice(&body).map_err(|e| format!("oidc: failed to decode userinfo: {e}"))
+        let bad = |e: String| format!("oidc: failed to decode userinfo: {e}");
+        let info: Value = serde_json::from_slice(&body).map_err(|e| bad(e.to_string()))?;
+        if !info.is_object() {
+            return Err(bad(format!(
+                "json: cannot unmarshal {} into Go value of type oidc.userInfoRaw",
+                goenc::json_kind(&info)
+            )));
+        }
+        for field in ["sub", "profile", "email"] {
+            go_string(&info, field, "userInfoRaw").map_err(bad)?;
+        }
+        Ok(info)
     }
 }
 
@@ -458,6 +527,46 @@ fn verify_with(raw: &str, alg: Algorithm, kid: &str, keys: &[Jwk]) -> bool {
 }
 
 /// The `at_hash` of an access token: the left half of its hash.
+/// A string field of a Go struct: absent or null is empty; any other kind is
+/// encoding/json's type error.
+fn go_string(obj: &Value, field: &str, typ: &str) -> Result<String, String> {
+    match obj.get(field) {
+        None | Some(Value::Null) => Ok(String::new()),
+        Some(Value::String(s)) => Ok(s.clone()),
+        Some(v) => Err(format!(
+            "json: cannot unmarshal {} into Go struct field {typ}.{field} of type string",
+            goenc::json_kind(v)
+        )),
+    }
+}
+
+/// go-oidc's `jsonTime`: a number, or a string holding one, as whole Unix
+/// seconds. Absent is `None`; null fails as the empty number does.
+fn go_json_time(obj: &Value, field: &str) -> Result<Option<i64>, String> {
+    let text = match obj.get(field) {
+        None => return Ok(None),
+        Some(Value::Null) => String::new(),
+        Some(Value::Number(n)) => n.to_string(),
+        Some(Value::String(s)) if goenc::is_json_number(s) => s.clone(),
+        Some(Value::String(s)) => {
+            return Err(format!("json: invalid number literal, trying to unmarshal {:?} into Number", format!("{s:?}")));
+        }
+        Some(v) => {
+            return Err(format!(
+                "json: cannot unmarshal {} into Go value of type json.Number",
+                goenc::json_kind(v)
+            ));
+        }
+    };
+    if let Ok(i) = text.parse::<i64>() {
+        return Ok(Some(i));
+    }
+    match text.parse::<f64>() {
+        Ok(f) if !text.is_empty() => Ok(Some(f as i64)),
+        _ => Err(format!("strconv.ParseFloat: parsing {text:?}: invalid syntax")),
+    }
+}
+
 fn access_token_hash(alg: Algorithm, access: &str) -> String {
     let sum: Vec<u8> = match alg {
         Algorithm::RS384 | Algorithm::ES384 | Algorithm::PS384 => Sha384::digest(access).to_vec(),

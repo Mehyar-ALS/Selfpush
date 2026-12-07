@@ -405,6 +405,18 @@ pub fn log_error(action: &str, err: &str) {
     log("ERROR", action, &[("error", err)]);
 }
 
+/// Attributes Go logs as numbers or booleans rather than strings.
+const TYPED_LOG_KEYS: &[&str] = &[
+    "attempt",
+    "by_device",
+    "count",
+    "created",
+    "other_sessions_ended",
+    "recipients",
+    "registered",
+    "status",
+];
+
 pub fn log(level: &str, msg: &str, attrs: &[(&str, &str)]) {
     let q = |s: &str| serde_json::to_string(s).unwrap_or_default();
     let mut line = format!(
@@ -414,7 +426,10 @@ pub fn log(level: &str, msg: &str, attrs: &[(&str, &str)]) {
         q(msg)
     );
     for (k, v) in attrs {
-        line.push_str(&format!(",{}:{}", q(k), q(v)));
+        let raw = TYPED_LOG_KEYS.contains(k)
+            && (*v == "true" || *v == "false" || v.parse::<i64>().is_ok());
+        let v = if raw { v.to_string() } else { q(v) };
+        line.push_str(&format!(",{}:{v}", q(k)));
     }
     line.push('}');
     println!("{line}");
