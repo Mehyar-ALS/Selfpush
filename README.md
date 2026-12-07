@@ -1,11 +1,9 @@
 # Selfpush
 
 Selfpush sends notes, links and files between your own devices through a
-server you run yourself.
+server you run yourself. The server stores notes and links unencrypted. Do not send passwords with it!
 
-The server stores notes and links unencrypted. Do not send passwords with it!
-
-Paired phones can also mirror notifications and share SMS, end-to-end
+Paired phones can also mirror notifications and share SMS, end-to-end  
 encrypted.
 
 
@@ -26,8 +24,7 @@ You need a Linux host with Docker and Docker Compose.
 1. Copy `compose.yaml` and `.env.example` from this repository to a folder on
    the host. Rename `.env.example` to `.env`.
 2. In `.env`, set `APP_PUBLIC_URL` to the address people will use, for
-   example `https://push.example.com`. Use HTTPS, behind a reverse proxy such
-   as Caddy.
+   example `https://push.example.com`. Use HTTPS, behind a reverse proxy.
 3. Start it:
 
    ```sh
