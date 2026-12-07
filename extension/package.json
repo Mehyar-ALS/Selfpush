@@ -6,6 +6,6 @@
   "scripts": {
     "test": "node --test test/",
     "lint": "npx --yes web-ext@8 lint --ignore-files package.json test",
-    "build": "npx --yes web-ext@8 build --overwrite-dest --artifacts-dir dist --ignore-files package.json test dist"
+    "build": "bash package.sh"
   }
 }

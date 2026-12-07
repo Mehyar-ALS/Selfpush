@@ -15,6 +15,70 @@ Notes and links are stored unencrypted in the server database, so do not send pa
 or other sensitive data. Serve any public instance only over HTTPS through a
 reverse proxy.
 
+## Download
+
+[![Android app](https://img.shields.io/badge/Android-Download%20the%20app-047857?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Mehyar-ALS/Selfpush/releases/latest)
+[![Firefox add-on](https://img.shields.io/badge/Firefox-Download%20the%20add--on-047857?style=for-the-badge&logo=firefoxbrowser&logoColor=white)](https://github.com/Mehyar-ALS/Selfpush/releases/latest/download/selfpush-firefox.xpi)
+[![Chrome extension](https://img.shields.io/badge/Chrome-Download%20the%20extension-047857?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/Mehyar-ALS/Selfpush/releases/latest/download/selfpush-chrome.zip)
+[![Server image](https://img.shields.io/badge/Server-Docker%20image-047857?style=for-the-badge&logo=docker&logoColor=white)](#run-with-docker-compose)
+
+Everything comes from the [latest release](https://github.com/Mehyar-ALS/Selfpush/releases/latest). Set up the server first,
+then connect each device to it with a key from the website's **Devices** page.
+
+### Server
+
+Follow [Run with Docker Compose](#run-with-docker-compose) on a Linux host,
+open `<APP_PUBLIC_URL>/setup`, and create the administrator account with the
+setup code from the logs. The [operations guide](docs/operations.md) covers
+HTTPS, backups and recovery.
+
+### Android app (Android 10 or newer)
+
+1. On the phone, open the [latest release](https://github.com/Mehyar-ALS/Selfpush/releases/latest) and download
+   `selfpush-v<version>.apk`.
+2. Open the file and allow installing from your browser or file manager when
+   Android asks.
+3. On the website, open **Devices** → **Add a device**. Scan the QR code with
+   the app, or enter the server address and key.
+4. Allow notifications. Without a UnifiedPush app such as ntfy, Selfpush keeps
+   its own connection to the server and asks to run while the phone is idle.
+
+To get updates automatically, add this repository to
+[Obtainium](https://github.com/ImranR98/Obtainium). Each release updates the
+app in place, keeping the sign-in and the inbox.
+
+### Firefox add-on (Firefox 140 or newer)
+
+1. Click **Firefox** above, or download `selfpush-firefox.xpi` from the
+   [latest release](https://github.com/Mehyar-ALS/Selfpush/releases/latest). The file is signed by Mozilla.
+2. In Firefox, open `about:addons`, click the gear icon, choose **Install
+   Add-on From File…** and pick the file. If Firefox opens the file directly
+   instead, choose **Add**.
+3. The add-on's settings open. On the website, open **Devices** → **Add a
+   device**, copy the key (or the **Open in the Selfpush app** link) into the
+   form, and choose **Connect**. Allow Firefox to reach your server when it
+   asks.
+
+The add-on does not update itself: install the new file from each release.
+
+### Chrome, Edge and Brave extension (Chrome 121 or newer)
+
+The extension is not in the Chrome Web Store, so it installs as an unpacked
+extension:
+
+1. Click **Chrome** above, or download `selfpush-chrome.zip` from the
+   [latest release](https://github.com/Mehyar-ALS/Selfpush/releases/latest), and unzip it into a folder you keep, such as
+   `~/selfpush-chrome`. The browser loads it from there each time.
+2. Open `chrome://extensions` (`edge://extensions` in Edge,
+   `brave://extensions` in Brave) and turn on **Developer mode**.
+3. Choose **Load unpacked** and pick the unzipped folder.
+4. Pin Selfpush from the puzzle-piece menu, open its **Options** and connect
+   it with a key from **Devices** → **Add a device**, as for Firefox.
+
+To update, unzip the new release over the same folder and press **Reload** on
+the extension's card. The browser may remind you now and then that a
+developer-mode extension is installed; that is expected.
+
 ## Run with Docker Compose
 
 Requires Docker Engine and the Docker Compose v2 plugin on a Linux host.
@@ -547,16 +611,17 @@ cd extension
 node --test test/     # unit tests (Node 22 or newer)
 ```
 
-To try it, open `about:debugging#/runtime/this-firefox`, choose **Load
-Temporary Add-on…** and pick `extension/manifest.json`; it stays until
-Firefox restarts. A permanent install in release Firefox needs the add-on
-signed by Mozilla (an unlisted, self-distributed signing on
-addons.mozilla.org).
+`bash package.sh` (or `npm run build`) writes `dist/selfpush-firefox.zip`,
+the file to upload to addons.mozilla.org for signing (unlisted: Mozilla signs
+it and the signed `.xpi` is attached to the release), and
+`dist/selfpush-chrome.zip`, the release's Chrome download, without the
+Firefox-only manifest keys.
 
-In Chrome, open `chrome://extensions`, turn on **Developer mode**, choose
-**Load unpacked** and pick the `extension/` folder. Chrome lists
-`browser_specific_settings` (Firefox's settings) as an unrecognized key; that
-is harmless. An unpacked extension stays across restarts.
+For development, load the folder itself: in Firefox open
+`about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** →
+`extension/manifest.json` (it stays until Firefox restarts); in Chrome use
+**Load unpacked** on `extension/` (Chrome then notes the unrecognized
+`browser_specific_settings` key, which is harmless).
 
 ### HTTP surface
 

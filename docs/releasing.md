@@ -59,6 +59,21 @@ gh release edit v<version> --notes-file docs/releases/v<version>/NOTES.md
     uploads everything, then un-drafts it and marks it latest
 - Releases and image tags are never replaced or deleted.
 
+## Browser extension files
+From v0.11.0 a release also carries the browser extension (`extension/`):
+- Raise `version` in `extension/manifest.json` when the extension changed;
+  addons.mozilla.org never accepts the same version twice.
+- Run `bash extension/package.sh`. It writes `extension/dist/selfpush-firefox.zip`
+  and `extension/dist/selfpush-chrome.zip`.
+- The owner uploads the Firefox zip on addons.mozilla.org as **On your own**
+  (unlisted) and downloads the signed `.xpi`. Attach it as
+  `selfpush-firefox.xpi`, and the Chrome zip as `selfpush-chrome.zip`. The
+  names carry no version, so the README's buttons
+  (`releases/latest/download/<name>`) always reach the newest files.
+- A release can be published before Mozilla signs: add the `.xpi` later with
+  `gh release upload v<version> selfpush-firefox.xpi` and regenerate
+  `SHA256SUMS`.
+
 ## Signing key
 The release key lives in the `release` GitHub environment as
 `ANDROID_RELEASE_KEYSTORE_BASE64` and `ANDROID_RELEASE_KEYSTORE_PASSWORD`. Only
