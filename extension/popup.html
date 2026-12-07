@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>Send to Selfpush</title>
+  <link rel="stylesheet" href="extension.css">
+  <script src="popup.js" type="module"></script>
+</head>
+<body class="popup">
+  <main>
+    <section id="not-connected" hidden aria-labelledby="not-connected-heading">
+      <h1 id="not-connected-heading">Connect Selfpush</h1>
+      <p>Connect this browser to your Selfpush server to send pages to your devices.</p>
+      <div class="actions"><button type="button" id="open-settings">Connect…</button></div>
+    </section>
+
+    <form id="send-form" hidden aria-labelledby="send-heading">
+      <h1 id="send-heading">Send this page</h1>
+      <div class="page-card">
+        <strong id="page-title"></strong>
+        <span id="page-url"></span>
+      </div>
+      <label for="target">To</label>
+      <select id="target" name="target">
+        <option value="all">All devices</option>
+      </select>
+      <label for="note">Note (optional)</label>
+      <textarea id="note" name="note" rows="2" maxlength="10000"></textarea>
+      <div class="actions">
+        <button type="submit" id="send">Send</button>
+      </div>
+    </form>
+
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+
+    <div class="footer" id="footer" hidden>
+      <span id="account"></span>
+      <a href="options.html" id="settings-link" target="_blank">Settings</a>
+    </div>
+  </main>
+</body>
+</html>

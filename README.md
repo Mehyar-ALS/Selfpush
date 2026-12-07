@@ -505,6 +505,41 @@ where Android's connectivity check fails (some corporate proxies), Android
 reports the network as only partly working and the app waits to upload its
 push endpoint until the network passes the check.
 
+### Firefox extension
+
+`extension/` is a Firefox add-on (Manifest V3, Firefox 128 or newer) that
+joins the account as a device and sends from the browser. It has no build
+step or dependencies: Firefox loads the files as they are.
+
+- **Connect**: on the website, **Devices** → **Add a device**, then paste the
+  key (and the server address) or the **Open in the Selfpush app** link into
+  the extension's settings page. Firefox asks once for access to that server;
+  it is the only site the extension reads or writes.
+- **Send**: the toolbar button sends the current page as a link, with an
+  optional note, to all devices or one. The right-click menu sends a page, a
+  link, or selected text (as a note ending with the page address) to all
+  devices; the outcome shows as ✓ or ! on the toolbar button.
+- **Disconnect** on the settings page removes the browser from the account.
+  A browser revoked on the website forgets its credential at its next send.
+
+Other permissions: `storage`, `contextMenus` and `activeTab` (the popup reads
+only the tab it was opened on). The credential is a device token, as on a
+phone; the extension never sees a password. Requests from the extension carry
+its own `moz-extension://` origin, so the server skips its cross-origin check
+for requests with an `Authorization` header and for the key exchange; pages
+that rely on the session cookie keep it.
+
+```sh
+cd extension
+node --test test/     # unit tests (Node 22 or newer)
+```
+
+To try it, open `about:debugging#/runtime/this-firefox`, choose **Load
+Temporary Add-on…** and pick `extension/manifest.json`; it stays until
+Firefox restarts. A permanent install in release Firefox needs the add-on
+signed by Mozilla (an unlisted, self-distributed signing on
+addons.mozilla.org).
+
 ### HTTP surface
 
 | Request | Response |

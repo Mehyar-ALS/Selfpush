@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Selfpush settings</title>
+  <link rel="stylesheet" href="extension.css">
+  <script src="options.js" type="module"></script>
+</head>
+<body>
+  <main class="settings">
+    <h1>Selfpush</h1>
+    <p class="help">Send pages, links and selected text from this browser to your devices.</p>
+
+    <section id="connect" aria-labelledby="connect-heading" hidden>
+      <h2 id="connect-heading">Connect this browser</h2>
+      <p>On your Selfpush website, open <strong>Devices</strong> and choose <strong>Add a device</strong>. Then copy the key, or the
+        <strong>Open in the Selfpush app</strong> link, into this form.</p>
+      <form id="connect-form" aria-labelledby="connect-heading">
+        <label for="server">Server address</label>
+        <p class="help" id="server-help">For example push.example.com. Not needed when you paste the app link.</p>
+        <input id="server" name="server" type="text" inputmode="url" autocomplete="url" spellcheck="false"
+          autocapitalize="none" aria-describedby="server-help">
+        <label for="key">Enrollment key or app link</label>
+        <p class="help" id="key-help">A key works once, for 10 minutes.</p>
+        <input id="key" name="key" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters"
+          required aria-describedby="key-help">
+        <label for="name">Name for this browser</label>
+        <input id="name" name="name" type="text" maxlength="64" required autocomplete="off">
+        <div class="actions">
+          <button type="submit" id="connect-button">Connect</button>
+        </div>
+        <p class="help">Firefox then asks to let Selfpush reach your server. That is the only site it reads or writes.</p>
+      </form>
+    </section>
+
+    <section id="connected" aria-labelledby="connected-heading" hidden>
+      <h2 id="connected-heading">Connected</h2>
+      <dl>
+        <dt>Server</dt><dd id="info-server"></dd>
+        <dt>Account</dt><dd id="info-user"></dd>
+        <dt>This browser</dt><dd id="info-device"></dd>
+      </dl>
+      <p>Use the Selfpush button in the toolbar, or right-click a page, a link or selected text.</p>
+      <div class="actions">
+        <button type="button" class="danger" id="disconnect">Disconnect this browser</button>
+      </div>
+      <p class="help">Disconnecting removes this browser from your devices. Your pushes stay.</p>
+    </section>
+
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>

@@ -92,6 +92,17 @@ func Handler(db *sql.DB, auth *Auth, logger *slog.Logger, version string) http.H
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		// The check guards the session cookie. A request with an Authorization
+		// header is authenticated by that header alone (authenticateCaller
+		// never falls back to the cookie), and a web page cannot send one to
+		// another origin without a CORS preflight, which this server never
+		// grants. The enrollment exchange carries no credential at all. Both
+		// come from clients such as the browser extension, whose origin is
+		// its own.
+		if r.Header.Get("Authorization") != "" || (r.Method == http.MethodPost && r.URL.Path == "/api/v1/enrollments/exchange") {
+			mux.ServeHTTP(w, r)
+			return
+		}
 		protected.ServeHTTP(w, r)
 	})
 }

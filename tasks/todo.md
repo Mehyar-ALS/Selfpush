@@ -1048,6 +1048,20 @@ Scope: Medium.
 
 - [ ] Complete
 
+Progress (2026-12-07): the owner asked for Firefox first. **T10a** (Firefox,
+send only) is built in `extension/`: Manifest V3 for Firefox 128+, no build
+step or dependencies. It connects on its settings page with an enrollment key
+or the `selfpush://enroll` link (asking for access to that one server), sends
+the current page with a note to all devices or one from the toolbar popup,
+and a page, link or selection from the right-click menu; Disconnect revokes
+the device. The server now skips its cross-origin check for requests with an
+`Authorization` header and for the key exchange (`TestExtensionOriginRequests`).
+Node unit tests cover the API client, push building and the stored
+connection, and the extension's code ran end to end against a local server.
+Still open: a check in real Firefox (not installed here; `web-ext lint` was
+not run), signing for a permanent install (unlisted on addons.mozilla.org,
+needs the owner's account), receiving pushes in the browser, and Chromium.
+
 Description: Add a Chromium extension for sending the current URL or selection.
 Keep Firefox support a separate compatibility decision.
 

@@ -1,0 +1,11 @@
+{
+  "name": "selfpush-extension",
+  "private": true,
+  "type": "module",
+  "description": "Selfpush browser extension (Firefox first). No dependencies: the browser loads these files as they are.",
+  "scripts": {
+    "test": "node --test test/",
+    "lint": "npx --yes web-ext@8 lint --ignore-files package.json test",
+    "build": "npx --yes web-ext@8 build --overwrite-dest --artifacts-dir dist --ignore-files package.json test dist"
+  }
+}
