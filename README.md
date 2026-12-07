@@ -507,7 +507,7 @@ push endpoint until the network passes the check.
 
 ### Browser extension (Firefox and Chrome)
 
-`extension/` is one Manifest V3 extension for Firefox 128 or newer and Chrome
+`extension/` is one Manifest V3 extension for Firefox 140 or newer (142 on Android) and Chrome
 121 or newer (also Chromium, Edge and Brave). It joins the account as a
 device, sends from the browser and receives pushes sent to it. Firefox runs
 `background.js` as an event page (`background.scripts`) and Chrome as a
