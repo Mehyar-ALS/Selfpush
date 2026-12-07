@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Selfpush",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Send pages, links and selected text to your devices through your Selfpush server, and get what they send back.",
   "browser_specific_settings": {
     "gecko": {
