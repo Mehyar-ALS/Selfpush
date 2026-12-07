@@ -59,6 +59,29 @@ pub fn open(data_dir: &Path) -> Result<Connection, String> {
     Ok(db)
 }
 
+/// Read-only connections to the database `open` prepared, one per CPU up to
+/// eight.
+pub fn open_readers(data_dir: &Path) -> Result<Vec<Connection>, String> {
+    use rusqlite::OpenFlags;
+    let path = std::path::absolute(data_dir.join("app.db"))
+        .map_err(|e| format!("resolve database path: {e}"))?;
+    let n = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
+    (0..n)
+        .map(|_| {
+            let c = Connection::open_with_flags(
+                &path,
+                OpenFlags::SQLITE_OPEN_READ_ONLY
+                    | OpenFlags::SQLITE_OPEN_NO_MUTEX
+                    | OpenFlags::SQLITE_OPEN_URI,
+            )
+            .map_err(|e| format!("initialize database: {}", go_sqlite_error(&e)))?;
+            c.busy_timeout(std::time::Duration::from_secs(5))
+                .map_err(|e| format!("initialize database: {}", go_sqlite_error(&e)))?;
+            Ok(c)
+        })
+        .collect()
+}
+
 fn initialize(db: &Connection) -> Result<(), String> {
     let mode: String = db
         .query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0))

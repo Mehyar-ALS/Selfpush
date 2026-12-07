@@ -26,6 +26,7 @@ mod mux;
 mod oidc;
 mod outbox;
 mod qr;
+pub mod serve;
 mod store;
 mod ui;
 mod urltable;
@@ -70,6 +71,14 @@ pub struct App {
     pub cfg: Config,
     pub version: String,
     db: Mutex<rusqlite::Connection>,
+    /// Read-only connections for lookups, so reads do not queue behind one
+    /// lock. WAL lets them read while the writer writes.
+    readers: Vec<Mutex<rusqlite::Connection>>,
+    /// Set when shutdown starts: the outbox stops, as Go cancels its context.
+    stopping: std::sync::atomic::AtomicBool,
+    stop_notify: tokio::sync::Notify,
+    outbox_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    next_reader: std::sync::atomic::AtomicUsize,
     routes: Vec<Pattern>,
     /// False when `APP_LOGIN_MODE=disabled`: Go's `auth` is nil.
     pub auth_on: bool,
@@ -190,12 +199,21 @@ impl App {
 
     pub fn start(cfg: Config, version: &str) -> Result<Arc<App>, String> {
         let db = store::open(&cfg.data_dir)?;
+        let readers = store::open_readers(&cfg.data_dir)?
+            .into_iter()
+            .map(Mutex::new)
+            .collect();
         let secure = cfg.public_url.starts_with("https://");
         let auth_on = cfg.login_mode != "disabled";
         let routes = routes(&cfg).into_iter().map(Pattern::new).collect();
         let app = App {
             version: version.to_string(),
             db: Mutex::new(db),
+            readers,
+            stopping: std::sync::atomic::AtomicBool::new(false),
+            stop_notify: tokio::sync::Notify::new(),
+            outbox_task: Mutex::new(None),
+            next_reader: std::sync::atomic::AtomicUsize::new(0),
             routes,
             auth_on,
             cookie_name: if secure {
@@ -233,15 +251,73 @@ impl App {
         }
         let app = Arc::new(app);
         if auth_on && let Ok(rt) = tokio::runtime::Handle::try_current() {
-            rt.spawn(app.clone().run_outbox());
+            let task = rt.spawn(app.clone().run_outbox());
+            *app.outbox_task.lock().unwrap_or_else(|e| e.into_inner()) = Some(task);
             rt.spawn(app.clone().check_oidc_provider());
         }
         Ok(app)
     }
 
-    /// The database: one connection, as Go's `SetMaxOpenConns(1)`.
+    /// The database writer: one connection, as Go's `SetMaxOpenConns(1)`.
     pub fn db(&self) -> MutexGuard<'_, rusqlite::Connection> {
         self.db.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Starts shutdown: background work stops at its next step.
+    pub fn begin_shutdown(&self) {
+        self.stopping
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        self.stop_notify.notify_waiters();
+    }
+
+    pub fn is_stopping(&self) -> bool {
+        self.stopping.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Resolves once shutdown has started.
+    pub async fn stopped(&self) {
+        loop {
+            let notified = self.stop_notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.is_stopping() {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    /// Waits for the outbox to stop, as Go's main waits on `outboxDone`
+    /// before it closes the database.
+    pub async fn wait_outbox(&self) {
+        let task = self
+            .outbox_task
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        if let Some(t) = task {
+            let _ = t.await;
+        }
+    }
+
+    /// A read-only connection: the first free reader, or the next in turn.
+    /// It sees every write the writer has committed.
+    pub fn read_db(&self) -> MutexGuard<'_, rusqlite::Connection> {
+        let n = self.readers.len();
+        if n == 0 {
+            return self.db();
+        }
+        let start = self
+            .next_reader
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        for i in 0..n {
+            if let Ok(g) = self.readers[(start + i) % n].try_lock() {
+                return g;
+            }
+        }
+        self.readers[start % n]
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
     }
 
     /// Go's `Handler(...).ServeHTTP`.
@@ -280,6 +356,7 @@ impl App {
             headers: parts.headers,
             params,
             remote,
+            conn: parts.extensions.get::<serve::ConnControl>().cloned(),
             body: Some(body),
         };
         Answer::Done(self.handle(pattern, r).await)

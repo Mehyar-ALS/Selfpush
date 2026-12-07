@@ -28,7 +28,7 @@ pub fn scan_device(r: &Row<'_>) -> rusqlite::Result<Device> {
 
 impl App {
     pub fn list_devices(&self, user_id: &str) -> rusqlite::Result<Vec<Device>> {
-        let db = self.db();
+        let db = self.read_db();
         let mut st = db.prepare(&format!(
             "SELECT {DEVICE_COLUMNS} FROM devices WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at, id"
         ))?;
@@ -36,7 +36,7 @@ impl App {
     }
 
     pub fn get_device(&self, user_id: &str, id: &str) -> Result<Device, Bad> {
-        self.db()
+        self.read_db()
             .query_row(
                 &format!("SELECT {DEVICE_COLUMNS} FROM devices WHERE id = ? AND user_id = ? AND revoked_at IS NULL"),
                 params![id, user_id],
@@ -404,7 +404,7 @@ impl App {
     }
 
     fn list_automation_tokens(&self, user_id: &str) -> rusqlite::Result<Vec<TokenRow>> {
-        let db = self.db();
+        let db = self.read_db();
         let mut st = db.prepare(
             "SELECT id, name, created_at, coalesce(last_used_at, 0)
 		FROM automation_tokens WHERE user_id = ? ORDER BY created_at, id",

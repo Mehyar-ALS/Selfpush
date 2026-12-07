@@ -2,11 +2,10 @@
 //! environment, opens the store, serves until SIGINT or SIGTERM, and then
 //! drains open requests for up to 10 seconds.
 
-use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::{Request, State};
+use axum::extract::Request;
 use axum::response::Response;
 use selfpush_server::web::{self, Answer, App, httpx};
 
@@ -51,28 +50,25 @@ async fn run() -> Result<(), String> {
             ("login", &app.cfg.login_mode),
         ],
     );
-    let router = axum::Router::new().fallback(answer).with_state(app.clone());
-    let serving = axum::serve(
-        listener,
-        router.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown_signal(app.clone()));
-    tokio::select! {
-        served = std::future::IntoFuture::into_future(serving) => {
-            served.map_err(|e| e.to_string())?;
+    let handler = {
+        let app = app.clone();
+        move |req: Request| {
+            let app = app.clone();
+            async move { answer(app, req).await }
         }
-        () = async {
-            shutdown_signal(app.clone()).await;
-            tokio::time::sleep(Duration::from_secs(10)).await;
-        } => {
-            return Err("shutdown: context deadline exceeded".into());
-        }
+    };
+    let finished = web::serve::run(listener, handler, shutdown_signal(app.clone())).await;
+    // Deliveries use the database, so let the outbox stop first.
+    app.begin_shutdown();
+    app.wait_outbox().await;
+    if !finished {
+        return Err("shutdown: context deadline exceeded".into());
     }
     httpx::log("INFO", "server stopped", &[]);
     Ok(())
 }
 
-async fn answer(State(app): State<Arc<App>>, req: Request) -> Response {
+async fn answer(app: Arc<App>, req: Request) -> Response {
     match app.serve(req).await {
         Answer::Done(res) => res,
         // Every route is answered in Rust; this would be a route Go has and Rust lacks.
@@ -80,8 +76,8 @@ async fn answer(State(app): State<Arc<App>>, req: Request) -> Response {
     }
 }
 
-/// Waits for SIGINT or SIGTERM, then ends the live streams, as Go's
-/// `RegisterOnShutdown(auth.CloseLive)`.
+/// Waits for SIGINT or SIGTERM, then stops the outbox (Go cancels its
+/// context) and ends the live streams, as `RegisterOnShutdown(auth.CloseLive)`.
 async fn shutdown_signal(app: Arc<App>) {
     #[cfg(unix)]
     {
@@ -94,6 +90,7 @@ async fn shutdown_signal(app: Arc<App>) {
     }
     #[cfg(not(unix))]
     let _ = tokio::signal::ctrl_c().await;
+    app.begin_shutdown();
     app.live.close();
 }
 

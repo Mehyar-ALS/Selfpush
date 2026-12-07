@@ -255,6 +255,9 @@ impl App {
     pub async fn run_outbox(self: Arc<Self>) {
         let mut last_prune = i64::MIN;
         loop {
+            if self.is_stopping() {
+                return;
+            }
             let now = now_unix();
             if now.saturating_sub(last_prune) >= OUTBOX_PRUNE {
                 if let Err(e) = self.prune_inbox() {
@@ -268,7 +271,11 @@ impl App {
                 }
                 last_prune = now;
             }
-            let wait = match self.deliver_due().await {
+            let result = self.deliver_due().await;
+            if self.is_stopping() {
+                return;
+            }
+            let wait = match result {
                 Ok(w) => w,
                 Err(e) => {
                     super::httpx::log_error("deliver push hints", &e.to_string());
@@ -278,6 +285,7 @@ impl App {
             tokio::select! {
                 () = self.outbox_wake.notified() => {}
                 () = tokio::time::sleep(wait) => {}
+                () = self.stopped() => return,
             }
         }
     }
@@ -293,7 +301,15 @@ impl App {
                 let app = self.clone();
                 tasks.push(tokio::spawn(async move {
                     let _permit = permit;
-                    let sent = app.send_hint(&d).await;
+                    // A send cut short by shutdown is not recorded; its lease
+                    // runs out and it is retried after the restart.
+                    let sent = tokio::select! {
+                        sent = app.send_hint(&d) => sent,
+                        () = app.stopped() => return,
+                    };
+                    if app.is_stopping() {
+                        return;
+                    }
                     if let Err(e) = app.record_delivery(&d, &sent) {
                         super::httpx::log(
                             "ERROR",
@@ -309,6 +325,9 @@ impl App {
             }
             for t in tasks {
                 let _ = t.await;
+            }
+            if self.is_stopping() {
+                return Ok(OUTBOX_IDLE);
             }
             if n < OUTBOX_BATCH {
                 break;

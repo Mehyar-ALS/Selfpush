@@ -20,6 +20,8 @@ pub struct Req {
     pub params: HashMap<String, String>,
     /// The client's address without the port, as Go's `clientIP`.
     pub remote: String,
+    /// The connection's deadlines, when the server is `serve::run`.
+    pub conn: Option<super::serve::ConnControl>,
     pub body: Option<Body>,
 }
 

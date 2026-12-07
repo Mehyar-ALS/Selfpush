@@ -26,7 +26,7 @@ BIN = os.path.join(HERE, "bin")
 GO = os.path.join(BIN, "selfpush-go-release")
 RUST = os.path.join(REPO, "rust/selfpush-server/target/release/selfpush-rs")
 LOADGEN = os.path.join(BIN, "loadgen")
-SECONDS = float(sys.argv[1]) if len(sys.argv) > 1 else 8
+SECONDS = 8
 
 SESSION = "Cookie: selfpush_session=fixture-session-token"
 PHONE = "Authorization: Bearer fixture-phone-token"
@@ -130,6 +130,9 @@ def run(name, binary, root):
 
 
 def main():
+    global SECONDS
+    if len(sys.argv) > 1:
+        SECONDS = float(sys.argv[1])
     build()
     root = tempfile.mkdtemp(prefix="selfpush-bench-")
     results = {"go": run("go", GO, root), "rust": run("rust", RUST, root)}

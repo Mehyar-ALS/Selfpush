@@ -342,8 +342,8 @@ impl App {
         }
         let sum = hash_secret(token);
         let now = now_unix();
-        let db = self.db();
-        let row = db
+        let row = self
+            .read_db()
             .query_row(
                 "SELECT u.id, u.username, u.is_admin, s.last_seen_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
@@ -366,11 +366,12 @@ impl App {
             return Ok(None);
         };
         if now - last_seen >= SESSION_TOUCH {
-            db.execute(
-                "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?",
-                params![now, sum],
-            )
-            .map_err(|e| e.to_string())?;
+            self.db()
+                .execute(
+                    "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?",
+                    params![now, sum],
+                )
+                .map_err(|e| e.to_string())?;
         }
         Ok(Some(user))
     }
@@ -887,8 +888,8 @@ impl App {
         if token.is_empty() || token.len() > MAX_SECRET_LEN {
             return Ok(None);
         }
-        let db = self.db();
-        let row = db
+        let row = self
+            .read_db()
             .query_row(
                 "SELECT d.id, d.name, d.created_at, d.last_seen_at, d.push_endpoint IS NOT NULL,
 		d.revoked_at, u.id, u.username, u.is_admin, u.disabled_at
@@ -928,11 +929,12 @@ impl App {
         }
         let now = now_unix();
         if now - d.last_seen_at >= DEVICE_TOUCH {
-            db.execute(
-                "UPDATE devices SET last_seen_at = ? WHERE id = ?",
-                params![now, d.id],
-            )
-            .map_err(|e| Lookup::Db(e.to_string()))?;
+            self.db()
+                .execute(
+                    "UPDATE devices SET last_seen_at = ? WHERE id = ?",
+                    params![now, d.id],
+                )
+                .map_err(|e| Lookup::Db(e.to_string()))?;
             d.last_seen_at = now;
         }
         Ok(Some((d, u)))
@@ -946,8 +948,8 @@ impl App {
         if secret.len() > MAX_SECRET_LEN {
             return Ok(None);
         }
-        let db = self.db();
-        let row = db
+        let row = self
+            .read_db()
             .query_row(
                 "SELECT t.id, t.name, t.created_at, coalesce(t.last_used_at, 0),
 		u.id, u.username, u.is_admin, u.disabled_at
@@ -979,11 +981,12 @@ impl App {
         }
         let now = now_unix();
         if now - used >= TOKEN_TOUCH {
-            db.execute(
-                "UPDATE automation_tokens SET last_used_at = ? WHERE id = ?",
-                params![now, t.id],
-            )
-            .map_err(|e| Lookup::Db(e.to_string()))?;
+            self.db()
+                .execute(
+                    "UPDATE automation_tokens SET last_used_at = ? WHERE id = ?",
+                    params![now, t.id],
+                )
+                .map_err(|e| Lookup::Db(e.to_string()))?;
         }
         Ok(Some((t, u)))
     }

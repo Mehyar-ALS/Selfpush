@@ -60,6 +60,8 @@ use std::collections::BTreeMap;
 
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::Response;
+
+use super::serve::RollingRead;
 use rusqlite::OptionalExtension;
 use serde::Serialize;
 use sha2::Digest;
@@ -200,21 +202,31 @@ fn image_type(head: &[u8]) -> Option<&'static str> {
 }
 
 /// Where the bytes of a transfer come from.
+/// Each read moves the connection's read deadline a minute ahead.
 pub enum Source<'a> {
-    Body(&'a mut axum::body::BodyDataStream),
-    Part(&'a mut multipart::Reader),
+    Body(&'a mut axum::body::BodyDataStream, &'a RollingRead),
+    Part(&'a mut multipart::Reader, &'a RollingRead),
 }
+
+/// Go's `uploadIdleTimeout`: how long a transfer may stall.
+pub const UPLOAD_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 impl Source<'_> {
     async fn next(&mut self) -> Result<Option<Vec<u8>>, MpErr> {
         use futures_util::StreamExt;
         match self {
-            Source::Body(b) => match b.next().await {
-                None => Ok(None),
-                Some(Ok(c)) => Ok(Some(c.to_vec())),
-                Some(Err(_)) => Err(MpErr::Broken),
-            },
-            Source::Part(p) => p.read().await,
+            Source::Body(b, roll) => {
+                roll.roll();
+                match b.next().await {
+                    None => Ok(None),
+                    Some(Ok(c)) => Ok(Some(c.to_vec())),
+                    Some(Err(_)) => Err(MpErr::Broken),
+                }
+            }
+            Source::Part(p, roll) => {
+                roll.roll();
+                p.read().await
+            }
         }
     }
 }
@@ -718,7 +730,8 @@ impl App {
             return Self::busy();
         };
         let mut stream = r.body.take().unwrap_or_default().into_data_stream();
-        let mut src = Source::Body(&mut stream);
+        let roll = RollingRead::new(r.conn.clone(), UPLOAD_IDLE_TIMEOUT);
+        let mut src = Source::Body(&mut stream, &roll);
         match self.put_upload_content(&p, &u.file.id, &mut src).await {
             Err(e) => self.upload_error("upload content", e),
             Ok(u) => Resp::new().json(200, &upload_json(&u)),
@@ -799,7 +812,11 @@ impl App {
         );
         set(&mut h, header::ETAG, &format!("\"{}\"", f.sha256));
         hold(
-            serve_content(&r.method, &r.headers, h, Content::File(file)),
+            super::serve::rolling_write(
+                serve_content(&r.method, &r.headers, h, Content::File(file)),
+                r.conn.clone(),
+                UPLOAD_IDLE_TIMEOUT,
+            ),
             slot,
         )
     }
@@ -838,7 +855,11 @@ impl App {
         );
         set(&mut h, header::ETAG, &format!("\"{}\"", f.sha256));
         hold(
-            serve_content(&r.method, &r.headers, h, Content::File(file)),
+            super::serve::rolling_write(
+                serve_content(&r.method, &r.headers, h, Content::File(file)),
+                r.conn.clone(),
+                UPLOAD_IDLE_TIMEOUT,
+            ),
             slot,
         )
     }
@@ -866,7 +887,9 @@ impl App {
             Err(e)
         };
         let mut text_left = super::inbox::MAX_NOTE_REQUEST_BYTES as i64;
+        let roll = RollingRead::new(r.conn.clone(), UPLOAD_IDLE_TIMEOUT);
         loop {
+            roll.roll();
             let part = match mr.next_part().await {
                 Ok(Some(p)) => p,
                 Ok(None) => return Ok((fields, upload)),
@@ -883,7 +906,7 @@ impl App {
                     return fail(upload, UpErr::Busy);
                 };
                 let received = self
-                    .receive_file(&mut Source::Part(&mut mr), self.cfg.upload_max_bytes)
+                    .receive_file(&mut Source::Part(&mut mr, &roll), self.cfg.upload_max_bytes)
                     .await;
                 drop(slot);
                 let (tmp, size, sum) = match received {

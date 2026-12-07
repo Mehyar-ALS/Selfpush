@@ -555,6 +555,9 @@ pub struct Selection {
     pub until: i64,
 }
 
+/// Go's `liveWriteTimeout`: how long one write to a live stream may take.
+const LIVE_WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
 impl App {
     /// Go's `createPush`.
     pub fn create_push(
@@ -701,7 +704,7 @@ impl App {
         limit: i64,
         f: &PushFilter,
     ) -> Result<(Vec<Push>, i64, bool), Bad> {
-        let mut db = self.db();
+        let mut db = self.read_db();
         let tx = db.transaction()?;
         let (mut cond, mut args) = visible_to(p);
         let (extra, extra_args) = f.cond();
@@ -729,7 +732,7 @@ impl App {
 
     /// Go's `eventsSince`.
     fn events_since(&self, p: &Principal, cursor: i64, limit: i64) -> Result<EventPage, Bad> {
-        let mut db = self.db();
+        let mut db = self.read_db();
         let tx = db.transaction()?;
         let value: Option<String> = tx
             .query_row(
@@ -1031,7 +1034,7 @@ impl App {
                 "Only the device itself can ask what waits for it",
             );
         };
-        let n: Result<i64, _> = self.db().query_row(
+        let n: Result<i64, _> = self.read_db().query_row(
             "SELECT COUNT(*) FROM push_recipients r JOIN pushes p ON p.id = r.push_id
 		WHERE r.device_id = ? AND p.user_id = ? AND r.fetched_at IS NULL AND r.state != ?",
             params![d.id, p.user.id, "cancelled"],
@@ -1118,6 +1121,10 @@ impl App {
                 "Too many open live connections; close one and try again",
             );
         };
+        // The server read timeout would otherwise end the stream.
+        if let Some(c) = &r.conn {
+            c.set_read_deadline(None);
+        }
         let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, std::io::Error>>(4);
         let app = self.clone();
         let is_device = p.device.is_some();
@@ -1125,12 +1132,9 @@ impl App {
             let send = |s: &'static str| {
                 let tx = tx.clone();
                 async move {
-                    tokio::time::timeout(
-                        std::time::Duration::from_secs(10),
-                        tx.send(Ok(s.to_string())),
-                    )
-                    .await
-                    .is_ok_and(|r| r.is_ok())
+                    tokio::time::timeout(LIVE_WRITE_TIMEOUT, tx.send(Ok(s.to_string())))
+                        .await
+                        .is_ok_and(|r| r.is_ok())
                 }
             };
             if send("retry: 5000\n: connected\n\n").await {
@@ -1168,7 +1172,11 @@ impl App {
         let mut resp = Resp::new();
         resp.set("content-type", "text/event-stream");
         resp.set("x-accel-buffering", "no");
-        resp.finish(200, Body::from_stream(stream))
+        super::serve::rolling_write(
+            resp.finish(200, Body::from_stream(stream)),
+            r.conn.clone(),
+            LIVE_WRITE_TIMEOUT,
+        )
     }
 
     /// `DELETE /api/v1/pushes/{id}`.
