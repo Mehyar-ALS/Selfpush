@@ -873,6 +873,20 @@ class PairingRepositoryTest {
     }
 
     @Test
+    fun aSharingPhoneRemovedFromTheAccountLeavesTheSmsTab() = runTest {
+        enrollAndRegister()
+        pairing.confirm(pairByShowingCode().first).value()
+        deliverFromTablet(SMS_SHARE_TYPE, SmsBrowse.encode(SmsShareNotice(on = true, sims = listOf(SmsSim(1, "Three")), defaultSim = 1)).encodeToByteArray())
+        messages.receive()
+        assertEquals(listOf("dev_b"), sms.sharingPhones.first().map { it.id })
+
+        roster.remove("dev_b")
+        pairing.refresh()
+        assertTrue(sms.sharingPhones.first().isEmpty())
+        assertEquals(PeerState.UNAVAILABLE, peers().first { it.deviceId == "dev_b" }.state)
+    }
+
+    @Test
     fun sharedTextsStayForADayAndGoWhenThePhoneStopsSharing() = runTest {
         enrollAndRegister()
         pairing.confirm(pairByShowingCode().first).value()

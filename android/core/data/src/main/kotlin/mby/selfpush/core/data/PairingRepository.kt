@@ -241,6 +241,7 @@ class PairingRepository @Inject internal constructor(
             is PairingOutcome.Failed -> return@withLock
             is PairingOutcome.Success -> r.value
         }
+        forgetGoneSmsPhones(roster)
         val pins = store.data.first().pairedDevices.associateBy { it.deviceId }
         // Only accepted devices that are still active with the same keys can vouch.
         val accepted = roster.devices
@@ -287,6 +288,19 @@ class PairingRepository @Inject internal constructor(
             .filter { it.id != identity.deviceId && it.publicKeys() != null && pins[it.id]?.publicKeys() == it.publicKeys() }
             .associate { it.id to it.publicKeys()!! }
         return PairingOutcome.Success(Trust(identity, roster, accepted))
+    }
+
+    /**
+     * A phone removed from the account can no longer share its SMS: drop it
+     * from the SMS tab. Its pin stays, so the pairing list still shows it as
+     * unavailable until it is forgotten there.
+     */
+    private suspend fun forgetGoneSmsPhones(roster: CryptoRoster) {
+        val listed = roster.devices.mapTo(HashSet()) { it.id }
+        store.updateData { state ->
+            val gone = state.sms.sharing.keys - listed
+            if (gone.isEmpty()) state else state.copy(sms = state.sms.copy(sharing = state.sms.sharing - gone))
+        }
     }
 
     private enum class Pinned { ADDED, ALREADY, CONFLICT }
