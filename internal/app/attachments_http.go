@@ -84,13 +84,17 @@ func sizeText(n int64) string {
 
 // rollingReader keeps the connection's read deadline a fixed idle time
 // ahead, so a slow but moving transfer is not cut off by the server timeout.
+// It moves the write deadline too: the response is written after the last
+// read, and the server's write timeout runs from the start of the request.
 type rollingReader struct {
 	r  io.Reader
 	rc *http.ResponseController
 }
 
 func (d rollingReader) Read(p []byte) (int, error) {
-	d.rc.SetReadDeadline(time.Now().Add(uploadIdleTimeout))
+	deadline := time.Now().Add(uploadIdleTimeout)
+	d.rc.SetReadDeadline(deadline)
+	d.rc.SetWriteDeadline(deadline)
 	return d.r.Read(p)
 }
 

@@ -444,3 +444,29 @@ func TestSizeText(t *testing.T) {
 		}
 	}
 }
+
+// deadlineRecorder is a ResponseWriter that records the deadlines an
+// http.ResponseController sets on it.
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	read, write time.Time
+}
+
+func (d *deadlineRecorder) SetReadDeadline(t time.Time) error  { d.read = t; return nil }
+func (d *deadlineRecorder) SetWriteDeadline(t time.Time) error { d.write = t; return nil }
+
+// A slow upload must still be able to write its response: each read moves
+// the write deadline as well as the read deadline.
+func TestRollingReaderMovesBothDeadlines(t *testing.T) {
+	w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	r := rollingReader{r: strings.NewReader("abcd"), rc: http.NewResponseController(w)}
+	before := time.Now()
+	if _, err := r.Read(make([]byte, 4)); err != nil {
+		t.Fatal(err)
+	}
+	for name, got := range map[string]time.Time{"read": w.read, "write": w.write} {
+		if got.Before(before.Add(uploadIdleTimeout)) || got.After(time.Now().Add(uploadIdleTimeout)) {
+			t.Errorf("%s deadline = %v, want about %v from now", name, got, uploadIdleTimeout)
+		}
+	}
+}
