@@ -32,12 +32,6 @@
       <a href="/devices"{{if eq .Nav.Tab "devices"}} aria-current="page"{{end}}>{{template "i-devices"}}<span>Devices</span></a>
       <a href="/automation"{{if eq .Nav.Tab "automation"}} aria-current="page"{{end}}>{{template "i-bolt"}}<span>Automation</span></a>
     </nav>
-    <p class="sidebar-label">Your devices</p>
-    <nav class="device-nav" aria-label="Pushes from or to a device">
-      {{- range .Nav.Devices}}
-      <a href="/inbox?show={{.ID}}"><span class="connection-dot{{if .Online}} is-online{{end}}" role="img" aria-label="{{if .Online}}Online{{else}}Offline{{end}}"></span><span>{{.Name}}</span></a>
-      {{- else}}<p class="help">No devices enrolled</p>{{- end}}
-    </nav>
     {{- if .Nav.User.IsAdmin}}
     <nav class="admin-nav" aria-label="Administration"><a href="/admin"{{if eq .Nav.Tab "admin"}} aria-current="page"{{end}}>{{template "i-lock"}}<span>Admin</span></a></nav>
     {{- end}}

@@ -82,14 +82,8 @@ type navView struct {
 	// Back is where choosing a theme returns to.
 	Back string
 	// Link is "available" or "linked" when the account can be linked to Authelia.
-	Link    string
-	User    *User
-	Devices []sidebarDevice
-}
-
-type sidebarDevice struct {
-	ID, Name string
-	Online   bool
+	Link string
+	User *User
 }
 
 // Initial is the signed-in user's first letter, for the account button.
@@ -114,18 +108,8 @@ func (a *Auth) nav(r *http.Request, user *User, tab string) navView {
 	if err != nil {
 		a.logger.Error("load link state", "error", err)
 	}
-	n := navView{Name: DisplayName, Version: releaseName(a.version), Tab: tab, Theme: themeOf(r), Back: back,
+	return navView{Name: DisplayName, Version: releaseName(a.version), Tab: tab, Theme: themeOf(r), Back: back,
 		Link: link, User: user}
-	devices, err := a.listDevices(r.Context(), user.ID)
-	if err == nil {
-		online := a.live.connected(user.ID)
-		for _, d := range devices {
-			n.Devices = append(n.Devices, sidebarDevice{ID: d.ID, Name: d.Name, Online: online[d.ID]})
-		}
-	} else {
-		a.logger.Error("load sidebar devices", "error", err)
-	}
-	return n
 }
 
 // releaseName shows a release version as "v0.6.1"; other builds keep their name.
