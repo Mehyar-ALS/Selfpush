@@ -1,7 +1,0 @@
-**/target
-app
-app-cases
-fixture
-.rust-anything
-selfpush-server/cases.jsonl
-selfpush-server/inputs.jsonl

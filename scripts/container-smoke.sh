@@ -56,7 +56,7 @@ test "$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$app_id")" = t
 test "$(curl --fail --silent "$base/healthz")" = '{"status":"ok"}'
 test "$(curl --fail --silent "$base/readyz")" = '{"status":"ok"}'
 page="$(curl --fail --silent "$base/")"
-grep -q 'Not ready for personal data' <<< "$page"
+grep -Fq '<h1>Selfpush</h1>' <<< "$page"
 test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/api/v1/items")" = 404
 login="$(curl --fail --silent "$base/login")"
 if [[ "$mode" == oidc ]]; then

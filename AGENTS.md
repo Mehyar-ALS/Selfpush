@@ -2,7 +2,7 @@
 
 ## Website and web UI
 
-The server's web UI lives in `internal/app/web/` (Go `html/template` pages, `style.css`, and small vanilla scripts).
+The server's web UI lives in `server/web/` (templates rendered by the Rust server, `style.css`, and small vanilla scripts).
 
 - Before adding or changing any HTML, CSS, or client-side JavaScript, use the `modern-web-guidance` skill: search for the capability, retrieve the matching guides, apply them, and check the result against them.
 - **Browser support:** Baseline Widely available features need no fallback. Baseline Newly available or limited-availability features are allowed only as progressive enhancement or with the fallback the guide prescribes. Do not add polyfills or front-end dependencies.

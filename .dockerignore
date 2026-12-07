@@ -1,8 +1,10 @@
 **
-!go.mod
-!go.sum
-!cmd/
-!cmd/**
-!internal/
-!internal/**
-**/*_test.go
+!server/
+server/**
+!server/Cargo.toml
+!server/Cargo.lock
+!server/src/
+!server/src/**
+!server/web/
+!server/web/**
+**/target

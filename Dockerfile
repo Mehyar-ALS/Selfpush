@@ -1,16 +1,20 @@
-# syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
-ENV GOTOOLCHAIN=local
-WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-COPY cmd/ ./cmd/
-COPY internal/ ./internal/
-ARG TARGETOS
+# Cross-compile the static server binary on the build host.
+FROM --platform=$BUILDPLATFORM docker.io/library/rust:1-alpine3.24@sha256:1516edc7c08f794dd10cb88f2d23e07d1b95867cd381c1c2178030918166d391 AS build
+RUN apk add --no-cache cargo-zigbuild zig musl-dev
 ARG TARGETARCH
+RUN case "$TARGETARCH" in \
+      amd64) echo x86_64-unknown-linux-musl ;; \
+      arm64) echo aarch64-unknown-linux-musl ;; \
+      *) echo "unsupported architecture $TARGETARCH" >&2; exit 1 ;; \
+    esac > /target && rustup target add "$(cat /target)"
+WORKDIR /src
+COPY server/ ./server/
 ARG VERSION=dev
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/app ./cmd/server
+ENV SELFPUSH_VERSION=$VERSION
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    cd server \
+    && cargo zigbuild --release --locked --bin selfpush --target "$(cat /target)" \
+    && mkdir /out && cp "target/$(cat /target)/release/selfpush" /out/app
 
 FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 RUN addgroup -g 10001 app && adduser -D -H -u 10001 -G app app \

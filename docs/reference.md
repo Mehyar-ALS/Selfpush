@@ -4,7 +4,7 @@ The full detail behind the [README](../README.md): every setting, route and
 behavior. Written for agents and contributors; people setting up Selfpush
 should start with the README.
 
-A self-hosted service for sharing content between your own devices: a Go
+A self-hosted service for sharing content between your own devices: a Rust
 HTTP server with embedded web pages and SQLite, and an Android app in
 `android/`. Accounts sign in with a password or through Authelia; there is no
 public registration. Enrolled phones send and receive notes, links and files,
@@ -69,7 +69,7 @@ builds and tests it when a pull request or `main` changes `android/`,
 "Selfpush Dev" (package `mby.selfpush.dev`) next to the release app.
 
 Copy `compose.yaml` and `.env.example` to a directory on the Docker host;
-the host does not need Git or Go. For a Linux shell:
+the host does not need Git or Rust. For a Linux shell:
 
 ```sh
 cp .env.example .env
@@ -123,7 +123,7 @@ Use a unique `DATA_VOLUME` for each installation. Changing `APP_NAME` or
 the application at different storage. Run only one application instance per
 volume and use local disk, not a network filesystem, for SQLite.
 
-The container listens on `:8080` and uses `/data`. Direct Go runs can override
+The container listens on `:8080` and uses `/data`. Local runs can override
 `APP_LISTEN_ADDR` and `APP_DATA_DIR`. Unknown modes and incomplete OIDC
 settings fail startup; there is no authentication fallback. With `disabled`,
 the sign-in routes return 404. The canonical URL is validated at startup and is the only
@@ -431,86 +431,67 @@ Retain the original volume until the restored instance is verified.
 `docker compose down` preserves data; `docker compose down --volumes` destroys
 it. Never remove the volume to apply an ordinary image update.
 
-## Rust server
+## Server image
 
-The Rust server is an alternative build of the Go server. Its source is in
-`rust/selfpush-server`: the `selfpush_server` library has server code in
-`src/port/web`, and `src/port/cli` builds the `selfpush-rs` binary. The
-`rust/app` package builds the `selfpush` binary, which runs the same program
-and is used by the rust-anything replay. Only `rust/app` reads `PORT` when
-`APP_LISTEN_ADDR` is unset; see [ADR-005](../rust/DECISIONS.md#adr-005-the-app-binary-reads-port).
+The root Dockerfile builds the server from `server/`. The build stage uses
+cargo-zigbuild to cross-compile static musl binaries. The Alpine runtime runs
+as user `10001`, stores data in `/data`, listens on port `8080` and checks
+readiness with `app healthcheck`.
 
-Build the image from the `rust/` context:
+The Server workflow publishes `:latest`, `:main` and `:sha-<commit>`.
+The Release workflow adds `:v<version>` to the same image.
+The old `:rust`, `:v<version>-rust` and `:sha-<commit>-rust` tags remain
+available and receive no further updates.
 
-```sh
-podman build --format docker --platform linux/amd64,linux/arm64 -f rust/Dockerfile rust/
-```
-
-The build stage cross-compiles static musl binaries with cargo-zigbuild. The
-runtime stage uses the same Alpine image, user `10001`, `/data` directory,
-port `8080`, and `app healthcheck` command as the Go image. Image tags are
-`:rust`, `:v<version>-rust`, and `:sha-<commit>-rust`. No GitHub Actions
-workflow builds this image.
-
-Settings, routes, HTTP limits, and data format match the Go server. Everything
-in this reference applies to both images. The embedded web files in
-`rust/selfpush-server/web` are copied from `internal/app/web`; keep them in
-step and compare them with `diff -r internal/app/web rust/selfpush-server/web`.
-
-Behavior is checked with the 477 recorded HTTP cases in `rust/app-cases`,
-using `rust-anything app replay`, and with the Go-against-Rust scripts in
-`rust/fixture`: `oidc-compare.py`, `startup-compare.py`,
-`timeout-compare.py`, and `bench.py`.
-
-## Local development
-
-Requires Go 1.27.4 or newer. The SQLite driver is pure Go; no C compiler or external
-database is required for ordinary builds. From PowerShell:
-
-```powershell
-go run .\cmd\server
-# In another terminal:
-Invoke-RestMethod http://localhost:8080/readyz
-```
-
-Defaults are `:8080`, `http://localhost:8080`, and `.\data`.
-The Go executable does not read `.env`; Compose reads it.
-Stop with Ctrl+C for graceful HTTP shutdown and database closure.
-
-```powershell
-go fmt ./...
-go vet ./...
-go test ./...
-go build -o .\bin\app.exe .\cmd\server
-go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
-go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-```
-
-CI additionally runs the race detector, builds the image, and tests non-root
-startup with a read-only root filesystem, readiness, first-run setup code,
-sign-in pages, cross-origin rejection, disabled content routes, invalid
-settings, and database/file persistence through recreation.
-The race detector requires a C compiler; ordinary builds do not.
-Set the `Go checks` and `Container smoke test` checks as required in GitHub
-branch protection if desired; this repository cannot enforce that locally.
-
-Go, CI tools, action revisions, the Dockerfile frontend, and container images
-used by the build are pinned for repeatable builds. When updating Go, update
-both `go.mod` and the Docker builder image; the builder will not automatically
-download another toolchain.
-Check module updates with `go list -m -u all`. The
-[SQLite driver](https://pkg.go.dev/modernc.org/sqlite) requires the exact
-`modernc.org/libc` version in its own `go.mod`; CI checks this compatibility.
-Update action SHAs and image digests explicitly when adopting newer releases.
-
-To build locally with Docker:
+To build a local image, run this from the repository root:
 
 ```sh
 docker build -t selfpush:dev .
 ```
 
 Set `APP_IMAGE=selfpush:dev` in `.env`, then run `docker compose up -d --wait`.
-Do not pull that local-only tag from GHCR.
+
+## Local development
+
+The server requires Rust 1.97 or newer and a C compiler for bundled SQLite.
+From the repository root, run:
+
+```sh
+cd server
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+cargo build --locked --bin selfpush
+cargo run --bin selfpush
+```
+
+The defaults are `:8080`, `http://localhost:8080` and `./data` in the current
+directory. Set environment variables in the shell for a local run. Compose
+reads `.env`. Check readiness at `http://localhost:8080/readyz` and stop with
+Ctrl+C for graceful shutdown.
+
+The `Rust checks` job checks formatting, Clippy and tests on stable Rust.
+The `Container smoke test` job checks local and OIDC startup, readiness,
+sign-in, cross-origin rejection, invalid settings and data persistence
+through container recreation. Both jobs must pass before publication.
+
+### Regression suite
+
+The 477 recorded HTTP cases in `server/cases` cover response status, headers,
+bodies and database effects. From the repository root, build the debug binary
+with the default version (`dev`) and replay the suite with Bash, the `sqlite3`
+command and `rust-anything` installed:
+
+```sh
+cargo build --locked --manifest-path server/Cargo.toml --bin selfpush
+bash server/fixture/replay.sh
+```
+
+The script runs `rust-anything app replay . --build server/fixture/run.sh` in
+a temporary directory with the case layout required by rust-anything 5.1.1.
+The admin page displays the absolute data directory. In the temporary copies,
+the script replaces that recorded path with the directory used by this run.
+The fixture resets its database from `server/fixture/template`.
 
 ### Android app
 
@@ -661,7 +642,7 @@ Health routes also accept `HEAD`. Readiness is a database connection probe,
 not a continuous disk-capacity, attachment-integrity, or product-readiness test.
 `app healthcheck` probes local `/readyz` without a proxy or registry access.
 Storage is never served directly over HTTP. Cross-origin form posts are
-rejected with 403 using Go's `http.CrossOriginProtection`.
+rejected with 403.
 
 Connection limits: a client has 5 seconds to send the request headers (at
 most 16 KiB; more gets `431`), 15 seconds to send the whole request, and the
@@ -675,9 +656,11 @@ finish; push hints still being sent are dropped and retried after the restart.
 
 ## Implementation layout
 
-`cmd/server` owns startup, shutdown, and the health-probe command.
-`internal/app` owns validated configuration, SQLite initialization, HTTP
-handlers, accounts, devices, and embedded web assets. `/data/app.db` and `/data/attachments`
+`server/src/main.rs` starts the `selfpush` binary. `server/src/cli.rs` handles
+startup, shutdown and the health check. `server/src/net.rs` validates network
+addresses. The `web` module in `server/src/web.rs` and `server/src/web/` handles
+configuration, SQLite, HTTP requests, accounts and devices. The binary embeds
+templates, CSS and scripts from `server/web/`. `/data/app.db` and `/data/attachments`
 share the persistent volume; settings have a reserved table but no editing API.
 Schema migrations are an ordered list applied in one transaction; unknown future
 versions are refused.

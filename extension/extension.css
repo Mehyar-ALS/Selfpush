@@ -1,4 +1,4 @@
-/* The popup and the settings page. Colors are the website's (internal/app/web/style.css). */
+/* The popup and the settings page. Colors are the website's (server/web/style.css). */
 :root {
   color-scheme: light dark;
   --background: light-dark(#f5f8f6, #101916);

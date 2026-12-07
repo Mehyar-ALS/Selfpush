@@ -3,7 +3,7 @@
 How to run a Selfpush server safely, and what to do when something goes
 wrong. Installation, configuration and every setting are in the
 [README](../README.md#run-with-docker-compose); this guide links there
-instead of repeating it.
+instead of repeating it. The default `:latest` image runs the Rust server.
 
 ## Network and TLS
 
@@ -105,9 +105,3 @@ Wiping or losing the volume deletes every account, note and file. Afterwards:
 
 An older image refuses a database migrated by a newer one, so rolling back
 past a schema change also means starting with an empty volume.
-
-## Run the Rust server
-
-Set `APP_IMAGE=ghcr.io/mehyar-als/selfpush:rust` in `.env`, then run
-`docker compose pull` and `docker compose up -d` to switch. To go back, set
-`APP_IMAGE=ghcr.io/mehyar-als/selfpush:latest` and run those commands again.

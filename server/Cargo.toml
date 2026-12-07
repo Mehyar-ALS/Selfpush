@@ -1,0 +1,44 @@
+[package]
+name = "selfpush-server"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "The Selfpush server"
+
+[lib]
+crate-type = ["rlib"]
+
+[[bin]]
+name = "selfpush"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+axum = "0.8"
+rusqlite = { version = "0.37", features = ["bundled"] }
+getrandom = "0.3"
+tokio = { version = "1.54.1", features = ["sync", "time", "rt", "rt-multi-thread", "signal", "macros", "net", "fs", "io-util"] }
+tokio-util = { version = "0.7.20", default-features = false, features = ["io"] }
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls", "http2"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+sha2 = "0.11.3"
+argon2 = "0.6.0"
+base64 = "0.23.1"
+chrono = "0.4.45"
+chrono-tz = "0.10.4"
+hyper = { version = "1.13", features = ["server", "http1"] }
+hyper-util = { version = "0.1.21", features = ["server", "http1", "server-graceful", "tokio", "service"] }
+p521 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
+
+[profile.release]
+lto = true
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[lints.rust]
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"

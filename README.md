@@ -93,10 +93,10 @@ the extension.
 ## Build from source
 
 ```sh
-go test ./...                      # server
-go run ./cmd/server                # server on http://localhost:8080
-cd android && bash ./gradlew build # Android app
-cd extension && node --test test/  # browser extension
+(cd server && cargo test)               # Test the server
+(cd server && cargo run --bin selfpush) # Start the server on http://localhost:8080
+(cd android && bash ./gradlew build)    # Build the Android app
+(cd extension && node --test test/)     # Test the browser extension
 ```
 
 Contributors and agents: the [reference](docs/reference.md) has every
