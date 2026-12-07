@@ -38,3 +38,12 @@ func TestConfigSettingsReadable(t *testing.T) {
 		t.Errorf("listenLabel = %q", got)
 	}
 }
+
+func TestPasswordMinimumIsEight(t *testing.T) {
+	if passwordProblem("mehyar", "seven77", "seven77") == "" {
+		t.Fatal("a 7-character password was accepted")
+	}
+	if p := passwordProblem("mehyar", "eight888", "eight888"); p != "" {
+		t.Fatalf("an 8-character password was refused: %s", p)
+	}
+}

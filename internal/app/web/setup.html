@@ -36,12 +36,12 @@
           autocapitalize="none" spellcheck="false" enterkeyhint="next" maxlength="64" required aria-describedby="username-help">
         {{- end}}
         <label for="password">New password</label>
-        <p class="help" id="password-help">At least 15 characters. A passphrase of several random words works well.</p>
+        <p class="help" id="password-help">At least 8 characters. A passphrase of several random words works well.</p>
         <input id="password" name="password" type="password" autocomplete="new-password"
-          enterkeyhint="next" minlength="15" maxlength="256" required aria-describedby="password-help">
+          enterkeyhint="next" minlength="8" maxlength="256" required aria-describedby="password-help">
         <label for="confirm">Confirm new password</label>
         <input id="confirm" name="confirm" type="password" autocomplete="new-password"
-          enterkeyhint="go" minlength="15" maxlength="256" required>
+          enterkeyhint="go" minlength="8" maxlength="256" required>
         <button type="submit">{{if .Reset}}Reset password and sign in{{else}}Create and sign in{{end}}</button>
       </form>
     </section>

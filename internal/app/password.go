@@ -24,7 +24,7 @@ var defaultArgonParams = argonParams{Memory: 64 * 1024, Time: 3, Threads: 4}
 const (
 	argonSaltLen   = 16
 	argonKeyLen    = 32
-	minPasswordLen = 15 // NIST SP 800-63B-4 minimum for single-factor passwords.
+	minPasswordLen = 8 // Owner choice (2026-12-07); NIST SP 800-63B-4 suggests 15 for single-factor passwords.
 	maxPasswordLen = 256
 	maxUsernameLen = 64
 )

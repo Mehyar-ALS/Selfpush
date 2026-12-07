@@ -136,7 +136,7 @@ docker compose logs app | grep setup_code
 ```
 
 Open `<APP_PUBLIC_URL>/setup`, enter the code, and choose the administrator
-username and password (15 to 256 characters; a passphrase works well). The code
+username and password (8 to 256 characters; a passphrase works well). The code
 is held in memory only, is single-use, and is replaced on each restart until an
 account exists. Afterwards `/setup` returns 404.
 

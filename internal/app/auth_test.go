@@ -158,7 +158,7 @@ func TestBootstrapSetup(t *testing.T) {
 		status int
 	}{
 		"wrong code":       {form("AAAA-BBBB", "admin", goodPassword), http.StatusUnauthorized},
-		"short password":   {form(code, "admin", "too short"), http.StatusBadRequest},
+		"short password":   {form(code, "admin", "short77"), http.StatusBadRequest},
 		"invalid username": {form(code, "bad name", goodPassword), http.StatusBadRequest},
 		"mismatch":         {url.Values{"code": {code}, "username": {"admin"}, "password": {goodPassword}, "confirm": {otherPassword}}, http.StatusBadRequest},
 	} {
