@@ -76,7 +76,7 @@ type Auth struct {
 	// version is the server's release, shown beside its name.
 	version string
 	// settings are the startup settings shown read-only to administrators.
-	settings []settingView
+	settings []settingGroup
 	// oidc is nil unless a provider is configured.
 	oidc      *oidcClient
 	mu        sync.Mutex

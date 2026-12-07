@@ -31,15 +31,9 @@
       <dl>
         <dt>Build</dt>
         <dd><code>{{.Version}}</code></dd>
-        <dt>Checks</dt>
-        <dd><a href="/healthz">Liveness</a> checks the HTTP process. <a href="/readyz">Readiness</a> also checks the database connection.</dd>
-        <dt>Updates</dt>
-        <dd>Image updates do not restart this container automatically. Pull the new image and recreate the service to apply an update.</dd>
         <dt>Privacy</dt>
         <dd>Notes and files are stored on this server in plain text and the operator can read them. They are not end-to-end
           encrypted. Mirrored notifications and SMS are end-to-end encrypted between paired devices.</dd>
-        <dt>Testing</dt>
-        <dd><a href="/delivery-test">Android delivery test</a> with a synthetic item.</dd>
       </dl>
     </section>
     <section aria-labelledby="accounts">
@@ -73,12 +67,18 @@
     <section aria-labelledby="settings">
       <h2 id="settings">Server settings</h2>
       <p class="help">These come from Compose and can only be changed there. Secrets are not shown.</p>
-      <dl>
+      {{- range .Settings}}
+      <h3>{{.Title}}</h3>
+      <dl class="settings">
         {{- range .Settings}}
-        <dt><code>{{.Name}}</code></dt>
-        <dd>{{.Value}}</dd>
+        <div>
+          <dt>{{.Label}}</dt>
+          <dd>{{.Value}}</dd>
+          <dd class="setting-source"><code>{{.Source}}</code></dd>
+        </div>
         {{- end}}
       </dl>
+      {{- end}}
     </section>
     <section aria-labelledby="audit">
       <h2 id="audit">Audit log</h2>

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"html/template"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -21,47 +22,97 @@ var (
 // fragment into the form.
 const codePageCSP = "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
+// settingView is one Compose setting in words: what it does, its value, and
+// the variable that sets it.
 type settingView struct {
-	Name, Value string
+	Label, Value, Source string
 }
 
-// configSettings lists the Compose-owned settings for administrators. They
-// are read-only in the web interface, and secrets are never shown.
-func configSettings(cfg Config) []settingView {
-	yesNo := func(b bool) string {
-		if b {
-			return "yes"
+type settingGroup struct {
+	Title    string
+	Settings []settingView
+}
+
+// configSettings lists the Compose-owned settings for administrators, in
+// plain words. They are read-only in the web interface, and secrets are never
+// shown.
+func configSettings(cfg Config) []settingGroup {
+	days := func(d time.Duration) string {
+		n := int(d / (24 * time.Hour))
+		if n == 1 {
+			return "1 day"
 		}
-		return "no"
+		return strconv.Itoa(n) + " days"
 	}
-	none := func(s string) string {
-		if s == "" {
-			return "(none)"
+	groups := func(g []string) string {
+		if len(g) == 0 {
+			return "None"
 		}
-		return s
+		return strings.Join(g, ", ")
 	}
-	out := []settingView{
-		{"APP_LOGIN_MODE", cfg.LoginMode},
-		{"APP_PUBLIC_URL", cfg.PublicURL},
-		{"APP_LISTEN_ADDR", cfg.ListenAddr},
-		{"APP_DATA_DIR", cfg.DataDir},
-		{"APP_PASSWORD_RESET_USER", none(cfg.PasswordResetUser)},
-		{"APP_PUSH_ALLOW_PRIVATE_NETWORKS", yesNo(cfg.PushAllowPrivateNetworks)},
-		{"APP_UPLOAD_MAX_MB", strconv.FormatInt(cfg.UploadMaxBytes>>20, 10)},
-		{"APP_UPLOAD_RETENTION_DAYS", strconv.Itoa(int(cfg.UploadRetention / (24 * time.Hour)))},
+
+	signIn := []settingView{{"How people sign in", loginModeLabel(cfg), "APP_LOGIN_MODE"}}
+	if cfg.LoginMode == LoginLocal {
+		reset := "Off"
+		if cfg.PasswordResetUser != "" {
+			reset = "On for " + cfg.PasswordResetUser + ": each start logs a new setup code and signs them out. Remove it once the password is set."
+		}
+		signIn = append(signIn, settingView{"Password reset", reset, "APP_PASSWORD_RESET_USER"})
 	}
 	if o := cfg.OIDC; o != nil {
-		out = append(out,
-			settingView{"APP_OIDC_ISSUER", o.Issuer},
-			settingView{"APP_OIDC_CLIENT_ID", o.ClientID},
-			settingView{"APP_OIDC_CLIENT_SECRET", "set (not shown)"},
-			settingView{"APP_OIDC_ALLOWED_GROUPS", none(strings.Join(o.AllowedGroups, ", "))},
-			settingView{"APP_OIDC_ADMIN_GROUPS", none(strings.Join(o.AdminGroups, ", "))},
+		signIn = append(signIn,
+			settingView{"Authelia server", o.Issuer, "APP_OIDC_ISSUER"},
+			settingView{"Authelia client", o.ClientID + ", secret set (not shown)", "APP_OIDC_CLIENT_ID"},
+			settingView{"Groups allowed to sign in", groups(o.AllowedGroups), "APP_OIDC_ALLOWED_GROUPS"},
+			settingView{"Administrator groups", groups(o.AdminGroups), "APP_OIDC_ADMIN_GROUPS"},
 		)
-	} else {
-		out = append(out, settingView{"APP_OIDC_ISSUER", "(not configured)"})
+	} else if cfg.LoginMode != LoginDisabled {
+		signIn = append(signIn, settingView{"Authelia", "Not set up", "APP_OIDC_ISSUER"})
 	}
-	return out
+
+	privateNetworks := "Not allowed"
+	if cfg.PushAllowPrivateNetworks {
+		privateNetworks = "Allowed, including plain HTTP"
+	}
+	return []settingGroup{
+		{"Sign-in", signIn},
+		{"Files and messages", []settingView{
+			{"Largest file", strconv.FormatInt(cfg.UploadMaxBytes>>20, 10) + " MB", "APP_UPLOAD_MAX_MB"},
+			{"Files stay downloadable for", days(cfg.UploadRetention), "APP_UPLOAD_RETENTION_DAYS"},
+			{"Encrypted items wait for their device for", "Up to " + days(cfg.EnvelopeRetention), "APP_ENVELOPE_RETENTION_DAYS"},
+			{"Push servers on private networks", privateNetworks, "APP_PUSH_ALLOW_PRIVATE_NETWORKS"},
+		}},
+		{"Server", []settingView{
+			{"Public address", cfg.PublicURL, "APP_PUBLIC_URL"},
+			{"Listens on", listenLabel(cfg.ListenAddr), "APP_LISTEN_ADDR"},
+			{"Data folder", cfg.DataDir, "APP_DATA_DIR"},
+		}},
+	}
+}
+
+func loginModeLabel(cfg Config) string {
+	switch cfg.LoginMode {
+	case LoginOIDC:
+		return "Authelia only"
+	case LoginDisabled:
+		return "Off: nobody can sign in"
+	}
+	if cfg.OIDC != nil {
+		return "Username and password; accounts can be linked to Authelia"
+	}
+	return "Username and password"
+}
+
+// listenLabel words an address such as ":8080" or "127.0.0.1:8080".
+func listenLabel(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	if host == "" {
+		return "Port " + port + " on every network interface"
+	}
+	return "Port " + port + " on " + host
 }
 
 type accountView struct {
@@ -88,7 +139,7 @@ type adminPage struct {
 	Username  string
 	New       *newInviteView
 	Accounts  []accountView
-	Settings  []settingView
+	Settings  []settingGroup
 	Audit     []auditView
 }
 

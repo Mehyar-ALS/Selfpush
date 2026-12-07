@@ -1309,3 +1309,28 @@
   /* Upward, so the last pushes' confirmation is not hidden behind the composer. */
   .push-menu .action-panel { inset-block: auto calc(100% + 0.25rem); }
 }
+
+@layer components {
+  /* Read-only server settings: the label beside its value on wide screens, above it on narrow ones. */
+  .settings {
+    margin-block: 0.5rem 1.5rem;
+    border-block-start: 1px solid var(--divider);
+
+    & > div {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.125rem 1rem;
+      padding-block: 0.625rem;
+      border-block-end: 1px solid var(--divider);
+    }
+
+    & dt { font-weight: 500; }
+    & dd { margin: 0; }
+    & .setting-source { color: var(--muted); font-size: 0.8125rem; }
+  }
+
+  @media (width >= 40rem) {
+    .settings > div { grid-template-columns: minmax(12rem, 2fr) 3fr; }
+    .settings dt { grid-row: span 2; }
+  }
+}
