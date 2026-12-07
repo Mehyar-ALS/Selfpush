@@ -236,7 +236,7 @@ pub fn use_invite(tx: &Connection, invite_id: &str, kind: &str) -> Result<String
 fn listen_label(addr: &str) -> String {
     match split_host_port(addr) {
         None => addr.into(),
-        Some((host, port)) if host.is_empty() => {
+        Some(("", port)) => {
             format!("Port {port} on every network interface")
         }
         Some((host, port)) => format!("Port {port} on {host}"),

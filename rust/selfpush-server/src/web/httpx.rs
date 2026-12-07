@@ -402,20 +402,41 @@ pub struct Cookie {
 }
 
 pub fn log_error(action: &str, err: &str) {
-    eprintln!(
-        "{}",
-        serde_json::json!({"level": "ERROR", "msg": action, "error": err})
-    );
+    log("ERROR", action, &[("error", err)]);
 }
 
 pub fn log(level: &str, msg: &str, attrs: &[(&str, &str)]) {
-    let mut m = serde_json::Map::new();
-    m.insert("level".into(), level.into());
-    m.insert("msg".into(), msg.into());
+    let q = |s: &str| serde_json::to_string(s).unwrap_or_default();
+    let mut line = format!(
+        "{{\"time\":{},\"level\":{},\"msg\":{}",
+        q(&log_time()),
+        q(level),
+        q(msg)
+    );
     for (k, v) in attrs {
-        m.insert((*k).into(), (*v).into());
+        line.push_str(&format!(",{}:{}", q(k), q(v)));
     }
-    println!("{}", serde_json::Value::Object(m));
+    line.push('}');
+    println!("{line}");
+}
+
+/// The time as slog's JSON handler writes it: RFC 3339 with nanoseconds,
+/// trailing zeros dropped, and Z for UTC.
+fn log_time() -> String {
+    let now = chrono::Local::now();
+    let mut s = now.format("%Y-%m-%dT%H:%M:%S%.9f").to_string();
+    while s.ends_with('0') {
+        s.pop();
+    }
+    if s.ends_with('.') {
+        s.pop();
+    }
+    if now.offset().local_minus_utc() == 0 {
+        s.push('Z');
+    } else {
+        s.push_str(&now.format("%:z").to_string());
+    }
+    s
 }
 
 fn hex_escape_non_ascii(s: &str) -> String {

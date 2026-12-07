@@ -22,6 +22,7 @@ pub mod live;
 mod migrations;
 mod mime;
 mod multipart;
+mod oidc;
 mod mux;
 mod outbox;
 mod qr;
@@ -88,6 +89,7 @@ pub struct App {
     pub upload_slots: tokio::sync::Semaphore,
     pub download_slots: Arc<tokio::sync::Semaphore>,
     pub active_uploads: Mutex<std::collections::HashSet<String>>,
+    pub oidc: Option<oidc::Oidc>,
 }
 
 /// Patterns the Rust handlers answer; the rest go to the original.
@@ -171,6 +173,11 @@ const PORTED: &[&str] = &[
     "POST /admin/accounts/{id}/link-invite",
     "GET /account/setup",
     "POST /account/setup",
+    "GET /auth/oidc/callback",
+    "GET /auth/oidc/login",
+    "GET /auth/oidc/link",
+    "GET /link",
+    "POST /link",
 ];
 
 impl App {
@@ -214,6 +221,10 @@ impl App {
             upload_slots: tokio::sync::Semaphore::new(attachments::MAX_UPLOAD_SLOTS),
             download_slots: Arc::new(tokio::sync::Semaphore::new(attachments::MAX_DOWNLOAD_SLOTS)),
             active_uploads: Mutex::new(std::collections::HashSet::new()),
+            oidc: cfg
+                .oidc
+                .clone()
+                .map(|o| oidc::Oidc::new(o, &cfg.public_url, secure)),
             cfg,
         };
         if auth_on {
@@ -222,6 +233,7 @@ impl App {
         let app = Arc::new(app);
         if auth_on && let Ok(rt) = tokio::runtime::Handle::try_current() {
             rt.spawn(app.clone().run_outbox());
+            rt.spawn(app.clone().check_oidc_provider());
         }
         Ok(app)
     }
@@ -366,6 +378,11 @@ impl App {
             }
             "GET /account/setup" => self.page_account_setup(),
             "POST /account/setup" => self.page_account_setup_submit(r).await,
+            "GET /auth/oidc/callback" => self.page_oidc_callback(r).await,
+            "GET /auth/oidc/login" => self.page_oidc_login(r).await,
+            "GET /auth/oidc/link" => self.page_oidc_link(r).await,
+            "GET /link" => self.page_link(),
+            "POST /link" => self.page_link_submit(r).await,
             _ => not_found(),
         }
     }
