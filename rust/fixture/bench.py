@@ -30,7 +30,7 @@ SECONDS = float(sys.argv[1]) if len(sys.argv) > 1 else 8
 
 SESSION = "Cookie: selfpush_session=fixture-session-token"
 PHONE = "Authorization: Bearer fixture-phone-token"
-DEVICE = "2KK4GG5TTHKMTEBQPAP4OIADRU"
+DEVICE = "BQH6KQCTL33YAMAZ3JSQ2WORAC"
 SCENARIOS = [
     ("health check", "GET", "/healthz", [], ""),
     ("static CSS", "GET", "/style.css", [], ""),
@@ -39,7 +39,7 @@ SCENARIOS = [
     ("push list API", "GET", "/api/v1/pushes?limit=50", [PHONE], ""),
     ("who am I API", "GET", "/api/v1/me", [PHONE], ""),
     ("device update API (write)", "PUT", f"/api/v1/devices/{DEVICE}/color",
-     [PHONE, "Content-Type: application/json"], '{"color": "#047857"}'),
+     [PHONE, "Content-Type: application/json"], '{"color": "blue"}'),
 ]
 WORKERS = [1, 32]
 
