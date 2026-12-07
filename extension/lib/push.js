@@ -1,6 +1,6 @@
 // Turns what the user picked in the browser into a push the server accepts.
 
-// The server's limits (internal/app/inbox.go).
+// The server's limits (server/src/web/inbox.rs).
 export const MAX_TITLE = 200;
 export const MAX_BODY = 10000;
 export const MAX_URL = 2048;
