@@ -43,6 +43,9 @@ c1=$(upload "$work/hello.txt" hello.txt text/plain)
 a1=$(upload "$work/dot.png" dot.png image/png); filepush "$a1" "A dot"
 a2=$(upload "$work/hello.txt" notes.txt "text/plain; charset=utf-8"); filepush "$a2" "Notes"
 a3=$(upload "$work/hello.txt" old.txt text/plain); filepush "$a3" "Old file"
+# Accounts the admin manages, made with the admin form: bob gets a known setup
+# code (FIXT-UREB-OBSE-TUPC-ODE0), carol and dave keep theirs unknown.
+for u in bob carol dave; do curl -sf -o /dev/null -b "$work/jar" -d "username=$u" http://127.0.0.1:$port/admin/accounts; done
 kill $pid; wait $pid 2>/dev/null || true
 rename() { sqlite3 "$work/data/app.db" "UPDATE uploads SET id='$2' WHERE id='$1'; UPDATE pushes SET attachment_id='$2' WHERE attachment_id='$1';"
   if [ -f "$work/data/attachments/$1" ]; then mv "$work/data/attachments/$1" "$work/data/attachments/$2"; fi; }
@@ -54,7 +57,14 @@ sqlite3 "$work/data/app.db" "DELETE FROM idempotency_keys;" .dump >"$work/dump.s
 for pair in "fixtureAttachPng000001 fixturePushPng00000001" "fixtureAttachText00001 fixturePushText0000001" "fixtureAttachGone00001 fixturePushGone0000001"; do
   set -- $pair; old=$(sqlite3 "$work/data/app.db" "SELECT id FROM pushes WHERE attachment_id='$1'")
   sed -i "s/$old/$2/g" "$work/dump.sql"; done
+for pair in "admin fixtureAdmin000000000000" "bob fixtureUserBob00000000000" "carol fixtureUserCarol000000000" "dave fixtureUserDave0000000000"; do
+  set -- $pair; old=$(sqlite3 "$work/data/app.db" "SELECT id FROM users WHERE username='$1'")
+  sed -i "s/$old/$2/g" "$work/dump.sql"; done
+for pair in "bob fixtureInviteBob" "carol fixtureInviteCarol" "dave fixtureInviteDave"; do
+  set -- $pair; old=$(sqlite3 "$work/data/app.db" "SELECT i.id FROM invites i JOIN users u ON u.id = i.user_id WHERE u.username='$1'")
+  sed -i "s/$old/$2/g" "$work/dump.sql"; done
 rm "$work/data/app.db"*; sqlite3 "$work/data/app.db" <"$work/dump.sql"
+sqlite3 "$work/data/app.db" "UPDATE invites SET code_hash = unhex('$(printf %s FIXTUREBOBSETUPCODE0 | sha256sum | cut -c1-64)') WHERE id = 'fixtureInviteBob';"
 sqlite3 "$work/data/app.db" "UPDATE uploads SET state='expired' WHERE id='fixtureAttachGone00001';"
 rm -f "$work/data/attachments/fixtureAttachGone00001"
 rm -rf "$here/template/attachments"; mkdir -p "$here/template"; cp -r "$work/data/attachments" "$here/template/attachments"

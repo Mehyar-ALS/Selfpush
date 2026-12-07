@@ -1,0 +1,245 @@
+db
+PRAGMA foreign_keys=OFF;
+BEGIN TRANSACTION;
+CREATE TABLE settings (
+		key TEXT PRIMARY KEY NOT NULL,
+		value TEXT NOT NULL
+	);
+CREATE TABLE users (
+		id TEXT PRIMARY KEY NOT NULL,
+		username TEXT NOT NULL UNIQUE,
+		password_hash TEXT NOT NULL,
+		is_admin INTEGER NOT NULL CHECK (is_admin IN (0, 1)),
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL
+	, disabled_at INTEGER) STRICT;
+INSERT INTO users VALUES('fixtureAdmin000000000000','admin','$argon2id$v=19$m=65536,t=3,p=4$[..],NULL);
+INSERT INTO users VALUES('fixtureUserBob00000000000','bob','$argon2id$v=19$m=65536,t=3,p=4$[..]',0,1796668412,[..],NULL);
+INSERT INTO users VALUES('fixtureUserCarol000000000','carol','',0,1796668412,[..],NULL);
+INSERT INTO users VALUES('fixtureUserDave0000000000','dave','',0,1796668412,1796668412,NULL);
+INSERT INTO users VALUES('[..]','erin','',0,[..],NULL);
+CREATE TABLE sessions (
+		token_hash BLOB PRIMARY KEY NOT NULL,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		created_at INTEGER NOT NULL,
+		last_seen_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL
+	) STRICT;
+INSERT INTO sessions VALUES(x'5928f3dca5ff74231149a06da42fcfbeccae61bb24330377b3b19d4e5f19b792','fixtureAdmin000000000000',[..]);
+INSERT INTO sessions VALUES(x'[..]','fixtureUserBob00000000000',[..]);
+CREATE TABLE devices (
+		id TEXT PRIMARY KEY NOT NULL,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		token_hash BLOB NOT NULL UNIQUE,
+		created_at INTEGER NOT NULL,
+		last_seen_at INTEGER NOT NULL,
+		revoked_at INTEGER
+	, push_endpoint TEXT, color TEXT, settings TEXT) STRICT;
+INSERT INTO devices VALUES('BQH6KQCTL33YAMAZ3JSQ2WORAC','fixtureAdmin000000000000','Pixel',x'3f8bbd5f2baccf6176d97cc0ea3a4fe5e87a328575641ce8f4d2fe9bd0453fec',1796668411,[..],NULL,NULL,NULL,NULL);
+CREATE TABLE enrollments (
+		id TEXT PRIMARY KEY NOT NULL,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		key_hash BLOB NOT NULL UNIQUE,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		consumed_at INTEGER,
+		cancelled_at INTEGER,
+		device_id TEXT REFERENCES devices(id) ON DELETE SET NULL
+	) STRICT;
+INSERT INTO enrollments VALUES('6HBAP2MGNUVOU3VV2OEADQ6TUQ','fixtureAdmin000000000000',x'25a95492ad5a2d65440e106896c7ad566a5ddce23c84bb1095e999781fc2caa8',1796668411,1796669011,1796668411,NULL,'BQH6KQCTL33YAMAZ3JSQ2WORAC');
+CREATE TABLE identities (
+		issuer TEXT NOT NULL,
+		subject TEXT NOT NULL,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		created_at INTEGER NOT NULL,
+		last_login_at INTEGER,
+		PRIMARY KEY (issuer, subject),
+		UNIQUE (user_id, issuer)
+	) STRICT;
+CREATE TABLE push_recipients (
+		push_id TEXT NOT NULL REFERENCES pushes(id) ON DELETE CASCADE,
+		device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		state TEXT NOT NULL CHECK (state IN ('pending', 'sent', 'failed', 'no_endpoint', 'cancelled')),
+		attempts INTEGER NOT NULL DEFAULT 0,
+		next_attempt_at INTEGER,
+		last_error TEXT,
+		sent_at INTEGER,
+		fetched_at INTEGER,
+		PRIMARY KEY (push_id, device_id)
+	) STRICT;
+CREATE TABLE events (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		type TEXT NOT NULL,
+		push_id TEXT NOT NULL REFERENCES pushes(id) ON DELETE CASCADE,
+		created_at INTEGER NOT NULL
+	) STRICT;
+INSERT INTO events VALUES(1,'fixtureAdmin000000000000','push.created','fixturePushPng00000001',[..]);
+INSERT INTO events VALUES(2,'fixtureAdmin000000000000','push.created','fixturePushText0000001',[..]);
+INSERT INTO events VALUES(3,'fixtureAdmin000000000000','push.created','fixturePushGone0000001',[..]);
+CREATE TABLE idempotency_keys (
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		operation TEXT NOT NULL,
+		key TEXT NOT NULL,
+		request_hash BLOB NOT NULL,
+		push_id TEXT NOT NULL REFERENCES pushes(id) ON DELETE CASCADE,
+		created_at INTEGER NOT NULL,
+		PRIMARY KEY (user_id, operation, key)
+	) STRICT;
+CREATE TABLE invites (
+		id TEXT PRIMARY KEY NOT NULL,
+		kind TEXT NOT NULL CHECK (kind IN ('password', 'link')),
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		code_hash BLOB NOT NULL UNIQUE,
+		created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		used_at INTEGER,
+		cancelled_at INTEGER
+	) STRICT;
+INSERT INTO invites VALUES('fixtureInviteBob','password','fixtureUserBob00000000000',x'fb01a60e3721fa1996fdfdf5032b3e7188b02f70cef45e2ca111678cdc9836f7','fixtureAdmin000000000000',[..],NULL);
+INSERT INTO invites VALUES('fixtureInviteCarol','password','fixtureUserCarol000000000',x'ae36ead5980955afc1e1080a274f307d4410ca62a8900e1af146f3ee91dd0612','fixtureAdmin000000000000',[..],NULL,[..]);
+INSERT INTO invites VALUES('fixtureInviteDave','password','fixtureUserDave0000000000',x'f5b56a53729946caa7f3528c3a130dcc78def3a887d7e30bf205b1ec8b945b60','fixtureAdmin000000000000',[..],NULL,NULL);
+INSERT INTO invites VALUES('[..]','password','[..]',x'[..]','fixtureAdmin000000000000',[..],NULL,NULL);
+INSERT INTO invites VALUES('[..]','password','fixtureUserCarol000000000',x'[..]','fixtureAdmin000000000000',[..],NULL,[..]);
+CREATE TABLE audit_log (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT,
+		at INTEGER NOT NULL,
+		actor_id TEXT NOT NULL,
+		actor_name TEXT NOT NULL,
+		action TEXT NOT NULL,
+		target_id TEXT NOT NULL,
+		target_name TEXT NOT NULL,
+		detail TEXT NOT NULL,
+		remote TEXT NOT NULL
+	) STRICT;
+INSERT INTO audit_log VALUES(1,1796668411,'','operator','account.create','fixtureAdmin000000000000','admin','operator setup code; administrator','127.0.0.1');
+INSERT INTO audit_log VALUES(2,1796668412,'fixtureAdmin000000000000','admin','account.create','fixtureUserBob00000000000','bob','local account','127.0.0.1');
+INSERT INTO audit_log VALUES(3,1796668412,'fixtureAdmin000000000000','admin','invite.password.create','fixtureUserBob00000000000','bob','expires [..] UTC','127.0.0.1');
+INSERT INTO audit_log VALUES(4,1796668412,'fixtureAdmin000000000000','admin','account.create','fixtureUserCarol000000000','carol','local account','127.0.0.1');
+INSERT INTO audit_log VALUES(5,1796668412,'fixtureAdmin000000000000','admin','invite.password.create','fixtureUserCarol000000000','carol','expires [..] UTC','127.0.0.1');
+INSERT INTO audit_log VALUES(6,1796668412,'fixtureAdmin000000000000','admin','account.create','fixtureUserDave0000000000','dave','local account','127.0.0.1');
+INSERT INTO audit_log VALUES(7,1796668412,'fixtureAdmin000000000000','admin','invite.password.create','fixtureUserDave0000000000','dave','expires [..] UTC','127.0.0.1');
+INSERT INTO audit_log VALUES(8,[..],'fixtureAdmin000000000000','admin','account.password.change','fixtureAdmin000000000000','admin','','127.0.0.1');
+INSERT INTO audit_log VALUES(9,[..],'fixtureUserBob00000000000','bob','account.password.set','fixtureUserBob00000000000','bob','setup code','127.0.0.1');
+INSERT INTO audit_log VALUES(10,[..],'fixtureAdmin000000000000','admin','account.create','[..]','erin','local account','127.0.0.1');
+INSERT INTO audit_log VALUES(11,[..],'fixtureAdmin000000000000','admin','invite.password.create','[..]','erin','expires [..] UTC','127.0.0.1');
+INSERT INTO audit_log VALUES(12,[..],'fixtureAdmin000000000000','admin','invite.password.cancel','fixtureUserCarol000000000','carol','','127.0.0.1');
+INSERT INTO audit_log VALUES(13,[..],'fixtureAdmin000000000000','admin','invite.password.create','fixtureUserCarol000000000','carol','expires [..] UTC','127.0.0.1');
+INSERT INTO audit_log VALUES(14,[..],'fixtureAdmin000000000000','admin','account.disable','fixtureUserCarol000000000','carol','ended 0 sessions; 0 devices blocked','127.0.0.1');
+INSERT INTO audit_log VALUES(15,[..],'fixtureAdmin000000000000','admin','account.enable','fixtureUserCarol000000000','carol','','127.0.0.1');
+CREATE TABLE uploads (
+		id TEXT PRIMARY KEY NOT NULL,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		uploader TEXT NOT NULL,
+		file_name TEXT NOT NULL,
+		media_type TEXT NOT NULL,
+		size INTEGER NOT NULL CHECK (size >= 0),
+		sha256 TEXT,
+		state TEXT NOT NULL CHECK (state IN ('reserved', 'uploaded', 'complete', 'attached', 'expired')),
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		CHECK (state IN ('reserved', 'expired') OR sha256 IS NOT NULL)
+	) STRICT;
+INSERT INTO uploads VALUES('fixtureUploadReserve01','fixtureAdmin000000000000','BQH6KQCTL33YAMAZ3JSQ2WORAC','hello.txt','text/plain',6,NULL,'reserved',[..]);
+INSERT INTO uploads VALUES('fixtureUploadComplet01','fixtureAdmin000000000000','BQH6KQCTL33YAMAZ3JSQ2WORAC','hello.txt','text/plain',6,'5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03','complete',[..]);
+INSERT INTO uploads VALUES('fixtureAttachPng000001','fixtureAdmin000000000000','BQH6KQCTL33YAMAZ3JSQ2WORAC','dot.png','image/png',70,'6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0','attached',[..]);
+INSERT INTO uploads VALUES('fixtureAttachText00001','fixtureAdmin000000000000','BQH6KQCTL33YAMAZ3JSQ2WORAC','notes.txt','text/plain',6,'5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03','attached',[..]);
+INSERT INTO uploads VALUES('fixtureAttachGone00001','fixtureAdmin000000000000','BQH6KQCTL33YAMAZ3JSQ2WORAC','old.txt','text/plain',6,'5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03','expired',[..]);
+CREATE TABLE device_crypto_keys (
+		device_id TEXT PRIMARY KEY NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		encryption_public_key BLOB NOT NULL CHECK (length(encryption_public_key) = 32),
+		signing_public_key BLOB NOT NULL CHECK (length(signing_public_key) = 32),
+		created_at INTEGER NOT NULL
+	) STRICT;
+CREATE TABLE device_vouches (
+		subject_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		voucher_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		signature BLOB NOT NULL CHECK (length(signature) = 64),
+		created_at INTEGER NOT NULL,
+		PRIMARY KEY (subject_device_id, voucher_device_id),
+		CHECK (subject_device_id <> voucher_device_id)
+	) STRICT;
+CREATE TABLE pairing_messages (
+		id INTEGER PRIMARY KEY,
+		sender_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		recipient_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		body BLOB NOT NULL,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL
+	) STRICT;
+CREATE TABLE envelope_sends (
+		sender_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		message_id BLOB NOT NULL CHECK (length(message_id) = 16),
+		request_sha256 BLOB NOT NULL,
+		expires_at INTEGER NOT NULL,
+		PRIMARY KEY (sender_device_id, message_id)
+	) STRICT;
+CREATE TABLE envelopes (
+		id INTEGER PRIMARY KEY,
+		sender_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		recipient_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+		message_id BLOB NOT NULL,
+		body BLOB NOT NULL,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		UNIQUE (sender_device_id, recipient_device_id, message_id)
+	) STRICT;
+CREATE TABLE automation_tokens (
+		id TEXT PRIMARY KEY NOT NULL,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		token_hash BLOB NOT NULL UNIQUE,
+		created_at INTEGER NOT NULL,
+		last_used_at INTEGER
+	) STRICT;
+CREATE TABLE IF NOT EXISTS "pushes" (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT,
+		id TEXT NOT NULL UNIQUE,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		sender_kind TEXT NOT NULL CHECK (sender_kind IN ('web', 'device', 'automation')),
+		sender_device_id TEXT REFERENCES devices(id) ON DELETE SET NULL,
+		sender_name TEXT CHECK ((sender_kind = 'automation') = (sender_name IS NOT NULL)),
+		type TEXT NOT NULL CHECK (type IN ('note', 'link', 'file')),
+		title TEXT NOT NULL,
+		body TEXT NOT NULL,
+		url TEXT CHECK ((type = 'link') = (url IS NOT NULL)),
+		attachment_id TEXT UNIQUE REFERENCES uploads(id)
+			CHECK ((type = 'file') = (attachment_id IS NOT NULL)),
+		created_at INTEGER NOT NULL
+	, deleted_at INTEGER) STRICT;
+INSERT INTO pushes VALUES(1,'fixturePushPng00000001','fixtureAdmin000000000000','device','BQH6KQCTL33YAMAZ3JSQ2WORAC',NULL,'file','A dot','',NULL,'fixtureAttachPng000001',1796601660,NULL);
+INSERT INTO pushes VALUES(2,'fixturePushText0000001','fixtureAdmin000000000000','device','BQH6KQCTL33YAMAZ3JSQ2WORAC',NULL,'file','Notes','',NULL,'fixtureAttachText00001',1796601660,NULL);
+INSERT INTO pushes VALUES(3,'fixturePushGone0000001','fixtureAdmin000000000000','device','BQH6KQCTL33YAMAZ3JSQ2WORAC',NULL,'file','Old file','',NULL,'fixtureAttachGone00001',1796601660,NULL);
+PRAGMA writable_schema=ON;
+CREATE TABLE IF NOT EXISTS sqlite_sequence(name,seq);
+DELETE FROM sqlite_sequence;
+INSERT INTO sqlite_sequence VALUES('audit_log',15);
+INSERT INTO sqlite_sequence VALUES('pushes',3);
+INSERT INTO sqlite_sequence VALUES('events',3);
+CREATE INDEX sessions_user_id ON sessions(user_id);
+CREATE INDEX devices_user_id ON devices(user_id);
+CREATE INDEX enrollments_user_id ON enrollments(user_id);
+CREATE INDEX push_recipients_due ON push_recipients(next_attempt_at) WHERE state = 'pending';
+CREATE INDEX push_recipients_device ON push_recipients(device_id);
+CREATE INDEX events_user_seq ON events(user_id, seq);
+CREATE INDEX events_push_id ON events(push_id);
+CREATE INDEX idempotency_keys_created_at ON idempotency_keys(created_at);
+CREATE INDEX invites_user_id ON invites(user_id);
+CREATE INDEX audit_log_at ON audit_log(at);
+CREATE INDEX audit_log_target ON audit_log(target_id, seq);
+CREATE INDEX uploads_user_state ON uploads(user_id, state);
+CREATE INDEX uploads_state_expires ON uploads(state, expires_at);
+CREATE UNIQUE INDEX device_crypto_encryption_key ON device_crypto_keys(encryption_public_key);
+CREATE UNIQUE INDEX device_crypto_signing_key ON device_crypto_keys(signing_public_key);
+CREATE INDEX device_vouches_voucher ON device_vouches(voucher_device_id);
+CREATE INDEX pairing_messages_recipient ON pairing_messages(recipient_device_id, id);
+CREATE INDEX pairing_messages_sender ON pairing_messages(sender_device_id);
+CREATE INDEX envelope_sends_expiry ON envelope_sends(expires_at);
+CREATE INDEX envelopes_recipient ON envelopes(recipient_device_id, id);
+CREATE INDEX envelopes_expiry ON envelopes(expires_at);
+CREATE INDEX automation_tokens_user ON automation_tokens(user_id);
+CREATE INDEX pushes_user_seq ON pushes(user_id, seq);
+PRAGMA writable_schema=OFF;
+COMMIT;

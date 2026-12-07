@@ -50,7 +50,7 @@
         <option value="" selected>All pushes</option>
         <option value="web">From the website</option>
         <option value="automation">From automations</option>
-        <option value="KALVAS3W4WULCLPWIBA25TLFFI">Pixel</option>
+        <option value="BQH6KQCTL33YAMAZ3JSQ2WORAC">Pixel</option>
       </select>
       <label class="visually-hidden" for="push-search">Search pushes</label>
       <input id="push-search" name="q" type="search" autocomplete="off" placeholder="Search this history" value="" aria-controls="feed">
@@ -350,7 +350,7 @@
         <label class="visually-hidden" for="target">Send to</label>
         <select id="target" name="target">
           <option value="all" selected>All devices</option>
-          <option value="KALVAS3W4WULCLPWIBA25TLFFI">Pixel</option>
+          <option value="BQH6KQCTL33YAMAZ3JSQ2WORAC">Pixel</option>
         </select>
         <button type="submit" class="send"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M120,800L120,160L880,480L120,800ZM200,680L674,480L200,280L200,420L440,480L200,540L200,680ZM200,680L200,480L200,280L200,420L200,420L200,540L200,540L200,680Z "/></svg><span>Send</span></button>
       </div>

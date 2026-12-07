@@ -1,9 +1,10 @@
 [request]
 method = "GET"
-path = "/api/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/me"
+path = "/api/v1/h%C3%A9llo%20w%C3%B6rld/fixtureAttachText00001/content"
 
 [request.headers]
-Authorization = "Bearer wrong-token"
+Authorization = "Bearer fixture-phone-token"
+Range = "bytes=1-3"
 
 [response]
 status = 404

@@ -1,7 +1,7 @@
 [request]
 method = "POST"
 path = "/api/v1/h%C3%A9llo%20w%C3%B6rld"
-body = '{"file_name": "dir/a b.txt", "media_type": "text/plain; charset=utf-8", "size": 3}'
+body = '{"type": "zzz"}'
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"

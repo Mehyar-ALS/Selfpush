@@ -1,1 +1,1 @@
-{"error":{"code":"INVALID_REQUEST","message":"cursor must be the cursor from a push list or event page"}}
+{"error":{"code":"NOT_FOUND","message":"Endpoint not available"}}

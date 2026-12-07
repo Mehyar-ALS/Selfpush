@@ -1,11 +1,11 @@
 [request]
 method = "POST"
-path = "/api/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/pushes"
-body = '{"type": "link", "url": "https://example.com/a", "title": "A", "device_ids": ["2KK4GG5TTHKMTEBQPAP4OIADRU"]}'
+path = "/api/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/uploads"
+body = '{"file_name": "big.bin", "size": 1000000000000}'
 
 [request.headers]
+Authorization = "Bearer fixture-phone-token"
 Content-Type = "application/json"
-Cookie = "selfpush_session=fixture-session-token"
 
 [response]
 status = 404

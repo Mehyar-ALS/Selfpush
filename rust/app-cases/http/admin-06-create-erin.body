@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+  <title>Admin - Selfpush</title>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-row">
+      <a class="brand" href="/inbox"><span class="brand-mark"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M120,800L120,160L880,480L120,800ZM200,680L674,480L200,280L200,420L440,480L200,540L200,680ZM200,680L200,480L200,280L200,420L200,420L200,540L200,540L200,680Z "/></svg></span><span>Selfpush</span></a><span class="version" title="Server release">dev</span>
+      <a class="identity" href="/account" aria-label="Account: admin">admin</a>
+      <form method="post" action="/theme" class="theme-form" aria-label="Color theme">
+        <input type="hidden" name="back" value="/admin">
+        <button type="submit" name="theme" value="auto" aria-pressed="true" aria-label="Use system theme"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 21h8m-4-4v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Auto</span></button>
+        <button type="submit" name="theme" value="light" aria-pressed="false" aria-label="Use light theme"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Light</span></button>
+        <button type="submit" name="theme" value="dark" aria-pressed="false" aria-label="Use dark theme"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.2 15.2A8.5 8.5 0 0 1 8.8 3.8 8.5 8.5 0 1 0 20.2 15.2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Dark</span></button>
+      </form>
+      <form method="post" action="/logout" class="signout"><button type="submit" class="secondary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4m7 14 5-5-5-5m5 5H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Sign out</span></button></form>
+    </div>
+  </header>
+  <aside class="sidebar" aria-label="Main navigation">
+    <nav class="primary-nav">
+      <a href="/inbox"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M200,840Q167,840 143.5,816.5Q120,793 120,760L120,200Q120,167 143.5,143.5Q167,120 200,120L760,120Q793,120 816.5,143.5Q840,167 840,200L840,760Q840,793 816.5,816.5Q793,840 760,840L200,840ZM480,640Q518,640 549,618Q580,596 592,560L760,560L760,200L200,200L200,560L368,560Q380,596 411,618Q442,640 480,640ZM200,760L760,760L760,640L640,640Q610,678 567.5,699Q525,720 480,720Q435,720 392.5,699Q350,678 320,640L200,640L200,760Z "/></svg><span>Pushes</span></a>
+      <a href="/devices"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M80,800L80,680L160,680L160,240Q160,207 183.5,183.5Q207,160 240,160L800,160L800,240L240,240L240,680L480,680L480,800L80,800ZM600,800Q583,800 571.5,788.5Q560,777 560,760L560,360Q560,343 571.5,331.5Q583,320 600,320L840,320Q857,320 868.5,331.5Q880,343 880,360L880,760Q880,777 868.5,788.5Q857,800 840,800L600,800ZM640,680L800,680L800,400L640,400L640,680Z "/></svg><span>Devices</span></a>
+      <a href="/automation"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M422,686L629,438L469,438L498,211L313,478L452,478L422,686ZM320,880L360,600L160,600L520,80L600,80L560,400L800,400L400,880L320,880Z "/></svg><span>Automation</span></a>
+    </nav>
+    <nav class="admin-nav" aria-label="Administration"><a href="/admin" aria-current="page"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M240,880Q207,880 183.5,856.5Q160,833 160,800L160,400Q160,367 183.5,343.5Q207,320 240,320L280,320L280,240Q280,157 338.5,98.5Q397,40 480,40Q563,40 621.5,98.5Q680,157 680,240L680,320L720,320Q753,320 776.5,343.5Q800,367 800,400L800,800Q800,833 776.5,856.5Q753,880 720,880L240,880ZM240,800L720,800L720,400L240,400L240,800ZM480,680Q513,680 536.5,656.5Q560,633 560,600Q560,567 536.5,543.5Q513,520 480,520Q447,520 423.5,543.5Q400,567 400,600Q400,633 423.5,656.5Q447,680 480,680ZM360,320L600,320L600,240Q600,190 565,155Q530,120 480,120Q430,120 395,155Q360,190 360,240L360,320Z "/></svg><span>Admin</span></a></nav>
+  </aside>
+  <nav class="mobile-nav" aria-label="Sections">
+    <a href="/inbox"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M200,840Q167,840 143.5,816.5Q120,793 120,760L120,200Q120,167 143.5,143.5Q167,120 200,120L760,120Q793,120 816.5,143.5Q840,167 840,200L840,760Q840,793 816.5,816.5Q793,840 760,840L200,840ZM480,640Q518,640 549,618Q580,596 592,560L760,560L760,200L200,200L200,560L368,560Q380,596 411,618Q442,640 480,640ZM200,760L760,760L760,640L640,640Q610,678 567.5,699Q525,720 480,720Q435,720 392.5,699Q350,678 320,640L200,640L200,760Z "/></svg><span>Pushes</span></a>
+    <a href="/devices"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M80,800L80,680L160,680L160,240Q160,207 183.5,183.5Q207,160 240,160L800,160L800,240L240,240L240,680L480,680L480,800L80,800ZM600,800Q583,800 571.5,788.5Q560,777 560,760L560,360Q560,343 571.5,331.5Q583,320 600,320L840,320Q857,320 868.5,331.5Q880,343 880,360L880,760Q880,777 868.5,788.5Q857,800 840,800L600,800ZM640,680L800,680L800,400L640,400L640,680Z "/></svg><span>Devices</span></a>
+    <a href="/automation"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M422,686L629,438L469,438L498,211L313,478L452,478L422,686ZM320,880L360,600L160,600L520,80L600,80L560,400L800,400L400,880L320,880Z "/></svg><span>Automation</span></a><a href="/admin" aria-current="page"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M240,880Q207,880 183.5,856.5Q160,833 160,800L160,400Q160,367 183.5,343.5Q207,320 240,320L280,320L280,240Q280,157 338.5,98.5Q397,40 480,40Q563,40 621.5,98.5Q680,157 680,240L680,320L720,320Q753,320 776.5,343.5Q800,367 800,400L800,800Q800,833 776.5,856.5Q753,880 720,880L240,880ZM240,800L720,800L720,400L240,400L240,800ZM480,680Q513,680 536.5,656.5Q560,633 560,600Q560,567 536.5,543.5Q513,520 480,520Q447,520 423.5,543.5Q400,567 400,600Q400,633 423.5,656.5Q447,680 480,680ZM360,320L600,320L600,240Q600,190 565,155Q530,120 480,120Q430,120 395,155Q360,190 360,240L360,320Z "/></svg><span>Admin</span></a>
+  </nav>
+  <main id="content">
+    <h1 class="visually-hidden">Admin</h1>
+    <section aria-labelledby="new-invite">
+      <h2 id="new-invite">Account created</h2>
+      <p>Give <strong>erin</strong> this setup link or code. They choose their own password with it.
+        It works once and expires at <strong>[..] UTC</strong>.</p>
+      <dl>
+        <dt>Setup link</dt>
+        <dd><code>http://127.0.0.1:[..]/account/setup#[..]</code></dd>
+        <dt>Setup code</dt>
+        <dd><code class="key">[..]</code></dd>
+      </dl>
+      <p class="help">Anyone with this code can set the account's password until it is used or expires.
+        Send it privately. This page does not show it again.</p>
+    </section>
+    <section aria-labelledby="server">
+      <h2 id="server">Server</h2>
+      <dl>
+        <dt>Build</dt>
+        <dd><code>dev</code></dd>
+        <dt>Privacy</dt>
+        <dd>Notes and files are stored on this server in plain text and the operator can read them. They are not end-to-end
+          encrypted. Mirrored notifications and SMS are end-to-end encrypted between paired devices.</dd>
+      </dl>
+    </section>
+    <section aria-labelledby="accounts">
+      <h2 id="accounts">Accounts</h2>
+      <ul class="devices">
+        <li>
+          <div>
+            <a href="/admin/accounts/fixtureAdmin000000000000"><strong>admin</strong></a> (you)
+            <p class="help">Administrator. 
+              1 active devices, 1 sessions, 3 pushes.
+              Password sign-in.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <a href="/admin/accounts/fixtureUserBob00000000000"><strong>bob</strong></a>
+            <p class="help">
+              0 active devices, 1 sessions, 0 pushes.
+              Password sign-in.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <a href="/admin/accounts/fixtureUserCarol000000000"><strong>carol</strong></a>
+            <p class="help">
+              0 active devices, 0 sessions, 0 pushes.
+              Not set up yet.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <a href="/admin/accounts/fixtureUserDave0000000000"><strong>dave</strong></a>
+            <p class="help">
+              0 active devices, 0 sessions, 0 pushes.
+              Not set up yet.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <a href="/admin/accounts/[..]"><strong>erin</strong></a>
+            <p class="help">
+              0 active devices, 0 sessions, 0 pushes.
+              Not set up yet.</p>
+          </div>
+        </li>
+      </ul>
+    </section>
+    <section aria-labelledby="create">
+      <h2 id="create">Create an account</h2>
+      <form method="post" action="/admin/accounts">
+        <label for="username">Username</label>
+        <p class="help" id="username-help">Lowercase letters, digits, dots, hyphens, and underscores.
+          New accounts are never administrators.</p>
+        <input id="username" name="username" value="" autocomplete="off" autocorrect="off" autocapitalize="none"
+          spellcheck="false" enterkeyhint="go" maxlength="64" required aria-describedby="username-help">
+        <button type="submit">Create account</button>
+      </form>
+    </section>
+    <section aria-labelledby="settings">
+      <h2 id="settings">Server settings</h2>
+      <p class="help">These come from Compose and can only be changed there. Secrets are not shown.</p>
+      <h3>Sign-in</h3>
+      <dl class="settings">
+        <div>
+          <dt>How people sign in</dt>
+          <dd>Username and password</dd>
+          <dd class="setting-source"><code>APP_LOGIN_MODE</code></dd>
+        </div>
+        <div>
+          <dt>Password reset</dt>
+          <dd>Off</dd>
+          <dd class="setting-source"><code>APP_PASSWORD_RESET_USER</code></dd>
+        </div>
+        <div>
+          <dt>Authelia</dt>
+          <dd>Not set up</dd>
+          <dd class="setting-source"><code>APP_OIDC_ISSUER</code></dd>
+        </div>
+      </dl>
+      <h3>Files and messages</h3>
+      <dl class="settings">
+        <div>
+          <dt>Largest file</dt>
+          <dd>100 MB</dd>
+          <dd class="setting-source"><code>APP_UPLOAD_MAX_MB</code></dd>
+        </div>
+        <div>
+          <dt>Files stay downloadable for</dt>
+          <dd>30 days</dd>
+          <dd class="setting-source"><code>APP_UPLOAD_RETENTION_DAYS</code></dd>
+        </div>
+        <div>
+          <dt>Encrypted items wait for their device for</dt>
+          <dd>Up to 7 days</dd>
+          <dd class="setting-source"><code>APP_ENVELOPE_RETENTION_DAYS</code></dd>
+        </div>
+        <div>
+          <dt>Push servers on private networks</dt>
+          <dd>Not allowed</dd>
+          <dd class="setting-source"><code>APP_PUSH_ALLOW_PRIVATE_NETWORKS</code></dd>
+        </div>
+      </dl>
+      <h3>Server</h3>
+      <dl class="settings">
+        <div>
+          <dt>Public address</dt>
+          <dd>http://127.0.0.1:[..]</dd>
+          <dd class="setting-source"><code>APP_PUBLIC_URL</code></dd>
+        </div>
+        <div>
+          <dt>Listens on</dt>
+          <dd>Port [..] on 127.0.0.1</dd>
+          <dd class="setting-source"><code>APP_LISTEN_ADDR</code></dd>
+        </div>
+        <div>
+          <dt>Data folder</dt>
+          <dd>/home/mehyar/code/Selfpush/data</dd>
+          <dd class="setting-source"><code>APP_DATA_DIR</code></dd>
+        </div>
+      </dl>
+    </section>
+    <section aria-labelledby="audit">
+      <h2 id="audit">Audit log</h2>
+      <ul class="recipients">
+        <li>[..] UTC: <span>admin</span> invite.password.create erin (expires [..] UTC) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> account.create erin (local account) from 127.0.0.1</li>
+        <li>[..] UTC: <span>bob</span> account.password.set bob (setup code) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> account.password.change admin from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> invite.password.create dave (expires [..] UTC) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> account.create dave (local account) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> invite.password.create carol (expires [..] UTC) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> account.create carol (local account) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> invite.password.create bob (expires [..] UTC) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> account.create bob (local account) from 127.0.0.1</li>
+        <li>[..] UTC: <span>operator</span> account.create admin (operator setup code; administrator) from 127.0.0.1</li>
+      </ul>
+      <p class="help">The 100 most recent entries. Entries are kept for 400 days.</p>
+    </section>
+  </main>
+</body>
+</html>

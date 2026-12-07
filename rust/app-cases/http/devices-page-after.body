@@ -68,7 +68,7 @@
               </td>
               <td data-label="Added"><time datetime="[..]">[..]</time></td>
               <td data-label="Actions">
-                <form method="post" action="/devices/KALVAS3W4WULCLPWIBA25TLFFI/revoke">
+                <form method="post" action="/devices/BQH6KQCTL33YAMAZ3JSQ2WORAC/revoke">
                   <button type="submit" class="danger">Revoke<span class="visually-hidden"> Pixel</span></button>
                 </form>
               </td>

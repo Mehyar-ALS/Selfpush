@@ -1,9 +1,10 @@
 [request]
 method = "GET"
-path = "/api/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/devices/NOPE"
+path = "/api/v1/h%C3%A9llo%20w%C3%B6rld/fixtureAttachText00001/content"
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"
+If-None-Match = '"5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03"'
 
 [response]
 status = 404

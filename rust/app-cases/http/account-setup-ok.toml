@@ -1,0 +1,19 @@
+[request]
+method = "POST"
+path = "/account/setup"
+body = "code=+FIXT-UREB-OBSE-TUPC-ODE0+&password=bobpassword1&confirm=bobpassword1"
+
+[request.headers]
+Content-Type = "application/x-www-form-urlencoded"
+
+[response]
+status = 303
+optional_headers = []
+
+[response.headers]
+cache-control = "no-store"
+content-security-policy = "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+location = "/"
+referrer-policy = "no-referrer"
+set-cookie = "selfpush_session=[..]; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax"
+x-content-type-options = "nosniff"

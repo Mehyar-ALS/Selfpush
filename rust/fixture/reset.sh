@@ -13,4 +13,5 @@ sqlite3 data/app.db "UPDATE sessions SET created_at=$now, last_seen_at=$now, exp
   UPDATE devices SET last_seen_at=$now;
   UPDATE uploads SET expires_at=$now+(expires_at-created_at), created_at=$now;
   UPDATE pushes SET created_at=$now-$now%86400+60;
-  UPDATE events SET created_at=$now;"
+  UPDATE events SET created_at=$now;
+  UPDATE invites SET expires_at=$now+(expires_at-created_at), created_at=$now;"

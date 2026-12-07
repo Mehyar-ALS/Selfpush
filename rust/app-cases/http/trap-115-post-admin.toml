@@ -1,0 +1,17 @@
+[request]
+method = "POST"
+path = "/admin/h%C3%A9llo%20w%C3%B6rld/fixtureUserCarol000000000/disable"
+
+[request.headers]
+Cookie = "selfpush_session=fixture-session-token"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+cache-control = "no-store"
+content-security-policy = "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+content-type = "application/json"
+referrer-policy = "no-referrer"
+x-content-type-options = "nosniff"

@@ -4,6 +4,7 @@
 //! `Answer::Original`, for the front door to pass to the Go server.
 
 mod account;
+mod admin;
 mod attachments;
 pub mod auth;
 mod bad;
@@ -155,6 +156,21 @@ const PORTED: &[&str] = &[
     "POST /account/password",
     "GET /delivery-test",
     "GET /v1/items/ZGVsaXZlcnktdGVzdC0wMQ",
+    "GET /admin",
+    "GET /admin/accounts/{id}",
+    "POST /admin/accounts/{id}/invites/{invite}/cancel",
+    "POST /admin/accounts/{id}/disable",
+    "POST /admin/accounts/{id}/enable",
+    "POST /admin/accounts/{id}/sessions/revoke",
+    "POST /admin/accounts/{id}/devices/revoke",
+    "POST /admin/accounts/{id}/devices/{device}/revoke",
+    "POST /admin/accounts/{id}/unlink",
+    "POST /admin/accounts/{id}/delete",
+    "POST /admin/accounts",
+    "POST /admin/accounts/{id}/password-invite",
+    "POST /admin/accounts/{id}/link-invite",
+    "GET /account/setup",
+    "POST /account/setup",
 ];
 
 impl App {
@@ -327,6 +343,29 @@ impl App {
             "POST /account/password" => self.page_change_password(r).await,
             "GET /delivery-test" => self.page_delivery_test(),
             "GET /v1/items/ZGVsaXZlcnktdGVzdC0wMQ" => self.api_delivery_item(&r),
+            "GET /admin" => self.page_admin(&r),
+            "GET /admin/accounts/{id}" => self.page_admin_account(&r),
+            "POST /admin/accounts/{id}/invites/{invite}/cancel" => {
+                self.page_admin_cancel_invite(&r)
+            }
+            "POST /admin/accounts/{id}/disable" => self.page_admin_action(&r, "disable"),
+            "POST /admin/accounts/{id}/enable" => self.page_admin_action(&r, "enable"),
+            "POST /admin/accounts/{id}/sessions/revoke" => self.page_admin_action(&r, "sessions"),
+            "POST /admin/accounts/{id}/devices/revoke" => self.page_admin_action(&r, "devices"),
+            "POST /admin/accounts/{id}/devices/{device}/revoke" => {
+                self.page_admin_action(&r, "device")
+            }
+            "POST /admin/accounts/{id}/unlink" => self.page_admin_action(&r, "unlink"),
+            "POST /admin/accounts/{id}/delete" => self.page_admin_action(&r, "delete"),
+            "POST /admin/accounts" => self.page_admin_create_account(r).await,
+            "POST /admin/accounts/{id}/password-invite" => {
+                self.page_admin_invite(&r, admin::INVITE_PASSWORD)
+            }
+            "POST /admin/accounts/{id}/link-invite" => {
+                self.page_admin_invite(&r, admin::INVITE_LINK)
+            }
+            "GET /account/setup" => self.page_account_setup(),
+            "POST /account/setup" => self.page_account_setup_submit(r).await,
             _ => not_found(),
         }
     }

@@ -1,2 +1,1 @@
-<a href="/api/devices">Temporary Redirect</a>.
-
+{"error":{"code":"NOT_FOUND","message":"Endpoint not available"}}

@@ -138,3 +138,37 @@
 {"name": "delivery-item-phone", "method": "GET", "path": "/v1/items/ZGVsaXZlcnktdGVzdC0wMQ", "headers": {"Authorization": "Bearer fixture-phone-token"}}
 {"name": "delivery-item-bad", "method": "GET", "path": "/v1/items/ZGVsaXZlcnktdGVzdC0wMQ", "headers": {"Authorization": "Bearer wrong"}}
 {"name": "delivery-item-other", "method": "GET", "path": "/v1/items/other", "headers": {}}
+{"name": "account-setup-a-short", "method": "POST", "path": "/account/setup", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "code=fixt-ureb-obse-tupc-ode0&password=short&confirm=short"}
+{"name": "account-setup-bad-code", "method": "POST", "path": "/account/setup", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "code=WRONG-CODE&password=bobpassword1&confirm=bobpassword1"}
+{"name": "account-setup-ok", "method": "POST", "path": "/account/setup", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "code=+FIXT-UREB-OBSE-TUPC-ODE0+&password=bobpassword1&confirm=bobpassword1"}
+{"name": "account-setup-page", "method": "GET", "path": "/account/setup", "headers": {}}
+{"name": "account-setup-reuse", "method": "POST", "path": "/account/setup", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "code=FIXTUREBOBSETUPCODE0&password=bobpassword1&confirm=bobpassword1"}
+{"name": "admin-01-page", "method": "GET", "path": "/admin", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-02-account-bob", "method": "GET", "path": "/admin/accounts/fixtureUserBob00000000000", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-03-account-missing", "method": "GET", "path": "/admin/accounts/nope", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-04-create-bad", "method": "POST", "path": "/admin/accounts", "headers": {"Cookie": "selfpush_session=fixture-session-token", "Content-Type": "application/x-www-form-urlencoded"}, "body": "username=-Bad+Name"}
+{"name": "admin-05-create-taken", "method": "POST", "path": "/admin/accounts", "headers": {"Cookie": "selfpush_session=fixture-session-token", "Content-Type": "application/x-www-form-urlencoded"}, "body": "username=+Bob+"}
+{"name": "admin-06-create-erin", "method": "POST", "path": "/admin/accounts", "headers": {"Cookie": "selfpush_session=fixture-session-token", "Content-Type": "application/x-www-form-urlencoded"}, "body": "username=erin"}
+{"name": "admin-07-invite-bob-claimed", "method": "POST", "path": "/admin/accounts/fixtureUserBob00000000000/password-invite", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-08-invite-self", "method": "POST", "path": "/admin/accounts/fixtureAdmin000000000000/password-invite", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-09-cancel-carol-invite", "method": "POST", "path": "/admin/accounts/fixtureUserCarol000000000/invites/fixtureInviteCarol/cancel", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-10-cancel-again", "method": "POST", "path": "/admin/accounts/fixtureUserCarol000000000/invites/fixtureInviteCarol/cancel", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-11-invite-carol", "method": "POST", "path": "/admin/accounts/fixtureUserCarol000000000/password-invite", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-12-disable-carol", "method": "POST", "path": "/admin/accounts/fixtureUserCarol000000000/disable", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-13-disable-self", "method": "POST", "path": "/admin/accounts/fixtureAdmin000000000000/disable", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-14-account-carol", "method": "GET", "path": "/admin/accounts/fixtureUserCarol000000000", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-15-invite-disabled", "method": "POST", "path": "/admin/accounts/fixtureUserCarol000000000/password-invite", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-16-enable-carol", "method": "POST", "path": "/admin/accounts/fixtureUserCarol000000000/enable", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-17-sessions-bob", "method": "POST", "path": "/admin/accounts/fixtureUserBob00000000000/sessions/revoke", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-18-devices-bob", "method": "POST", "path": "/admin/accounts/fixtureUserBob00000000000/devices/revoke", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-19-device-missing", "method": "POST", "path": "/admin/accounts/fixtureAdmin000000000000/devices/nope/revoke", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-20-unlink-carol", "method": "POST", "path": "/admin/accounts/fixtureUserCarol000000000/unlink", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-21-delete-self", "method": "POST", "path": "/admin/accounts/fixtureAdmin000000000000/delete", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-22-delete-dave", "method": "POST", "path": "/admin/accounts/fixtureUserDave0000000000/delete", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-23-delete-missing", "method": "POST", "path": "/admin/accounts/fixtureUserDave0000000000/delete", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-24-account-admin", "method": "GET", "path": "/admin/accounts/fixtureAdmin000000000000", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-25-create-badform", "method": "POST", "path": "/admin/accounts", "headers": {"Cookie": "selfpush_session=fixture-session-token", "Content-Type": "application/x-www-form-urlencoded"}, "body": "username=%zz"}
+{"name": "admin-26-invite-missing", "method": "POST", "path": "/admin/accounts/nope/password-invite", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-27-page-after", "method": "GET", "path": "/admin", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "admin-anon", "method": "GET", "path": "/admin", "headers": {}}
+{"name": "admin-phone-bearer", "method": "GET", "path": "/admin", "headers": {"Authorization": "Bearer fixture-phone-token"}}

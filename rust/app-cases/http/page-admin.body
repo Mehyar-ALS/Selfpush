@@ -55,10 +55,34 @@
       <ul class="devices">
         <li>
           <div>
-            <a href="/admin/accounts/3WDJJZBYFFHOKMWKBOXYXM62CQ"><strong>admin</strong></a> (you)
+            <a href="/admin/accounts/fixtureAdmin000000000000"><strong>admin</strong></a> (you)
             <p class="help">Administrator. 
               1 active devices, 1 sessions, 3 pushes.
               Password sign-in.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <a href="/admin/accounts/fixtureUserBob00000000000"><strong>bob</strong></a>
+            <p class="help">
+              0 active devices, 0 sessions, 0 pushes.
+              Password sign-in.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <a href="/admin/accounts/fixtureUserCarol000000000"><strong>carol</strong></a>
+            <p class="help">
+              0 active devices, 0 sessions, 0 pushes.
+              Not set up yet.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <a href="/admin/accounts/[..]"><strong>erin</strong></a>
+            <p class="help">
+              0 active devices, 0 sessions, 0 pushes.
+              Not set up yet.</p>
           </div>
         </li>
       </ul>
@@ -140,7 +164,23 @@
     <section aria-labelledby="audit">
       <h2 id="audit">Audit log</h2>
       <ul class="recipients">
+        <li>[..] UTC: <span>admin</span> account.delete dave from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> account.devices.revoke bob (0 devices) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> account.sessions.revoke bob (1 sessions) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> account.enable carol from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> account.disable carol (ended 0 sessions; 0 devices blocked) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> invite.password.create carol (expires [..] UTC) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> invite.password.cancel carol from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> invite.password.create erin (expires [..] UTC) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> account.create erin (local account) from 127.0.0.1</li>
+        <li>[..] UTC: <span>bob</span> account.password.set bob (setup code) from 127.0.0.1</li>
         <li>[..] UTC: <span>admin</span> account.password.change admin from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> invite.password.create dave (expires [..] UTC) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> account.create dave (local account) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> invite.password.create carol (expires [..] UTC) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> account.create carol (local account) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> invite.password.create bob (expires [..] UTC) from 127.0.0.1</li>
+        <li>[..] UTC: <span>admin</span> account.create bob (local account) from 127.0.0.1</li>
         <li>[..] UTC: <span>operator</span> account.create admin (operator setup code; administrator) from 127.0.0.1</li>
       </ul>
       <p class="help">The 100 most recent entries. Entries are kept for 400 days.</p>
