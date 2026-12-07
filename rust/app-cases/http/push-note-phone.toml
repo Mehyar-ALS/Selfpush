@@ -1,0 +1,21 @@
+[request]
+method = "POST"
+path = "/api/v1/pushes"
+body = '{"type": "note", "title": "Hi", "body": "h\u00e9llo \ud83d\udc4b", "all_devices": true}'
+
+[request.headers]
+Authorization = "Bearer fixture-phone-token"
+Content-Type = "application/json"
+Idempotency-Key = "k1"
+
+[response]
+status = 201
+optional_headers = []
+
+[response.headers]
+cache-control = "no-store"
+content-security-policy = "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+content-type = "application/json"
+location = "/api/v1/pushes/[..]"
+referrer-policy = "no-referrer"
+x-content-type-options = "nosniff"

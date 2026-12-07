@@ -1,0 +1,17 @@
+[request]
+method = "GET"
+path = "/api/v1/pushes?limit=0"
+
+[request.headers]
+Authorization = "Bearer fixture-phone-token"
+
+[response]
+status = 400
+optional_headers = []
+
+[response.headers]
+cache-control = "no-store"
+content-security-policy = "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+content-type = "application/json"
+referrer-policy = "no-referrer"
+x-content-type-options = "nosniff"

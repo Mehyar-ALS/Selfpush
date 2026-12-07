@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
+  <title>Sign in - Selfpush</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Selfpush</p>
+      <h1>Sign in</h1>
+    </header>
+    <section aria-label="Sign in">
+      <p class="error" role="alert">Incorrect username or password.</p>
+      <form method="post" action="/login">
+        <label for="username">Username</label>
+        <input id="username" name="username" value="" autocomplete="username"
+          autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" maxlength="64" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password"
+          enterkeyhint="go" maxlength="256" required>
+        <button type="submit">Sign in</button>
+      </form>
+    </section>
+    <p><a href="/">Back to start</a></p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"error":{"code":"INVALID_SETTINGS","message":"Send a JSON object with mirror, receive_mirrored and share_sms (true or false) and mirror_apps (0 to 10000)"}}

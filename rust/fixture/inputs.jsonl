@@ -1,0 +1,63 @@
+{"name": "static-healthz", "method": "GET", "path": "/healthz", "headers": {}}
+{"name": "static-readyz", "method": "GET", "path": "/readyz", "headers": {}}
+{"name": "static-style.css", "method": "GET", "path": "/style.css", "headers": {}}
+{"name": "static-app.js", "method": "GET", "path": "/app.js", "headers": {}}
+{"name": "static-inbox.js", "method": "GET", "path": "/inbox.js", "headers": {}}
+{"name": "static-code.js", "method": "GET", "path": "/code.js", "headers": {}}
+{"name": "static-favicon.ico", "method": "GET", "path": "/favicon.ico", "headers": {}}
+{"name": "static-nope", "method": "GET", "path": "/nope", "headers": {}}
+{"name": "root-anon", "method": "GET", "path": "/", "headers": {}}
+{"name": "login-page", "method": "GET", "path": "/login", "headers": {}}
+{"name": "setup-after", "method": "GET", "path": "/setup", "headers": {}}
+{"name": "login-bad", "method": "POST", "path": "/login", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=admin&password=wrongpass"}
+{"name": "inbox-anon", "method": "GET", "path": "/inbox", "headers": {}}
+{"name": "page-", "method": "GET", "path": "/", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "page-inbox", "method": "GET", "path": "/inbox", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "page-devices", "method": "GET", "path": "/devices", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "page-automation", "method": "GET", "path": "/automation", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "page-account", "method": "GET", "path": "/account", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "page-admin", "method": "GET", "path": "/admin", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "me-cookie", "method": "GET", "path": "/api/v1/me", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "me-phone", "method": "GET", "path": "/api/v1/me", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "me-bad-token", "method": "GET", "path": "/api/v1/me", "headers": {"Authorization": "Bearer wrong-token"}}
+{"name": "me-anon", "method": "GET", "path": "/api/v1/me", "headers": {}}
+{"name": "devices-phone", "method": "GET", "path": "/api/v1/devices", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "device-one", "method": "GET", "path": "/api/v1/devices/2KK4GG5TTHKMTEBQPAP4OIADRU", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "device-missing", "method": "GET", "path": "/api/v1/devices/NOPE", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "pushes-empty", "method": "GET", "path": "/api/v1/pushes", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "events-bad-cursor", "method": "GET", "path": "/api/v1/events?cursor=x", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "events-zero", "method": "GET", "path": "/api/v1/events?cursor=0", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "push-note-phone", "method": "POST", "path": "/api/v1/pushes", "headers": {"Authorization": "Bearer fixture-phone-token", "Content-Type": "application/json", "Idempotency-Key": "k1"}, "body": "{\"type\": \"note\", \"title\": \"Hi\", \"body\": \"h\\u00e9llo \\ud83d\\udc4b\", \"all_devices\": true}"}
+{"name": "push-note-repeat", "method": "POST", "path": "/api/v1/pushes", "headers": {"Authorization": "Bearer fixture-phone-token", "Content-Type": "application/json", "Idempotency-Key": "k1"}, "body": "{\"type\": \"note\", \"title\": \"Hi\", \"body\": \"h\\u00e9llo \\ud83d\\udc4b\", \"all_devices\": true}"}
+{"name": "push-link-web", "method": "POST", "path": "/api/v1/pushes", "headers": {"Cookie": "selfpush_session=fixture-session-token", "Content-Type": "application/json"}, "body": "{\"type\": \"link\", \"url\": \"https://example.com/a\", \"title\": \"A\", \"device_ids\": [\"2KK4GG5TTHKMTEBQPAP4OIADRU\"]}"}
+{"name": "push-bad-type", "method": "POST", "path": "/api/v1/pushes", "headers": {"Authorization": "Bearer fixture-phone-token", "Content-Type": "application/json"}, "body": "{\"type\": \"zzz\"}"}
+{"name": "push-bad-json", "method": "POST", "path": "/api/v1/pushes", "headers": {"Authorization": "Bearer fixture-phone-token", "Content-Type": "application/json"}, "body": "{not json"}
+{"name": "push-bad-url", "method": "POST", "path": "/api/v1/pushes", "headers": {"Authorization": "Bearer fixture-phone-token", "Content-Type": "application/json"}, "body": "{\"type\": \"link\", \"url\": \"javascript:alert(1)\", \"all_devices\": true}"}
+{"name": "push-long-title", "method": "POST", "path": "/api/v1/pushes", "headers": {"Authorization": "Bearer fixture-phone-token", "Content-Type": "application/json"}, "body": "{\"type\": \"note\", \"title\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"body\": \"b\", \"all_devices\": true}"}
+{"name": "push-bad-recipient", "method": "POST", "path": "/api/v1/pushes", "headers": {"Authorization": "Bearer fixture-phone-token", "Content-Type": "application/json"}, "body": "{\"type\": \"note\", \"body\": \"b\", \"device_ids\": [\"NOPE\"]}"}
+{"name": "pushes-after", "method": "GET", "path": "/api/v1/pushes?limit=5", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "pushes-web", "method": "GET", "path": "/api/v1/pushes", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "pushes-bad-limit", "method": "GET", "path": "/api/v1/pushes?limit=0", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "events-after", "method": "GET", "path": "/api/v1/events?cursor=0", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "waiting", "method": "GET", "path": "/api/v1/devices/2KK4GG5TTHKMTEBQPAP4OIADRU/waiting", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "inbox-page-after", "method": "GET", "path": "/inbox", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "send-note-form", "method": "POST", "path": "/inbox", "headers": {"Cookie": "selfpush_session=fixture-session-token", "Content-Type": "application/x-www-form-urlencoded"}, "body": "body=from+the+web&target=all"}
+{"name": "device-color", "method": "PUT", "path": "/api/v1/devices/2KK4GG5TTHKMTEBQPAP4OIADRU/color", "headers": {"Authorization": "Bearer fixture-phone-token", "Content-Type": "application/json"}, "body": "{\"color\": \"#047857\"}"}
+{"name": "device-color-bad", "method": "PUT", "path": "/api/v1/devices/2KK4GG5TTHKMTEBQPAP4OIADRU/color", "headers": {"Authorization": "Bearer fixture-phone-token", "Content-Type": "application/json"}, "body": "{\"color\": \"red\"}"}
+{"name": "device-settings", "method": "PUT", "path": "/api/v1/devices/2KK4GG5TTHKMTEBQPAP4OIADRU/settings", "headers": {"Authorization": "Bearer fixture-phone-token", "Content-Type": "application/json"}, "body": "{\"mirror_notifications\": true}"}
+{"name": "push-endpoint-bad", "method": "PUT", "path": "/api/v1/devices/2KK4GG5TTHKMTEBQPAP4OIADRU/push-endpoint", "headers": {"Authorization": "Bearer fixture-phone-token", "Content-Type": "application/json"}, "body": "{\"endpoint\": \"http://10.0.0.1/x\"}"}
+{"name": "roster", "method": "GET", "path": "/api/v1/crypto/roster", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "envelopes", "method": "GET", "path": "/api/v1/crypto/envelopes", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "pairing", "method": "GET", "path": "/api/v1/crypto/pairing-messages", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "upload-bad", "method": "POST", "path": "/api/v1/uploads", "headers": {"Authorization": "Bearer fixture-phone-token", "Content-Type": "application/json"}, "body": "{\"name\": \"a.txt\", \"size\": -1}"}
+{"name": "enroll-key-web", "method": "POST", "path": "/api/v1/enrollments", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "exchange-bad", "method": "POST", "path": "/api/v1/enrollments/exchange", "headers": {"Content-Type": "application/json"}, "body": "{\"key\": \"NOPE\", \"name\": \"X\"}"}
+{"name": "devices-page-after", "method": "GET", "path": "/devices", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "theme", "method": "POST", "path": "/theme", "headers": {"Cookie": "selfpush_session=fixture-session-token", "Content-Type": "application/x-www-form-urlencoded"}, "body": "theme=dark"}
+{"name": "cross-site-post", "method": "POST", "path": "/inbox", "headers": {"Cookie": "selfpush_session=fixture-session-token", "Content-Type": "application/x-www-form-urlencoded", "Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"}, "body": "body=x"}
+{"name": "ext-origin-bearer", "method": "GET", "path": "/api/v1/me", "headers": {"Authorization": "Bearer fixture-phone-token", "Origin": "moz-extension://abc", "Sec-Fetch-Site": "cross-site"}}
+{"name": "delete-all-pushes", "method": "DELETE", "path": "/api/v1/pushes", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "pushes-final", "method": "GET", "path": "/api/v1/pushes", "headers": {"Authorization": "Bearer fixture-phone-token"}}
+{"name": "account-password-bad", "method": "POST", "path": "/account/password", "headers": {"Cookie": "selfpush_session=fixture-session-token", "Content-Type": "application/x-www-form-urlencoded"}, "body": "current=nope&password=newpass123&confirm=newpass123"}
+{"name": "logout", "method": "POST", "path": "/logout", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}
+{"name": "me-after-logout", "method": "GET", "path": "/api/v1/me", "headers": {"Cookie": "selfpush_session=fixture-session-token"}}

@@ -1,0 +1,1 @@
+{"error":{"code":"INVALID_PUSH_ENDPOINT","message":"The push endpoint must be a URL of at most 2048 characters."}}
