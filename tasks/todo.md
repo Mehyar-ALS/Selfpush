@@ -1058,8 +1058,8 @@ the device. The server now skips its cross-origin check for requests with an
 `Authorization` header and for the key exchange (`TestExtensionOriginRequests`).
 Node unit tests cover the API client, push building and the stored
 connection, and the extension's code ran end to end against a local server.
-Still open: a check in real Firefox (not installed here; `web-ext lint` was
-not run), signing for a permanent install (unlisted on addons.mozilla.org,
+`web-ext lint` (web-ext 8) reports no errors, warnings or notices. Still
+open: a check in real Firefox (not installed here), signing for a permanent install (unlisted on addons.mozilla.org,
 needs the owner's account), receiving pushes in the browser, and Chromium.
 
 Description: Add a Chromium extension for sending the current URL or selection.
