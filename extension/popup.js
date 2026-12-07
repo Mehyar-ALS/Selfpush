@@ -1,8 +1,8 @@
+import { ext } from "./lib/browser.js";
 import { client, errorMessage } from "./lib/api.js";
 import { connection, lastTarget, saveTarget, sendPush } from "./lib/connection.js";
 import { isWebAddress, linkPush } from "./lib/push.js";
 
-const ext = globalThis.browser;
 const $ = (id) => document.getElementById(id);
 
 function status(message, kind = "") {

@@ -1,8 +1,8 @@
+import { browserName, ext } from "./lib/browser.js";
 import { client, errorMessage, parseEnrollment, serverOrigin } from "./lib/api.js";
 import { connection, forget, saveConnection } from "./lib/connection.js";
 import { receivePrefs, saveReceivePrefs } from "./lib/receive.js";
 
-const ext = globalThis.browser;
 const $ = (id) => document.getElementById(id);
 
 const OS_NAMES = { linux: "Linux", mac: "macOS", win: "Windows", android: "Android", openbsd: "OpenBSD" };
@@ -23,7 +23,7 @@ async function show() {
     $("open-links").checked = (await receivePrefs(ext)).openLinks;
   } else if (!$("name").value) {
     const { os } = await ext.runtime.getPlatformInfo();
-    $("name").value = "Firefox on " + (OS_NAMES[os] ?? os);
+    $("name").value = browserName() + " on " + (OS_NAMES[os] ?? os);
   }
 }
 
@@ -45,7 +45,7 @@ $("connect-form").addEventListener("submit", (event) => {
     return;
   }
   $("server").removeAttribute("aria-invalid");
-  // Firefox allows the access prompt only straight from the click, before any await.
+  // Browsers allow the access prompt only straight from the click, before any await.
   const granted = ext.permissions.request({ origins: [server + "/*"] });
   connect(granted, server, key, $("name").value.trim());
 });

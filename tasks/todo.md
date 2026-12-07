@@ -1074,6 +1074,18 @@ parser; the flow ran end to end against a local server (live hint, one
 notification each, sender sees delivered). The owner tried it in real Firefox
 on 2026-12-07: notifications and opened links work.
 
+**T10c** (2026-12-07, extension 0.3.0): the same `extension/` folder also runs
+in Chrome 121+ and other Chromium browsers: `lib/browser.js` picks `browser`
+or `chrome`, the manifest names both `background.scripts` (Firefox) and
+`background.service_worker` (Chrome), icons are PNG (Chrome has no SVG
+icons), and the default device name follows the browser ("Chrome on Linux").
+Ran in Chromium 158 under Playwright against a local server: connect, a link
+opened in a tab 310 ms after a phone sent it, notifications, delivered status,
+disconnect revokes. That run granted the server access in the manifest, so
+Chrome's real access prompt still needs a manual check. `web-ext lint`: 0
+errors, 1 expected warning (`service_worker`). Still open: Chrome Web Store or
+self-hosted install for Chrome, and AMO signing for Firefox.
+
 Description: Add a Chromium extension for sending the current URL or selection.
 Keep Firefox support a separate compatibility decision.
 

@@ -1,12 +1,12 @@
 // The background event page: the right-click menu, and receiving pushes.
-// Firefox unloads it when idle, so what must last lives in storage.
+// The browser unloads it when idle (Firefox's event page, Chrome's service
+// worker), so what must last lives in storage.
 
+import { ext } from "./lib/browser.js";
 import { ApiError, client, errorMessage } from "./lib/api.js";
 import { connection, forget, sendPush } from "./lib/connection.js";
 import { isWebAddress, linkPush, selectionPush } from "./lib/push.js";
 import { eventStreamParser, notificationFor, receivePrefs, sync } from "./lib/receive.js";
-
-const ext = globalThis.browser;
 
 const MENUS = [
   { id: "send-page", title: "Send page to Selfpush", contexts: ["page"] },
@@ -67,7 +67,7 @@ async function flag(mark, reason) {
 }
 
 // Receiving. The live stream tells this page at once when something arrives;
-// the alarm wakes it every half minute, so pushes still come while Firefox
+// the alarm wakes it every half minute, so pushes still come while the browser
 // has put the page to sleep and the stream is closed.
 
 const ALARM = "receive";
@@ -101,7 +101,7 @@ function receive() {
   return syncing;
 }
 
-/** What a click on each notification opens, kept while Firefox runs. */
+/** What a click on each notification opens, kept while the browser runs. */
 const CLICKS = "clicks";
 
 async function show(push, server) {
@@ -119,7 +119,7 @@ async function show(push, server) {
   await ext.storage.session.set({ [CLICKS]: clicks });
   await ext.notifications.create(push.id, {
     type: "basic",
-    iconUrl: ext.runtime.getURL("icons/icon-96.png"),
+    iconUrl: ext.runtime.getURL("icons/icon-128.png"),
     title: note.title,
     message: note.message,
   });

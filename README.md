@@ -505,11 +505,14 @@ where Android's connectivity check fails (some corporate proxies), Android
 reports the network as only partly working and the app waits to upload its
 push endpoint until the network passes the check.
 
-### Firefox extension
+### Browser extension (Firefox and Chrome)
 
-`extension/` is a Firefox add-on (Manifest V3, Firefox 128 or newer) that
-joins the account as a device, sends from the browser and receives pushes
-sent to it. It has no build
+`extension/` is one Manifest V3 extension for Firefox 128 or newer and Chrome
+121 or newer (also Chromium, Edge and Brave). It joins the account as a
+device, sends from the browser and receives pushes sent to it. Firefox runs
+`background.js` as an event page (`background.scripts`) and Chrome as a
+module service worker (`background.service_worker`); each ignores the other
+key, so `web-ext lint` reports one expected warning about `service_worker`. It has no build
 step or dependencies: Firefox loads the files as they are.
 
 - **Connect**: on the website, **Devices** → **Add a device**, then paste the
@@ -521,13 +524,13 @@ step or dependencies: Firefox loads the files as they are.
   link, or selected text (as a note ending with the page address) to all
   devices; the outcome shows as ✓ or ! on the toolbar button.
 - **Receive**: pushes sent to the browser (to it, or to all devices) show as
-  notifications while Firefox is open. Links also open in a background tab
+  notifications while the browser is open. Links also open in a background tab
   unless **Open links sent here in a new tab** is turned off; clicking the
   notification goes to the link's tab, or to the inbox for notes and files.
-  The add-on reads `/api/v1/live` while Firefox keeps its background page
+  The extension reads `/api/v1/live` while the browser keeps its background
   awake, and `/api/v1/events` every 30 seconds otherwise, so a push can take
   up to half a minute. Reading a push marks it delivered for the sender.
-  Pushes sent while Firefox was closed show when it starts again.
+  Pushes sent while the browser was closed show when it starts again.
 - **Disconnect** on the settings page removes the browser from the account.
   A browser revoked on the website forgets its credential at its next send.
 
@@ -549,6 +552,11 @@ Temporary Add-on…** and pick `extension/manifest.json`; it stays until
 Firefox restarts. A permanent install in release Firefox needs the add-on
 signed by Mozilla (an unlisted, self-distributed signing on
 addons.mozilla.org).
+
+In Chrome, open `chrome://extensions`, turn on **Developer mode**, choose
+**Load unpacked** and pick the `extension/` folder. Chrome lists
+`browser_specific_settings` (Firefox's settings) as an unrecognized key; that
+is harmless. An unpacked extension stays across restarts.
 
 ### HTTP surface
 

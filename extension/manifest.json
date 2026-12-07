@@ -1,34 +1,58 @@
 {
   "manifest_version": 3,
   "name": "Selfpush",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Send pages, links and selected text to your devices through your Selfpush server, and get what they send back.",
   "browser_specific_settings": {
     "gecko": {
       "id": "selfpush@mby.selfpush",
       "strict_min_version": "128.0",
       "data_collection_permissions": {
-        "required": ["websiteContent", "browsingActivity"]
+        "required": [
+          "websiteContent",
+          "browsingActivity"
+        ]
       }
     }
   },
-  "permissions": ["storage", "contextMenus", "activeTab", "notifications", "alarms"],
-  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "permissions": [
+    "storage",
+    "contextMenus",
+    "activeTab",
+    "notifications",
+    "alarms"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
   "background": {
-    "scripts": ["background.js"],
+    "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ],
     "type": "module"
   },
   "action": {
     "default_title": "Send to Selfpush",
     "default_popup": "popup.html",
-    "default_icon": "icons/icon.svg"
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
   },
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true
   },
   "icons": {
-    "48": "icons/icon.svg",
-    "96": "icons/icon.svg"
-  }
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "minimum_chrome_version": "121"
 }
