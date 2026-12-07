@@ -3,16 +3,26 @@
 //! `ServeMux` and the handlers. Routes not ported yet come back as
 //! `Answer::Original`, for the front door to pass to the Go server.
 
+mod attachments;
 pub mod auth;
+mod bad;
 pub mod config;
+mod devices;
 mod files;
 pub mod goenc;
+pub mod gojson;
 pub mod gotmpl;
 pub mod httpx;
+mod inbox;
 mod limiter;
+pub mod live;
 mod migrations;
 mod mux;
+mod outbox;
 mod store;
+mod ui;
+mod urltable;
+pub mod urlx;
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
@@ -21,6 +31,7 @@ use axum::extract::{ConnectInfo, Request};
 use axum::http::Method;
 use axum::response::Response;
 
+pub use bad::Bad;
 pub use config::{Config, DISPLAY_NAME};
 pub use files::{ASSETS, Asset};
 use httpx::{Req, Resp};
@@ -65,6 +76,9 @@ pub struct App {
     pub exchange_limit: KeyedLimiter,
     pub send_limit: KeyedLimiter,
     pub setup: Mutex<Setup>,
+    pub live: live::LiveHub,
+    pub outbox_wake: tokio::sync::Notify,
+    pub push_client: reqwest::Client,
 }
 
 /// Patterns the Rust handlers answer; the rest go to the original.
@@ -85,6 +99,21 @@ const PORTED: &[&str] = &[
     "GET /setup",
     "POST /setup",
     "GET /api/v1/me",
+    "POST /theme",
+    "POST /api/v1/pushes",
+    "GET /api/v1/pushes",
+    "GET /api/v1/pushes/{id}",
+    "DELETE /api/v1/pushes/{id}",
+    "DELETE /api/v1/pushes",
+    "POST /inbox/{id}/delete",
+    "POST /inbox/clear",
+    "GET /api/v1/devices/{id}/waiting",
+    "GET /api/v1/events",
+    "GET /api/v1/live",
+    "GET /inbox",
+    "POST /inbox",
+    "PUT /api/v1/devices/{id}/push-endpoint",
+    "DELETE /api/v1/devices/{id}/push-endpoint",
 ];
 
 impl App {
@@ -122,12 +151,19 @@ impl App {
                 user: String::new(),
                 hash: Vec::new(),
             }),
+            live: live::LiveHub::default(),
+            outbox_wake: tokio::sync::Notify::new(),
+            push_client: outbox::push_client(cfg.push_allow_private),
             cfg,
         };
         if auth_on {
             app.new_auth()?;
         }
-        Ok(Arc::new(app))
+        let app = Arc::new(app);
+        if auth_on && let Ok(rt) = tokio::runtime::Handle::try_current() {
+            rt.spawn(app.clone().run_outbox());
+        }
+        Ok(app)
     }
 
     /// The database: one connection, as Go's `SetMaxOpenConns(1)`.
@@ -155,7 +191,16 @@ impl App {
             Found::Nothing => return Answer::Done(not_found()),
             Found::Route(p, params) => (p.text, params),
         };
-        if !PORTED.contains(&pattern) {
+        // A multipart send carries a file: uploads are not ported yet.
+        let multipart = pattern == "POST /inbox"
+            && httpx::media_type(
+                req.headers()
+                    .get("content-type")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or(""),
+            )
+            .is_some_and(|t| t == "multipart/form-data");
+        if multipart || !PORTED.contains(&pattern) {
             return Answer::Original(req);
         }
         let remote = req
@@ -199,6 +244,21 @@ impl App {
             "GET /setup" => self.setup_page().await,
             "POST /setup" => self.setup_submit(r).await,
             "GET /api/v1/me" => self.me(&r),
+            "POST /theme" => self.theme(r).await,
+            "POST /api/v1/pushes" => self.api_create_push(r).await,
+            "GET /api/v1/pushes" => self.api_list_pushes(&r),
+            "GET /api/v1/pushes/{id}" => self.api_get_push(&r),
+            "DELETE /api/v1/pushes/{id}" => self.api_delete_push(&r),
+            "DELETE /api/v1/pushes" => self.api_delete_pushes(&r),
+            "POST /inbox/{id}/delete" => self.page_delete_push(r).await,
+            "POST /inbox/clear" => self.page_clear_pushes(r).await,
+            "GET /api/v1/devices/{id}/waiting" => self.api_waiting(&r),
+            "GET /api/v1/events" => self.api_events(&r),
+            "GET /api/v1/live" => self.api_live(&r),
+            "GET /inbox" => self.page_inbox(&r),
+            "POST /inbox" => self.page_send_note(r, None, None).await,
+            "PUT /api/v1/devices/{id}/push-endpoint" => self.api_put_push_endpoint(r).await,
+            "DELETE /api/v1/devices/{id}/push-endpoint" => self.api_delete_push_endpoint(&r),
             _ => not_found(),
         }
     }

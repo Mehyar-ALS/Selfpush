@@ -610,7 +610,9 @@ impl App {
     }
 
     /// Ends the live streams of a session; none are held here yet.
-    fn close_session_streams(&self, _hash: &str) {}
+    fn close_session_streams(&self, hash: &str) {
+        self.live.close_session(hash);
+    }
 
     fn render_setup(
         &self,
