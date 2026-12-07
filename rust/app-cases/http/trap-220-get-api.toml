@@ -1,6 +1,6 @@
 [request]
 method = "GET"
-path = "/api/v1/e%CC%81"
+path = "/api/v1/uploads/h%C3%A9llo%20w%C3%B6rld"
 
 [request.headers]
 Cookie = "selfpush_session=fixture-session-token"

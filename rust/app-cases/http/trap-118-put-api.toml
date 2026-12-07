@@ -1,14 +1,14 @@
 [request]
 method = "PUT"
-path = "/api/v1/devices/h%C3%A9llo%20w%C3%B6rld/color"
-body = '{"color": "#047857"}'
+path = "/api/v1/h%C3%A9llo%20w%C3%B6rld/2KK4GG5TTHKMTEBQPAP4OIADRU/push-endpoint"
+body = '{"endpoint": "http://10.0.0.1/x"}'
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"
 Content-Type = "application/json"
 
 [response]
-status = 400
+status = 404
 optional_headers = []
 
 [response.headers]

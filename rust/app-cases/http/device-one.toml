@@ -6,7 +6,7 @@ path = "/api/v1/devices/2KK4GG5TTHKMTEBQPAP4OIADRU"
 Authorization = "Bearer fixture-phone-token"
 
 [response]
-status = 200
+status = 404
 optional_headers = []
 
 [response.headers]

@@ -8,7 +8,7 @@ Content-Type = "application/json"
 Cookie = "selfpush_session=fixture-session-token"
 
 [response]
-status = 401
+status = 400
 optional_headers = []
 
 [response.headers]

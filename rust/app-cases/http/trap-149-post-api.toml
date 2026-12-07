@@ -1,12 +1,12 @@
 [request]
 method = "POST"
-path = "/api/%E6%97%A5%E6%9C%AC%E8%AA%9E/pushes"
-body = '{"type": "note", "title": "Hi", "body": "h\u00e9llo \ud83d\udc4b", "all_devices": true}'
+path = "/api/v1/h%C3%A9llo%20w%C3%B6rld"
+body = '{"type": "file", "upload_id": "fixtureUploadReserve01", "all_devices": true}'
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"
 Content-Type = "application/json"
-Idempotency-Key = "k1"
+Idempotency-Key = "f3"
 
 [response]
 status = 404

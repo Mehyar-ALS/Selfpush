@@ -1,0 +1,19 @@
+[request]
+method = "POST"
+path = "/api/v1/uploads/fixtureUploadComplet01/completion"
+body = '{"sha256": "5891B5B522D5DF086D0FF0B110FBD9D21BB4FC7163AF34D08286A2E846F6BE03"}'
+
+[request.headers]
+Authorization = "Bearer fixture-phone-token"
+Content-Type = "application/json"
+
+[response]
+status = 409
+optional_headers = []
+
+[response.headers]
+cache-control = "no-store"
+content-security-policy = "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+content-type = "application/json"
+referrer-policy = "no-referrer"
+x-content-type-options = "nosniff"

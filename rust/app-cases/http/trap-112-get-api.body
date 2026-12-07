@@ -1,1 +1,1 @@
-{"error":{"code":"INVALID_REQUEST","message":"limit must be between 1 and 100"}}
+{"error":{"code":"NOT_FOUND","message":"Endpoint not available"}}

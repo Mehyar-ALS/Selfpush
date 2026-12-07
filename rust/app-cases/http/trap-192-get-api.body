@@ -1,1 +1,1 @@
-{"error":{"code":"CURSOR_EXPIRED","message":"The cursor expired; reload the push list"}}
+{"error":{"code":"NOT_FOUND","message":"Endpoint not available"}}

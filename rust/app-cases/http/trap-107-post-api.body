@@ -1,1 +1,1 @@
-{"error":{"code":"IDEMPOTENCY_KEY_REQUIRED","message":"Send an Idempotency-Key header of 1-128 visible ASCII characters"}}
+{"error":{"code":"NOT_FOUND","message":"Endpoint not available"}}

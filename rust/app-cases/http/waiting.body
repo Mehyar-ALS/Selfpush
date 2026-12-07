@@ -1,1 +1,1 @@
-{"pushes":0}
+{"error":{"code":"FORBIDDEN","message":"Only the device itself can ask what waits for it"}}

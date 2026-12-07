@@ -1,6 +1,6 @@
 [request]
 method = "GET"
-path = "/api/v1/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs?limit=5"
+path = "/api/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/crypto/pairing-messages"
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"

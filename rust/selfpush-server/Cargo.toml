@@ -15,7 +15,8 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 axum = "0.8"
 rusqlite = { version = "0.37", features = ["bundled"] }
 getrandom = "0.3"
-tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "net"] }
+tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "net", "fs", "io-util"] }
+tokio-util = { version = "0.7.20", default-features = false, features = ["io"] }
 reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls", "http2"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 sha2 = "0.11.3"

@@ -66,9 +66,9 @@
               <td data-label="Delivery">Selfpush connection</td>
               <td data-label="Reported settings"><span>Not reported yet. Update the app on this device.</span>
               </td>
-              <td data-label="Added"><time datetime="[..]">7 Dec 2026, 16:53 UTC</time></td>
+              <td data-label="Added"><time datetime="[..]">[..]</time></td>
               <td data-label="Actions">
-                <form method="post" action="/devices/2KK4GG5TTHKMTEBQPAP4OIADRU/revoke">
+                <form method="post" action="/devices/KALVAS3W4WULCLPWIBA25TLFFI/revoke">
                   <button type="submit" class="danger">Revoke<span class="visually-hidden"> Pixel</span></button>
                 </form>
               </td>

@@ -8,7 +8,7 @@ Authorization = "Bearer fixture-phone-token"
 Content-Type = "application/json"
 
 [response]
-status = 400
+status = 403
 optional_headers = []
 
 [response.headers]

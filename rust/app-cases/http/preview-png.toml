@@ -1,0 +1,21 @@
+[request]
+method = "GET"
+path = "/api/v1/attachments/fixtureAttachPng000001/preview"
+
+[request.headers]
+Cookie = "selfpush_session=fixture-session-token"
+
+[response]
+status = 200
+binary = true
+optional_headers = []
+
+[response.headers]
+accept-ranges = "bytes"
+cache-control = "private, max-age=86400"
+content-disposition = "inline; filename=dot.png"
+content-security-policy = "default-src 'none'; sandbox"
+content-type = "image/png"
+etag = "[..]"
+referrer-policy = "no-referrer"
+x-content-type-options = "nosniff"

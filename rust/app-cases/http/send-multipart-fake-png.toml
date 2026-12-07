@@ -1,0 +1,34 @@
+[request]
+method = "POST"
+path = "/inbox"
+body = """
+--XyZb0und\r
+Content-Disposition: form-data; name="key"\r
+\r
+mp-k6\r
+--XyZb0und\r
+Content-Disposition: form-data; name="target"\r
+\r
+all\r
+--XyZb0und\r
+Content-Disposition: form-data; name="file"; filename="pic.png"\r
+Content-Type: image/png\r
+\r
+notapng\r
+--XyZb0und--\r
+"""
+
+[request.headers]
+Content-Type = "multipart/form-data; boundary=XyZb0und"
+Cookie = "selfpush_session=fixture-session-token"
+
+[response]
+status = 303
+optional_headers = []
+
+[response.headers]
+cache-control = "no-store"
+content-security-policy = "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+location = "/inbox"
+referrer-policy = "no-referrer"
+x-content-type-options = "nosniff"

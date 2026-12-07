@@ -1,0 +1,22 @@
+[request]
+method = "GET"
+path = "/api/v1/attachments/fixtureAttachText00001/content"
+
+[request.headers]
+Authorization = "Bearer fixture-phone-token"
+Range = "bytes=1-3"
+
+[response]
+status = 206
+optional_headers = []
+
+[response.headers]
+accept-ranges = "bytes"
+cache-control = "no-store"
+content-disposition = "attachment; filename=notes.txt"
+content-range = "bytes 1-3/6"
+content-security-policy = "default-src 'none'; sandbox"
+content-type = "application/octet-stream"
+etag = "[..]"
+referrer-policy = "no-referrer"
+x-content-type-options = "nosniff"

@@ -1,1 +1,1 @@
-{"error":{"code":"INVALID_COLOR","message":"Send a JSON object with color, one of emerald, blue, purple, pink, red, orange, gold, teal, slate"}}
+{"error":{"code":"NOT_FOUND","message":"Endpoint not available"}}

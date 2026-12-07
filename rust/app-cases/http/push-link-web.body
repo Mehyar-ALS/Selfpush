@@ -1,1 +1,1 @@
-{"error":{"code":"UNAUTHENTICATED","message":"Sign in required"}}
+{"error":{"code":"IDEMPOTENCY_KEY_REQUIRED","message":"Send an Idempotency-Key header of 1-128 visible ASCII characters"}}

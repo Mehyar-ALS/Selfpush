@@ -1,1 +1,1 @@
-{"error":{"code":"FORBIDDEN","message":"Only the device itself can ask what waits for it"}}
+{"error":{"code":"NOT_FOUND","message":"Endpoint not available"}}

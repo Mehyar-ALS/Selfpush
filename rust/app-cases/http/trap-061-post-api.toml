@@ -1,11 +1,12 @@
 [request]
 method = "POST"
-path = "/api/v1/h%C3%A9llo%20w%C3%B6rld"
-body = '{"type": "link", "url": "https://example.com/a", "title": "A", "device_ids": ["2KK4GG5TTHKMTEBQPAP4OIADRU"]}'
+path = "/api/h%C3%A9llo%20w%C3%B6rld/pushes"
+body = '{"type": "file", "upload_id": "fixtureAttachPng000001", "all_devices": true}'
 
 [request.headers]
+Authorization = "Bearer fixture-phone-token"
 Content-Type = "application/json"
-Cookie = "selfpush_session=fixture-session-token"
+Idempotency-Key = "f2"
 
 [response]
 status = 404

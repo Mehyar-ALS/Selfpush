@@ -1,7 +1,7 @@
 [request]
 method = "POST"
-path = "/api/%E6%97%A5%E6%9C%AC%E8%AA%9E/uploads"
-body = '{"name": "a.txt", "size": -1}'
+path = "/api/v1/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs"
+body = '{"file_name": "big.bin", "size": 1000000000000}'
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"

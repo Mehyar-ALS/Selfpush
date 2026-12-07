@@ -2,8 +2,8 @@
 
 Build: `/home/mehyar/code/Selfpush/rust/fixture/run-rust.sh`
 
-Passed: 383/383
+Passed: 430/430
 
-Fallback rate: 2.3% (9/383 cases answered by the original)
+Fallback rate: 1.2% (5/430 cases answered by the original)
 
 Every case matches.

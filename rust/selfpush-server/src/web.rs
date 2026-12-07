@@ -18,6 +18,8 @@ mod inbox;
 mod limiter;
 pub mod live;
 mod migrations;
+mod mime;
+mod multipart;
 mod mux;
 mod outbox;
 mod qr;
@@ -81,6 +83,9 @@ pub struct App {
     pub live: live::LiveHub,
     pub outbox_wake: tokio::sync::Notify,
     pub push_client: reqwest::Client,
+    pub upload_slots: tokio::sync::Semaphore,
+    pub download_slots: Arc<tokio::sync::Semaphore>,
+    pub active_uploads: Mutex<std::collections::HashSet<String>>,
 }
 
 /// Patterns the Rust handlers answer; the rest go to the original.
@@ -139,6 +144,12 @@ const PORTED: &[&str] = &[
     "POST /api/v1/crypto/envelopes",
     "GET /api/v1/crypto/envelopes",
     "DELETE /api/v1/crypto/envelopes/{id}",
+    "POST /api/v1/uploads",
+    "GET /api/v1/uploads/{id}",
+    "PUT /api/v1/uploads/{id}/content",
+    "POST /api/v1/uploads/{id}/completion",
+    "GET /api/v1/attachments/{id}/content",
+    "GET /api/v1/attachments/{id}/preview",
 ];
 
 impl App {
@@ -179,6 +190,9 @@ impl App {
             live: live::LiveHub::default(),
             outbox_wake: tokio::sync::Notify::new(),
             push_client: outbox::push_client(cfg.push_allow_private),
+            upload_slots: tokio::sync::Semaphore::new(attachments::MAX_UPLOAD_SLOTS),
+            download_slots: Arc::new(tokio::sync::Semaphore::new(attachments::MAX_DOWNLOAD_SLOTS)),
+            active_uploads: Mutex::new(std::collections::HashSet::new()),
             cfg,
         };
         if auth_on {
@@ -216,16 +230,7 @@ impl App {
             Found::Nothing => return Answer::Done(not_found()),
             Found::Route(p, params) => (p.text, params),
         };
-        // A multipart send carries a file: uploads are not ported yet.
-        let multipart = pattern == "POST /inbox"
-            && httpx::media_type(
-                req.headers()
-                    .get("content-type")
-                    .and_then(|v| v.to_str().ok())
-                    .unwrap_or(""),
-            )
-            .is_some_and(|t| t == "multipart/form-data");
-        if multipart || !PORTED.contains(&pattern) {
+        if !PORTED.contains(&pattern) {
             return Answer::Original(req);
         }
         let remote = req
@@ -281,7 +286,7 @@ impl App {
             "GET /api/v1/events" => self.api_events(&r),
             "GET /api/v1/live" => self.api_live(&r),
             "GET /inbox" => self.page_inbox(&r),
-            "POST /inbox" => self.page_send_note(r, None, None).await,
+            "POST /inbox" => self.page_send_note(r).await,
             "PUT /api/v1/devices/{id}/push-endpoint" => self.api_put_push_endpoint(r).await,
             "DELETE /api/v1/devices/{id}/push-endpoint" => self.api_delete_push_endpoint(&r),
             "GET /devices" => self.page_devices(&r),
@@ -307,6 +312,12 @@ impl App {
             "POST /api/v1/crypto/envelopes" => self.api_send_envelopes(r).await,
             "GET /api/v1/crypto/envelopes" => self.api_list_envelopes(&r),
             "DELETE /api/v1/crypto/envelopes/{id}" => self.api_ack_envelope(&r),
+            "POST /api/v1/uploads" => self.api_reserve_upload(r).await,
+            "GET /api/v1/uploads/{id}" => self.api_get_upload(&r),
+            "PUT /api/v1/uploads/{id}/content" => self.api_put_upload_content(r).await,
+            "POST /api/v1/uploads/{id}/completion" => self.api_complete_upload(r).await,
+            "GET /api/v1/attachments/{id}/content" => self.api_download_attachment(&r),
+            "GET /api/v1/attachments/{id}/preview" => self.api_preview_attachment(&r),
             _ => not_found(),
         }
     }
@@ -516,6 +527,19 @@ fn routes(cfg: &Config) -> Vec<&'static str> {
 /// Go's `notFound`.
 pub fn not_found() -> Response {
     Resp::new().error(404, "NOT_FOUND", "Endpoint not available")
+}
+
+/// A response with `headers` over the base ones and a streamed body.
+pub(crate) fn respond_body(
+    headers: axum::http::HeaderMap,
+    status: axum::http::StatusCode,
+    body: Body,
+) -> Response {
+    let mut r = Resp::new();
+    for (k, v) in headers.iter() {
+        r.headers.insert(k.clone(), v.clone());
+    }
+    r.finish(status.as_u16(), body)
 }
 
 /// Kept for the asset handler's helpers in `files`.

@@ -1,15 +1,14 @@
 [request]
 method = "POST"
-path = "/api/v1/pushes"
-body = '{"zebra":1,"apple":2,"10":3,"2":4,"é":5,"Apple":6}'
+path = "/api/h%C3%A9llo%20w%C3%B6rld/uploads/fixtureUploadComplet01/completion"
+body = '{"sha256": "5891B5B522D5DF086D0FF0B110FBD9D21BB4FC7163AF34D08286A2E846F6BE03"}'
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"
 Content-Type = "application/json"
-Idempotency-Key = "k1"
 
 [response]
-status = 400
+status = 404
 optional_headers = []
 
 [response.headers]

@@ -1,9 +1,10 @@
 [request]
 method = "GET"
-path = "/api/v1/h%C3%A9llo%20w%C3%B6rld/2KK4GG5TTHKMTEBQPAP4OIADRU/waiting"
+path = "/api/h%C3%A9llo%20w%C3%B6rld/attachments/fixtureAttachText00001/content"
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"
+Range = "bytes=10-20"
 
 [response]
 status = 404

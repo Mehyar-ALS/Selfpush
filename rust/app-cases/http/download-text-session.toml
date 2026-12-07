@@ -1,0 +1,20 @@
+[request]
+method = "GET"
+path = "/api/v1/attachments/fixtureAttachText00001/content"
+
+[request.headers]
+Cookie = "selfpush_session=fixture-session-token"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+accept-ranges = "bytes"
+cache-control = "no-store"
+content-disposition = "attachment; filename=notes.txt"
+content-security-policy = "default-src 'none'; sandbox"
+content-type = "application/octet-stream"
+etag = "[..]"
+referrer-policy = "no-referrer"
+x-content-type-options = "nosniff"

@@ -49,7 +49,7 @@
         <option value="" selected>All pushes</option>
         <option value="web">From the website</option>
         <option value="automation">From automations</option>
-        <option value="2KK4GG5TTHKMTEBQPAP4OIADRU">Pixel</option>
+        <option value="KALVAS3W4WULCLPWIBA25TLFFI">Pixel</option>
       </select>
       <label class="visually-hidden" for="push-search">Search pushes</label>
       <input id="push-search" name="q" type="search" autocomplete="off" placeholder="Search this history" value="" aria-controls="feed">
@@ -57,9 +57,102 @@
       <p id="live" class="live" role="status"></p>
     </form>
     </search>
+    <details class="action-menu clear-history">
+      <summary>Clear history</summary>
+      <div class="action-panel">
+        <p>Deletes every push from all your devices and this server, files included. This cannot be undone.</p>
+        <form method="post" action="/inbox/clear">
+          <input type="hidden" name="until" value="[..]">
+          <button type="submit" class="danger">Delete all pushes</button>
+        </form>
+      </div>
+    </details>
     </div>
-    <div id="feed" class="feed" data-cursor="0">
-      <p class="empty">No pushes yet. Write one below.</p>
+    <div id="feed" class="feed" data-cursor="3">
+      <section class="day" aria-label="Today">
+        <h2 class="day-name">Today</h2>
+        <ol class="push-list">
+          <li id="push-fixturePushGone0000001">
+            <article class="push">
+              <span class="avatar avatar-device color-emerald" aria-hidden="true">P</span>
+              <header class="push-heading">
+                <h3>Old file</h3>
+                <p class="meta"><span class="push-kind"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M240,880Q207,880 183.5,856.5Q160,833 160,800L160,160Q160,127 183.5,103.5Q207,80 240,80L560,80L800,320L800,800Q800,833 776.5,856.5Q753,880 720,880L240,880ZM520,360L520,160L240,160L240,800L720,800L720,360L520,360Z "/></svg>File</span>
+                  <span class="sender" title="Pixel">Pixel</span> <time datetime="[..]" title="[..]"[..]/time></p>
+              </header>
+              <p class="file-card">
+                <svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M240,880Q207,880 183.5,856.5Q160,833 160,800L160,160Q160,127 183.5,103.5Q207,80 240,80L560,80L800,320L800,800Q800,833 776.5,856.5Q753,880 720,880L240,880ZM520,360L520,160L240,160L240,800L720,800L720,360L520,360Z "/></svg>
+                <span><strong>old.txt</strong><span class="help">6 bytes, expired and deleted</span></span>
+              </p>
+              <footer>
+                <p class="delivery-details delivery-none"><span class="state-dot state-off" aria-hidden="true"></span>No other device to deliver to</p>
+                <details class="action-menu push-menu" name="push-actions">
+                  <summary aria-label="Delete Old file"><svg class="icon" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path d="M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z"/></svg></summary>
+                  <div class="action-panel">
+                    <p>Deletes this push from all your devices and this server, with its file.</p>
+                    <form method="post" action="/inbox/fixturePushGone0000001/delete">
+                      <button type="submit" class="danger">Delete everywhere</button>
+                    </form>
+                  </div>
+                </details>
+              </footer>
+            </article>
+          </li>
+          <li id="push-fixturePushText0000001">
+            <article class="push">
+              <span class="avatar avatar-device color-emerald" aria-hidden="true">P</span>
+              <header class="push-heading">
+                <h3>Notes</h3>
+                <p class="meta"><span class="push-kind"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M240,880Q207,880 183.5,856.5Q160,833 160,800L160,160Q160,127 183.5,103.5Q207,80 240,80L560,80L800,320L800,800Q800,833 776.5,856.5Q753,880 720,880L240,880ZM520,360L520,160L240,160L240,800L720,800L720,360L520,360Z "/></svg>File</span>
+                  <span class="sender" title="Pixel">Pixel</span> <time datetime="[..]" title="[..]"[..]/time></p>
+              </header>
+              <p class="file-card">
+                <svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M240,880Q207,880 183.5,856.5Q160,833 160,800L160,160Q160,127 183.5,103.5Q207,80 240,80L560,80L800,320L800,800Q800,833 776.5,856.5Q753,880 720,880L240,880ZM520,360L520,160L240,160L240,800L720,800L720,360L520,360Z "/></svg>
+                <span><a href="/api/v1/attachments/fixtureAttachText00001/content" download><strong>notes.txt</strong></a><span class="help">6 bytes, kept until [..]</span></span>
+              </p>
+              <footer>
+                <p class="delivery-details delivery-none"><span class="state-dot state-off" aria-hidden="true"></span>No other device to deliver to</p>
+                <details class="action-menu push-menu" name="push-actions">
+                  <summary aria-label="Delete Notes"><svg class="icon" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path d="M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z"/></svg></summary>
+                  <div class="action-panel">
+                    <p>Deletes this push from all your devices and this server, with its file.</p>
+                    <form method="post" action="/inbox/fixturePushText0000001/delete">
+                      <button type="submit" class="danger">Delete everywhere</button>
+                    </form>
+                  </div>
+                </details>
+              </footer>
+            </article>
+          </li>
+          <li id="push-fixturePushPng00000001">
+            <article class="push">
+              <span class="avatar avatar-device color-emerald" aria-hidden="true">P</span>
+              <header class="push-heading">
+                <h3>A dot</h3>
+                <p class="meta"><span class="push-kind"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M240,880Q207,880 183.5,856.5Q160,833 160,800L160,160Q160,127 183.5,103.5Q207,80 240,80L560,80L800,320L800,800Q800,833 776.5,856.5Q753,880 720,880L240,880ZM520,360L520,160L240,160L240,800L720,800L720,360L520,360Z "/></svg>File</span>
+                  <span class="sender" title="Pixel">Pixel</span> <time datetime="[..]" title="[..]"[..]/time></p>
+              </header>
+              <a class="preview" href="/api/v1/attachments/fixtureAttachPng000001/content"><img src="/api/v1/attachments/fixtureAttachPng000001/preview" alt="dot.png" loading="lazy" decoding="async"></a>
+              <p class="file-card">
+                <svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M240,880Q207,880 183.5,856.5Q160,833 160,800L160,160Q160,127 183.5,103.5Q207,80 240,80L560,80L800,320L800,800Q800,833 776.5,856.5Q753,880 720,880L240,880ZM520,360L520,160L240,160L240,800L720,800L720,360L520,360Z "/></svg>
+                <span><a href="/api/v1/attachments/fixtureAttachPng000001/content" download><strong>dot.png</strong></a><span class="help">70 bytes, kept until [..]</span></span>
+              </p>
+              <footer>
+                <p class="delivery-details delivery-none"><span class="state-dot state-off" aria-hidden="true"></span>No other device to deliver to</p>
+                <details class="action-menu push-menu" name="push-actions">
+                  <summary aria-label="Delete A dot"><svg class="icon" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path d="M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z"/></svg></summary>
+                  <div class="action-panel">
+                    <p>Deletes this push from all your devices and this server, with its file.</p>
+                    <form method="post" action="/inbox/fixturePushPng00000001/delete">
+                      <button type="submit" class="danger">Delete everywhere</button>
+                    </form>
+                  </div>
+                </details>
+              </footer>
+            </article>
+          </li>
+        </ol>
+      </section>
     </div>
   </main>
   <form id="composer" class="composer" method="post" action="/inbox" enctype="multipart/form-data">
@@ -88,7 +181,7 @@
         <label class="visually-hidden" for="target">Send to</label>
         <select id="target" name="target">
           <option value="all" selected>All devices</option>
-          <option value="2KK4GG5TTHKMTEBQPAP4OIADRU">Pixel</option>
+          <option value="KALVAS3W4WULCLPWIBA25TLFFI">Pixel</option>
         </select>
         <button type="submit" class="send"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M120,800L120,160L880,480L120,800ZM200,680L674,480L200,280L200,420L440,480L200,540L200,680ZM200,680L200,480L200,280L200,420L200,420L200,540L200,540L200,680Z "/></svg><span>Send</span></button>
       </div>

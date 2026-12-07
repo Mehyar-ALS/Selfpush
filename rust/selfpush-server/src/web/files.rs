@@ -2,10 +2,11 @@
 //! ETag, so only `If-Match: *`, `If-None-Match: *` and byte ranges change the
 //! answer. Ported from net/http/fs.go.
 
+use axum::body::Body;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 
-use super::respond;
+use super::{respond, respond_body};
 
 /// A file the Go server embeds from `internal/app/web`.
 pub struct Asset {
@@ -79,9 +80,44 @@ enum Cond {
     False,
 }
 
-/// Go's `checkIfMatch` and `checkIfNoneMatch` with no ETag of our own:
-/// only `*` matches. `star` is what `*` means for the header.
-fn check_etag_list(value: Option<&str>, star: Cond, otherwise: Cond) -> Cond {
+fn etag_strong_match(a: &str, b: &str) -> bool {
+    a == b && a.starts_with('"')
+}
+
+fn etag_weak_match(a: &str, b: &str) -> bool {
+    a.strip_prefix("W/").unwrap_or(a) == b.strip_prefix("W/").unwrap_or(b)
+}
+
+/// Go's `checkIfMatch` against the response's ETag ("" for none).
+fn check_if_match(value: Option<&str>, etag: &str) -> Cond {
+    let Some(mut im) = value else {
+        return Cond::None;
+    };
+    loop {
+        im = trim(im);
+        if im.is_empty() {
+            break;
+        }
+        if let Some(rest) = im.strip_prefix(',') {
+            im = rest;
+            continue;
+        }
+        if im.starts_with('*') {
+            return Cond::True;
+        }
+        let Some((tag, remain)) = scan_etag(im) else {
+            break;
+        };
+        if etag_strong_match(tag, etag) {
+            return Cond::True;
+        }
+        im = remain;
+    }
+    Cond::False
+}
+
+/// Go's `checkIfNoneMatch`.
+fn check_if_none_match(value: Option<&str>, etag: &str) -> Cond {
     let Some(mut buf) = value else {
         return Cond::None;
     };
@@ -95,14 +131,17 @@ fn check_etag_list(value: Option<&str>, star: Cond, otherwise: Cond) -> Cond {
             continue;
         }
         if buf.starts_with('*') {
-            return star;
+            return Cond::False;
         }
-        match scan_etag(buf) {
-            Some((_, remain)) => buf = remain,
-            None => break,
+        let Some((tag, remain)) = scan_etag(buf) else {
+            break;
+        };
+        if etag_weak_match(tag, etag) {
+            return Cond::False;
         }
+        buf = remain;
     }
-    otherwise
+    Cond::True
 }
 
 fn header_str(h: &HeaderMap, name: header::HeaderName) -> Option<&str> {
@@ -196,6 +235,10 @@ fn serve_error(text: &str, status: StatusCode, mut h: HeaderMap) -> Response {
         header::CONTENT_TYPE,
         HeaderValue::from_static("text/plain; charset=utf-8"),
     );
+    h.remove(header::ETAG);
+    h.remove(header::LAST_MODIFIED);
+    h.remove(header::CONTENT_ENCODING);
+    h.remove(header::CONTENT_LENGTH);
     let mut res = respond(h, status, format!("{text}\n").into_bytes());
     res.headers_mut().remove(header::CACHE_CONTROL);
     res
@@ -210,37 +253,111 @@ fn boundary() -> String {
 
 /// Answers `req` with `asset` as Go's `serveContent` would.
 pub fn serve(method: &Method, rh: &HeaderMap, asset: &Asset) -> Response {
-    let get_or_head = method == Method::GET || method == Method::HEAD;
     let mut h = HeaderMap::new();
     h.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static(asset.content_type),
     );
+    serve_content(method, rh, h, Content::Bytes(asset.body))
+}
 
-    // checkPreconditions, with a zero modification time and no ETag.
-    if check_etag_list(header_str(rh, header::IF_MATCH), Cond::True, Cond::False) == Cond::False {
+/// What `serve_content` sends.
+pub enum Content<'a> {
+    Bytes(&'a [u8]),
+    /// An open file, sent from disk.
+    File(std::fs::File),
+}
+
+impl Content<'_> {
+    fn size(&self) -> std::io::Result<i64> {
+        match self {
+            Content::Bytes(b) => Ok(b.len() as i64),
+            Content::File(f) => Ok(f.metadata()?.len() as i64),
+        }
+    }
+
+    fn read_range(&self, start: i64, length: i64) -> std::io::Result<Vec<u8>> {
+        match self {
+            Content::Bytes(b) => Ok(b[start as usize..(start + length) as usize].to_vec()),
+            Content::File(f) => {
+                use std::os::unix::fs::FileExt;
+                let mut buf = vec![0u8; length as usize];
+                f.read_exact_at(&mut buf, start as u64)?;
+                Ok(buf)
+            }
+        }
+    }
+
+    /// The bytes from `start` on, `length` of them, as a body.
+    fn body(self, start: i64, length: i64) -> std::io::Result<Body> {
+        match self {
+            Content::Bytes(b) => Ok(Body::from(
+                b[start as usize..(start + length) as usize].to_vec(),
+            )),
+            Content::File(f) => {
+                use std::io::{Seek, SeekFrom};
+                let mut f = f;
+                f.seek(SeekFrom::Start(start as u64))?;
+                let file =
+                    tokio::io::AsyncReadExt::take(tokio::fs::File::from_std(f), length as u64);
+                Ok(Body::from_stream(
+                    tokio_util::io::ReaderStream::with_capacity(file, 64 << 10),
+                ))
+            }
+        }
+    }
+}
+
+/// Go's `http.ServeContent` with no name and no modification time: `h`
+/// holds the headers the handler set, its Content-Type and ETag among them.
+pub fn serve_content(
+    method: &Method,
+    rh: &HeaderMap,
+    mut h: HeaderMap,
+    content: Content<'_>,
+) -> Response {
+    let get_or_head = method == Method::GET || method == Method::HEAD;
+    let etag = h
+        .get(header::ETAG)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+
+    // checkPreconditions, with a zero modification time.
+    if check_if_match(header_str(rh, header::IF_MATCH), &etag) == Cond::False {
         return respond(h, StatusCode::PRECONDITION_FAILED, Vec::new());
     }
-    if check_etag_list(
-        header_str(rh, header::IF_NONE_MATCH),
-        Cond::False,
-        Cond::True,
-    ) == Cond::False
-    {
+    if check_if_none_match(header_str(rh, header::IF_NONE_MATCH), &etag) == Cond::False {
         if get_or_head {
-            return respond(HeaderMap::new(), StatusCode::NOT_MODIFIED, Vec::new());
+            // writeNotModified.
+            h.remove(header::CONTENT_TYPE);
+            h.remove(header::CONTENT_LENGTH);
+            h.remove(header::CONTENT_ENCODING);
+            return respond(h, StatusCode::NOT_MODIFIED, Vec::new());
         }
         return respond(h, StatusCode::PRECONDITION_FAILED, Vec::new());
     }
     let mut range = header_str(rh, header::RANGE).unwrap_or("");
-    // checkIfRange: without a modification time or ETag, any If-Range fails.
-    if !range.is_empty() && get_or_head && header_str(rh, header::IF_RANGE).is_some() {
+    // checkIfRange: an entity tag must match strongly; a date never can.
+    if !range.is_empty()
+        && get_or_head
+        && let Some(ir) = header_str(rh, header::IF_RANGE)
+        && !scan_etag(ir).is_some_and(|(tag, _)| etag_strong_match(tag, &etag))
+    {
         range = "";
     }
-
-    let size = asset.body.len() as i64;
+    let ctype = h
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let size = match content.size() {
+        Ok(s) => s,
+        Err(e) => return serve_error(&e.to_string(), StatusCode::INTERNAL_SERVER_ERROR, h),
+    };
     let mut ranges = match parse_range(range, size) {
         Ok(r) => r,
+        Err(RangeError::NoOverlap) if size == 0 => Vec::new(),
         Err(RangeError::Invalid) => {
             return serve_error("invalid range", StatusCode::RANGE_NOT_SATISFIABLE, h);
         }
@@ -256,17 +373,14 @@ pub fn serve(method: &Method, rh: &HeaderMap, asset: &Asset) -> Response {
     if ranges.iter().map(|r| r.1).sum::<i64>() > size {
         ranges.clear();
     }
-    let (status, body) = match ranges.as_slice() {
-        [] => (StatusCode::OK, asset.body.to_vec()),
+    let (status, send_size, body) = match ranges.as_slice() {
+        [] => (StatusCode::OK, size, None),
         [(start, length)] => {
             h.insert(
                 header::CONTENT_RANGE,
                 value(&content_range(*start, *length, size)),
             );
-            (
-                StatusCode::PARTIAL_CONTENT,
-                asset.body[*start as usize..(*start + *length) as usize].to_vec(),
-            )
+            (StatusCode::PARTIAL_CONTENT, *length, None)
         }
         many => {
             let b = boundary();
@@ -279,26 +393,39 @@ pub fn serve(method: &Method, rh: &HeaderMap, asset: &Asset) -> Response {
                     format!(
                         "--{b}\r\nContent-Range: {}\r\nContent-Type: {}\r\n\r\n",
                         content_range(*start, *length, size),
-                        asset.content_type
+                        ctype
                     )
                     .as_bytes(),
                 );
-                out.extend_from_slice(&asset.body[*start as usize..(*start + *length) as usize]);
+                match content.read_range(*start, *length) {
+                    Ok(data) => out.extend_from_slice(&data),
+                    Err(e) => {
+                        return serve_error(&e.to_string(), StatusCode::RANGE_NOT_SATISFIABLE, h);
+                    }
+                }
             }
             out.extend_from_slice(format!("\r\n--{b}--\r\n").as_bytes());
             h.insert(
                 header::CONTENT_TYPE,
                 value(&format!("multipart/byteranges; boundary={b}")),
             );
-            (StatusCode::PARTIAL_CONTENT, out)
+            (StatusCode::PARTIAL_CONTENT, out.len() as i64, Some(out))
         }
     };
     h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-    h.insert(header::CONTENT_LENGTH, value(&body.len().to_string()));
-    let body = if method == Method::HEAD {
-        Vec::new()
-    } else {
-        body
+    h.insert(header::CONTENT_LENGTH, value(&send_size.to_string()));
+    if method == Method::HEAD {
+        return respond(h, status, Vec::new());
+    }
+    let body = match body {
+        Some(out) => Body::from(out),
+        None => {
+            let start = ranges.first().map_or(0, |r| r.0);
+            match content.body(start, send_size) {
+                Ok(b) => b,
+                Err(e) => return serve_error(&e.to_string(), StatusCode::RANGE_NOT_SATISFIABLE, h),
+            }
+        }
     };
-    respond(h, status, body)
+    respond_body(h, status, body)
 }

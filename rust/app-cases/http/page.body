@@ -1,24 +1,2 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <meta name="text-scale" content="scale">
-  <title>Selfpush</title>
-  <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css">
-</head>
-<body>
-  <main class="landing">
-    <header>
-      <p class="eyebrow">Your own push server · <code>dev</code></p>
-      <h1>Selfpush</h1>
-      <p class="intro">Send notes, links and files between your own devices.</p>
-    </header>
-    <section aria-label="Sign in">
-      <p><a class="button" href="/login">Sign in</a></p>
-    </section>
-  </main>
-</body>
-</html>
+<a href="/inbox">See Other</a>.
+

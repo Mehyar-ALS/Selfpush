@@ -1,0 +1,30 @@
+[request]
+method = "POST"
+path = "/inbox"
+body = """
+--XyZb0und\r
+Content-Disposition: form-data; name="target"\r
+\r
+all\r
+--XyZb0und\r
+Content-Disposition: form-data; name="file"; filename="a.txt"\r
+Content-Type: text/plain\r
+\r
+a\r
+--XyZb0und--\r
+"""
+
+[request.headers]
+Content-Type = "multipart/form-data; boundary=XyZb0und"
+Cookie = "selfpush_session=fixture-session-token"
+
+[response]
+status = 400
+optional_headers = []
+
+[response.headers]
+cache-control = "no-store"
+content-security-policy = "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+content-type = "text/html; charset=utf-8"
+referrer-policy = "no-referrer"
+x-content-type-options = "nosniff"

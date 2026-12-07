@@ -1,0 +1,19 @@
+[request]
+method = "GET"
+path = "/api/v1/attachments/fixtureAttachText00001/content"
+
+[request.headers]
+Authorization = "Bearer fixture-phone-token"
+If-None-Match = 'W/"5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03", "other"'
+
+[response]
+status = 304
+optional_headers = []
+
+[response.headers]
+cache-control = "no-store"
+content-disposition = "attachment; filename=notes.txt"
+content-security-policy = "default-src 'none'; sandbox"
+etag = "[..]"
+referrer-policy = "no-referrer"
+x-content-type-options = "nosniff"

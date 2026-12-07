@@ -1,1 +1,1 @@
-{"error":{"code":"INVALID_REQUEST","message":"The type must be \"note\", \"link\", or \"file\"."}}
+{"error":{"code":"NOT_FOUND","message":"Endpoint not available"}}

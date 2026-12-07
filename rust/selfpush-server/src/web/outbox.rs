@@ -260,6 +260,9 @@ impl App {
                 if let Err(e) = self.prune_inbox() {
                     super::httpx::log_error("prune inbox", &e.to_string());
                 }
+                if let Err(e) = self.prune_uploads() {
+                    super::httpx::log_error("prune uploads", &e.to_string());
+                }
                 if let Err(e) = self.prune_envelopes() {
                     super::httpx::log_error("prune envelopes", &e.to_string());
                 }

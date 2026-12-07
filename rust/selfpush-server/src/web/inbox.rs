@@ -1290,13 +1290,25 @@ impl App {
     }
 
     /// Go's `renderInbox`.
-    pub fn render_inbox(&self, r: &Req, status: u16, user: &User, mut page: InboxPage) -> Response {
+    pub fn render_inbox(&self, r: &Req, status: u16, user: &User, page: InboxPage) -> Response {
+        self.render_inbox_onto(Resp::new(), r, status, user, page)
+    }
+
+    /// `renderInbox` onto headers already set, such as Retry-After.
+    pub fn render_inbox_onto(
+        &self,
+        mut resp: Resp,
+        r: &Req,
+        status: u16,
+        user: &User,
+        mut page: InboxPage,
+    ) -> Response {
         if page.query.is_empty() {
             page.query = r.query("q");
         }
         let devices = match self.list_devices(&user.id) {
             Ok(d) => d,
-            Err(e) => return Resp::new().server_error("list devices", e),
+            Err(e) => return resp.server_error("list devices", e),
         };
         let mut filters = vec![
             obj([("Value", "".into()), ("Label", "All pushes".into())]),
@@ -1342,7 +1354,7 @@ impl App {
         };
         let (pushes, cursor, more) = match self.list_pushes(&p, "", DEFAULT_PAGE, &filter) {
             Ok(x) => x,
-            Err(e) => return Resp::new().server_error("list pushes", e),
+            Err(e) => return resp.server_error("list pushes", e),
         };
         let nav = self.nav(r, user, "pushes");
         let now = now_unix();
@@ -1391,7 +1403,6 @@ impl App {
             ("Query", page.query.into()),
             ("Until", now.into()),
         ]);
-        let mut resp = Resp::new();
         resp.set("content-security-policy", INBOX_CSP);
         resp.html(status, gotmpl::page("inbox.html", true).execute(&data))
     }
@@ -1413,45 +1424,84 @@ impl App {
     }
 
     /// `POST /inbox` with a urlencoded form (a multipart form carries a file).
-    pub(super) async fn page_send_note(
-        &self,
-        mut r: Req,
-        upload: Option<super::attachments::WebUpload>,
-        fields: Option<HashMap<String, String>>,
-    ) -> Response {
+    pub(super) async fn page_send_note(&self, mut r: Req) -> Response {
+        use super::attachments::UpErr;
         let user = match self.web_user(&r) {
             Ok(u) => u,
             Err(resp) => return resp,
         };
-        let fields = match fields {
-            Some(f) => f,
-            None => match r.parse_form(MAX_NOTE_REQUEST_BYTES).await {
+        let multipart = super::mime::parse_media_type(r.header("content-type")).mediatype
+            == "multipart/form-data";
+        let read = if multipart {
+            self.read_send_form(&mut r).await
+        } else {
+            match r.parse_form(MAX_NOTE_REQUEST_BYTES).await {
                 Ok(form) => {
                     let mut m = HashMap::new();
                     for (k, v) in &form.post {
                         m.entry(k.clone()).or_insert_with(|| v.clone());
                     }
-                    m
+                    Ok((m, None))
                 }
-                Err(_) => {
-                    let form = r.form_lenient(0).await;
-                    return self.render_inbox(
-                        &r,
-                        413,
-                        &user,
-                        InboxPage {
-                            error: "The note is too long to send.".into(),
-                            show: form.value("show"),
-                            query: form.value("q"),
-                            ..Default::default()
-                        },
-                    );
-                }
-            },
+                Err(_) => Err(UpErr::NoteTooLong),
+            }
         };
+        let (fields, upload) = match read {
+            Ok(x) => x,
+            Err(e) => {
+                let mut resp = Resp::new();
+                let (status, msg) = match e {
+                    UpErr::NoteTooLong => (413, "The note is too long to send.".to_string()),
+                    UpErr::TooLarge => (
+                        413,
+                        format!(
+                            "The file is too large. Files can be at most {}.",
+                            ui::size_text(self.cfg.upload_max_bytes)
+                        ),
+                    ),
+                    UpErr::TooManyFiles => (400, "Choose one file at a time.".into()),
+                    UpErr::Busy => {
+                        resp.set("retry-after", "10");
+                        (503, "The server is busy with other files. Choose the file and send again shortly.".into())
+                    }
+                    UpErr::Storage(err) => {
+                        httpx::log_error(
+                            "receive web upload",
+                            &format!("upload could not be stored\n{err}"),
+                        );
+                        (507, "The server could not store the file.".into())
+                    }
+                    _ => (
+                        400,
+                        "The file did not arrive completely. Choose it and send again.".into(),
+                    ),
+                };
+                // After a multipart read, Go's r.FormValue finds nothing.
+                let (show, query) = if multipart {
+                    (String::new(), String::new())
+                } else {
+                    let form = r.form_lenient(0).await;
+                    (form.value("show"), form.value("q"))
+                };
+                let page = InboxPage {
+                    error: msg,
+                    show,
+                    query,
+                    ..Default::default()
+                };
+                return self.render_inbox_onto(resp, &r, status, &user, page);
+            }
+        };
+        let upload = TempUpload(upload);
         let get = |k: &str| fields.get(k).cloned().unwrap_or_default();
-        // `r.FormValue("q")`: the form's value first, then the query's.
-        let query = fields.get("q").cloned().unwrap_or_else(|| r.query("q"));
+        // `r.FormValue("q")`: the form's value first, then the query's; after a
+        // multipart read it finds nothing.
+        let query = if multipart {
+            String::new()
+        } else {
+            fields.get("q").cloned().unwrap_or_else(|| r.query("q"))
+        };
+        let upload = &upload.0;
         let mut page = InboxPage {
             title: get("title"),
             body: get("body"),
@@ -1570,6 +1620,18 @@ impl App {
             }
             Err(e) => Resp::new().server_error("create push", e),
             Ok(_) => Resp::new().redirect(&r.method, &back, 303),
+        }
+    }
+}
+
+/// The web form's file, removed when the request ends, as Go's deferred
+/// `os.Remove(upload.tmp)`.
+struct TempUpload(Option<super::attachments::WebUpload>);
+
+impl Drop for TempUpload {
+    fn drop(&mut self) {
+        if let Some(u) = &self.0 {
+            let _ = std::fs::remove_file(&u.tmp);
         }
     }
 }

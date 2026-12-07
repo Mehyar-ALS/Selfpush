@@ -1,6 +1,6 @@
 [request]
 method = "GET"
-path = "/api/v1/%E6%97%A5%E6%9C%AC%E8%AA%9E/2KK4GG5TTHKMTEBQPAP4OIADRU"
+path = "/api/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/pushes?limit=5"
 
 [request.headers]
 Authorization = "Bearer fixture-phone-token"

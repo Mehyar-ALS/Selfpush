@@ -1,9 +1,11 @@
 [request]
 method = "POST"
-path = "/api/%E6%97%A5%E6%9C%AC%E8%AA%9E/enrollments"
+path = "/api/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/uploads"
+body = '{"file_name": "dir/a b.txt", "media_type": "text/plain; charset=utf-8", "size": 3}'
 
 [request.headers]
-Cookie = "selfpush_session=fixture-session-token"
+Authorization = "Bearer fixture-phone-token"
+Content-Type = "application/json"
 
 [response]
 status = 404
