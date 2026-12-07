@@ -1,0 +1,73 @@
+[[waive]]
+adr = "ADR-001"
+date = "2026-12-07"
+reason = "Startup error paths the recorder cannot capture (the server does not start); rust/fixture/startup-compare.py starts Go and Rust with 45 bad setups and the exit status and log text match in all 45"
+pattern = "error:*"
+items = ["error:internal/app/auth.go#NewAuth:func NewAuth(ctx context.Context, db *sql.DB, cfg Config, lo", "error:internal/app/config.go#LoadConfig:return Config{}, err", "error:internal/app/config.go#LoadConfig:return Config{}, err~2", "error:internal/app/config.go#LoadConfig:return Config{}, err~3", "error:internal/app/config.go#LoadConfig:return Config{}, err~4", "error:internal/app/config.go#LoadConfig:return Config{}, err~5", 'error:internal/app/config.go#LoadConfig:return Config{}, fmt.Errorf("APP_DATA_DIR: %w", err)', 'error:internal/app/config.go#LoadConfig:return Config{}, fmt.Errorf("APP_LOGIN_MODE must be local, o', 'error:internal/app/config.go#LoadConfig:return Config{}, fmt.Errorf("APP_PASSWORD_RESET_USER is not ', 'error:internal/app/config.go#LoadConfig:return Config{}, fmt.Errorf("APP_PASSWORD_RESET_USER require', 'error:internal/app/config.go#LoadConfig:return Config{}, fmt.Errorf("APP_PUBLIC_URL must be an absol', 'error:internal/app/config.go#LoadConfig:return Config{}, fmt.Errorf("APP_PUBLIC_URL port must be bet', 'error:internal/app/config.go#LoadConfig:return Config{}, fmt.Errorf("APP_PUBLIC_URL requires HTTPS e', 'error:internal/app/config.go#LoadConfig:return Config{}, fmt.Errorf("APP_PUSH_ALLOW_PRIVATE_NETWORKS', 'error:internal/app/config.go#ValidateListenAddr:return fmt.Errorf("APP_LISTEN_ADDR must be an IP address and', 'error:internal/app/config.go#ValidateListenAddr:return fmt.Errorf("APP_LISTEN_ADDR must use a numeric port (', 'error:internal/app/store.go#OpenStore:return nil, fmt.Errorf("attachment storage is not writable: ', 'error:internal/app/store.go#OpenStore:return nil, fmt.Errorf("attachment storage write check: clos', 'error:internal/app/store.go#OpenStore:return nil, fmt.Errorf("create attachment storage: %w", err)', 'error:internal/app/store.go#OpenStore:return nil, fmt.Errorf("initialize database: %w (close: %v)"', 'error:internal/app/store.go#OpenStore:return nil, fmt.Errorf("initialize database: %w", err)', 'error:internal/app/store.go#OpenStore:return nil, fmt.Errorf("open database: %w", err)', 'error:internal/app/store.go#OpenStore:return nil, fmt.Errorf("resolve database path: %w", err)']
+
+[[waive]]
+adr = "ADR-002"
+date = "2026-12-07"
+reason = "Internal Go entry points (NewAuth, LoadConfig, Handler, OpenStore); the Rust binary replaces them, and the 477 replayed cases and rust/fixture/startup-compare.py cover what they do"
+pattern = "export:*"
+items = ["export:internal/app/auth.go#NewAuth", "export:internal/app/config.go#LoadConfig", "export:internal/app/http.go#Handler", "export:internal/app/store.go#OpenStore"]
+
+[[attest]]
+adr = "ADR-003"
+date = "2026-12-07"
+family = "export"
+reason = "Every route answers in Rust with fallback rate 0 over 477 replayed cases; app healthcheck is the only command and is ported; the server takes no flags; rust/fixture/startup-compare.py covers every APP_* setting and startup error; exports are internal entry points the binary replaces"
+state = "partial"
+obligations = 5
+unlisted = 2
+fingerprint = "0dab662cdc3a6b18"
+
+[[attest]]
+adr = "ADR-003"
+date = "2026-12-07"
+family = "command"
+reason = "Every route answers in Rust with fallback rate 0 over 477 replayed cases; app healthcheck is the only command and is ported; the server takes no flags; rust/fixture/startup-compare.py covers every APP_* setting and startup error; exports are internal entry points the binary replaces"
+state = "unknown"
+obligations = 0
+unlisted = 2
+fingerprint = "dac3c4eb1a6e16e1"
+
+[[attest]]
+adr = "ADR-003"
+date = "2026-12-07"
+family = "flag"
+reason = "Every route answers in Rust with fallback rate 0 over 477 replayed cases; app healthcheck is the only command and is ported; the server takes no flags; rust/fixture/startup-compare.py covers every APP_* setting and startup error; exports are internal entry points the binary replaces"
+state = "unknown"
+obligations = 0
+unlisted = 2
+fingerprint = "dac3c4eb1a6e16e1"
+
+[[attest]]
+adr = "ADR-003"
+date = "2026-12-07"
+family = "route"
+reason = "Every route answers in Rust with fallback rate 0 over 477 replayed cases; app healthcheck is the only command and is ported; the server takes no flags; rust/fixture/startup-compare.py covers every APP_* setting and startup error; exports are internal entry points the binary replaces"
+state = "unknown"
+obligations = 0
+unlisted = 2
+fingerprint = "dac3c4eb1a6e16e1"
+
+[[attest]]
+adr = "ADR-003"
+date = "2026-12-07"
+family = "env"
+reason = "Every route answers in Rust with fallback rate 0 over 477 replayed cases; app healthcheck is the only command and is ported; the server takes no flags; rust/fixture/startup-compare.py covers every APP_* setting and startup error; exports are internal entry points the binary replaces"
+state = "unknown"
+obligations = 0
+unlisted = 2
+fingerprint = "dac3c4eb1a6e16e1"
+
+[[attest]]
+adr = "ADR-003"
+date = "2026-12-07"
+family = "error-path"
+reason = "Every route answers in Rust with fallback rate 0 over 477 replayed cases; app healthcheck is the only command and is ported; the server takes no flags; rust/fixture/startup-compare.py covers every APP_* setting and startup error; exports are internal entry points the binary replaces"
+state = "partial"
+obligations = 23
+unlisted = 2
+fingerprint = "cba8be1a27191d1a"
