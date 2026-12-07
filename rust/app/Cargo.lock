@@ -1025,6 +1025,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "p521"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ad64cc32c2dc466317c12ee5853e61f159f9eab1fe7efade0395dc2e7b43449"
+dependencies = [
+ "base16ct",
+ "ecdsa",
+ "elliptic-curve",
+ "primefield",
+ "primeorder",
+ "sha2",
+]
+
+[[package]]
 name = "password-hash"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1437,9 +1451,8 @@ name = "selfpush"
 version = "0.1.0"
 dependencies = [
  "axum",
- "reqwest",
  "selfpush-server",
- "tokio",
+ "tower",
 ]
 
 [[package]]
@@ -1453,7 +1466,10 @@ dependencies = [
  "chrono-tz",
  "futures-util",
  "getrandom 0.3.4",
+ "hyper",
+ "hyper-util",
  "jsonwebtoken",
+ "p521",
  "reqwest",
  "rusqlite",
  "serde",

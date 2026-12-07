@@ -972,7 +972,7 @@ impl App {
         let mut limit = DEFAULT_PAGE;
         let v = r.query("limit");
         if !v.is_empty() {
-            match super::super::port::go_atoi(&v) {
+            match super::super::go_atoi(&v) {
                 Some(n) if (1..=MAX_PAGE).contains(&n) => limit = n,
                 _ => {
                     return Resp::new().error(

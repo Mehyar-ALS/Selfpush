@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
+  <title>Link your Authelia account - {{.Name}}</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/code.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">{{.Name}}</p>
+      <h1>Link your Authelia account</h1>
+    </header>
+    <section aria-label="Link your Authelia account">
+      {{- with .Error}}
+      <p class="error" role="alert">{{.}}</p>
+      {{- end}}
+      {{- if .Done}}
+      <p>Your Authelia account is now linked to the {{.Name}} account <strong>{{.Username}}</strong>.</p>
+      {{- if .OIDCMode}}
+      <p><a class="button" href="/login">Sign in with Authelia</a></p>
+      {{- else}}
+      <p>Keep using your password for now. Once the server switches to Authelia sign-in, sign in with Authelia to keep this account.</p>
+      {{- end}}
+      {{- else if .Confirm}}
+      <p>This invitation links your Authelia account to the {{.Name}} account <strong>{{.Username}}</strong>.
+        Continue only if this is your account.</p>
+      <form method="post" action="/link">
+        <input type="hidden" name="code" value="{{.Code}}">
+        <input type="hidden" name="confirm" value="yes">
+        <button type="submit">Continue to Authelia</button>
+      </form>
+      {{- else}}
+      <p>Enter the invitation code from your administrator.</p>
+      <form method="post" action="/link">
+        <label for="code">Invitation code</label>
+        <input id="code" name="code" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"
+          enterkeyhint="go" maxlength="64" required>
+        <button type="submit">Check code</button>
+      </form>
+      {{- end}}
+    </section>
+    <p><a href="/">Back to start</a></p>
+  </main>
+</body>
+</html>

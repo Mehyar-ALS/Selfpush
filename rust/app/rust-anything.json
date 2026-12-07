@@ -14,6 +14,7 @@
       "switch": "RUST_ANYTHING_UNIT_SELFPUSH_SERVER"
     }
   ],
+  "lifted": true,
   "kind": "http",
   "routes": [
     "POST /account/password",

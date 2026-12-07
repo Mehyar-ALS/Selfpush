@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
+  <title>{{.Name}}</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="landing">
+    <header>
+      <p class="eyebrow">Your own push server{{with .Version}} · <code>{{.}}</code>{{end}}</p>
+      <h1>{{.Name}}</h1>
+      <p class="intro">Send notes, links and files between your own devices.</p>
+    </header>
+    <section aria-label="Sign in">
+      {{- if not .LoginEnabled}}
+      <p>Sign-in is disabled on this server (<code>APP_LOGIN_MODE=disabled</code>).</p>
+      {{- else if .OIDC}}
+      <p><a class="button" href="/login">Sign in with Authelia</a></p>
+      {{- else if eq .Setup "bootstrap"}}
+      <p>No administrator exists yet. <a href="/setup">Create the administrator</a>
+        with the one-time setup code from the server log.</p>
+      {{- else}}
+      <p><a class="button" href="/login">Sign in</a></p>
+      {{- end}}
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{- template "head" .}}
+  <title>Pushes - {{.Nav.Name}}</title>
+  <script src="/inbox.js" defer></script>
+</head>
+<body class="with-composer">
+{{- template "top" .}}
+  <main id="content" class="pushes-page">
+    <h1 class="visually-hidden">Pushes</h1>
+    {{- with .Error}}
+    <p class="error" role="alert">{{.}}</p>
+    {{- end}}
+    <div class="feed-tools">
+    <search>
+    <form class="filter" method="get" action="/inbox">
+      <label for="show">Show</label>
+      <select id="show" name="show" data-auto-submit>
+        {{- range .Filters}}
+        <option value="{{.Value}}"{{if eq .Value $.Show}} selected{{end}}>{{.Label}}</option>
+        {{- end}}
+      </select>
+      <label class="visually-hidden" for="push-search">Search pushes</label>
+      <input id="push-search" name="q" type="search" autocomplete="off" placeholder="Search this history" value="{{.Query}}" aria-controls="feed">
+      <button type="submit" class="secondary" data-auto-submit-hide>Apply</button>
+      <p id="live" class="live" role="status"></p>
+    </form>
+    </search>
+    {{- if .Days}}
+    <details class="action-menu clear-history">
+      <summary>Clear history</summary>
+      <div class="action-panel">
+        <p>Deletes every push from all your devices and this server, files included. This cannot be undone.</p>
+        <form method="post" action="/inbox/clear">
+          <input type="hidden" name="until" value="{{.Until}}">
+          <button type="submit" class="danger">Delete all pushes</button>
+        </form>
+      </div>
+    </details>
+    {{- end}}
+    </div>
+    <div id="feed" class="feed" data-cursor="{{.Cursor}}">
+      {{- range .Days}}
+      <section class="day" aria-label="{{.Name}}">
+        <h2 class="day-name">{{.Name}}</h2>
+        <ol class="push-list">
+          {{- range .Pushes}}
+          <li id="push-{{.ID}}">
+            <article class="push">
+              {{template "avatar" .Avatar}}
+              <header class="push-heading">
+                <h3>{{.Title}}</h3>
+                <p class="meta"><span class="push-kind">{{if .IsFile}}{{template "i-draft"}}File{{else if .URL}}{{template "i-link"}}Link{{else}}{{template "i-edit"}}Note{{end}}</span>
+                  <span class="sender" title="{{.From}}">{{.From}}</span> <time datetime="{{.At}}" title="{{.Sent}}">{{.Clock}}</time></p>
+              </header>
+              {{- if .URL}}
+              <a class="link-card" href="{{.URL}}" rel="noopener noreferrer nofollow">
+                {{template "i-link"}}
+                <span>{{if ne .Title .Host}}<strong>{{.Host}}</strong>{{end}}<span class="url">{{.URL}}</span></span>
+              </a>
+              {{- end}}
+              {{- if .IsFile}}
+              {{- if .Preview}}
+              <a class="preview" href="{{.FileURL}}"><img src="{{.Preview}}" alt="{{.FileName}}" loading="lazy" decoding="async"></a>
+              {{- end}}
+              <p class="file-card">
+                {{template "i-draft"}}
+                {{- if .FileExpired}}
+                <span>{{if ne .Title .FileName}}<strong>{{.FileName}}</strong>{{end}}<span class="help">{{.FileSize}}, expired and deleted</span></span>
+                {{- else}}
+                <span><a href="{{.FileURL}}" download>{{if ne .Title .FileName}}<strong>{{.FileName}}</strong>{{else}}Download{{end}}</a><span class="help">{{.FileSize}}, kept until {{.FileExpires}}</span></span>
+                {{- end}}
+              </p>
+              {{- end}}
+              {{- with .Body}}
+              <p class="body">{{.}}</p>
+              {{- end}}
+              <footer>
+                {{- if .Recipients}}
+                <details class="delivery-details">
+                  <summary><span class="state-dot state-{{.DeliveryState}}" aria-hidden="true"></span>{{.Delivery}}</summary>
+                  <ul aria-label="Per-device delivery details">
+                    {{- range .Recipients}}
+                    <li><strong>{{.Name}}:</strong> {{.Status}}{{with .Detail}} ({{.}}){{end}}</li>
+                    {{- end}}
+                  </ul>
+                </details>
+                {{- else}}
+                <p class="delivery-details delivery-none"><span class="state-dot state-off" aria-hidden="true"></span>No other device to deliver to</p>
+                {{- end}}
+                <details class="action-menu push-menu" name="push-actions">
+                  <summary aria-label="Delete {{.Title}}">{{template "i-delete"}}</summary>
+                  <div class="action-panel">
+                    <p>Deletes this push from all your devices and this server{{if .IsFile}}, with its file{{end}}.</p>
+                    <form method="post" action="/inbox/{{.ID}}/delete">
+                      {{- with $.Show}}<input type="hidden" name="show" value="{{.}}">{{end}}
+                      {{- with $.Query}}<input type="hidden" name="q" value="{{.}}">{{end}}
+                      <button type="submit" class="danger">Delete everywhere</button>
+                    </form>
+                  </div>
+                </details>
+              </footer>
+            </article>
+          </li>
+          {{- end}}
+        </ol>
+      </section>
+      {{- else}}
+      <p class="empty">{{if .Show}}Nothing here for this filter.{{else}}No pushes yet. Write one below.{{end}}</p>
+      {{- end}}
+      {{- if .More}}
+      <p class="help more">Only the 50 most recent pushes are shown.</p>
+      {{- end}}
+    </div>
+  </main>
+  <form id="composer" class="composer" method="post" action="/inbox" enctype="multipart/form-data">
+    <input type="hidden" name="key" value="{{.Key}}">
+    <input type="hidden" name="show" value="{{.Show}}">
+    <input type="hidden" name="q" value="{{.Query}}">
+    {{- with .URL}}
+    <input type="hidden" name="url" value="{{.}}">
+    {{- end}}
+    <div class="composer-inner">
+      <div class="composer-text">
+        <details class="composer-title">
+          <summary>Add a title</summary>
+          <label class="visually-hidden" for="title">Title (optional)</label>
+          <input id="title" name="title" maxlength="200" autocomplete="off" enterkeyhint="next"
+            placeholder="Title (optional)" value="{{.Title}}">
+        </details>
+        <label class="visually-hidden" for="body">Note or link</label>
+          <textarea id="body" name="body" rows="1" maxlength="65536" placeholder="Write a note or paste a link">{{.Body}}</textarea>
+        <p id="file-chosen" class="file-chosen" hidden></p>
+        <p id="file-error" class="error" hidden></p>
+      </div>
+      <div class="composer-actions">
+        <label class="icon-button" for="file" title="Attach a file (up to {{.MaxUpload}})">
+          {{template "i-attach"}}<span class="visually-hidden">Attach a file, up to {{.MaxUpload}}</span>
+        </label>
+        <input id="file" class="visually-hidden" name="file" type="file" data-max-bytes="{{.MaxUploadBytes}}"
+          data-max-text="{{.MaxUpload}}" data-error="file-error" data-chosen="file-chosen">
+        <label class="visually-hidden" for="target">Send to</label>
+        <select id="target" name="target">
+          <option value="all"{{if eq .Target "all"}} selected{{end}}>All devices</option>
+          {{- range .Devices}}
+          <option value="{{.ID}}"{{if eq $.Target .ID}} selected{{end}}>{{.Name}}</option>
+          {{- end}}
+        </select>
+        <button type="submit" class="send">{{template "i-send"}}<span>Send</span></button>
+      </div>
+    </div>
+    <p class="composer-note">Pushes are stored on this server, not end-to-end encrypted: don't send passwords.</p>
+  </form>
+</body>
+</html>

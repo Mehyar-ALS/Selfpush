@@ -1,6 +1,6 @@
 # App replay
 
-Build: `/home/mehyar/code/Selfpush/rust/fixture/run-rust.sh`
+Build: `/home/mehyar/code/Selfpush/rust/app/target/debug/selfpush`
 
 Passed: 477/477
 

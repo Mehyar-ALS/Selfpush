@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
+  <title>Authelia sign-in - {{.Name}}</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">{{.Name}}</p>
+      <h1>Authelia sign-in</h1>
+    </header>
+    <section aria-label="Sign-in problem">
+      <p class="error" role="alert">{{.Error}}</p>
+      {{- if ne .Retry "/"}}
+      <p><a class="button" href="{{.Retry}}">Try again</a></p>
+      {{- end}}
+    </section>
+    <p><a href="/">Back to start</a></p>
+  </main>
+</body>
+</html>

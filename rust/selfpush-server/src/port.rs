@@ -1,6 +1,8 @@
-//! The Rust port of `internal/app/`.
+//! The Rust port of `internal/app/`. `web` is the server and `cli` its
+//! program; the functions here are the ones the Go bridge called.
 
-#![forbid(unsafe_code)]
+pub mod cli;
+pub mod web;
 
 /// Port of `ValidateListenAddr` (`internal/app/config.go:209`).
 pub fn validate_listen_addr(addr: String) -> Result<(), String> {

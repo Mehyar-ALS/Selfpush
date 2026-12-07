@@ -146,7 +146,7 @@ fn int_setting(
     if v.is_empty() {
         return Ok(fallback);
     }
-    match super::super::port::go_atoi(&v) {
+    match super::super::go_atoi(&v) {
         Some(n) if n >= lo && n <= hi => Ok(n),
         _ => Err(format!("{key} must be a whole number from {lo} to {hi}")),
     }
@@ -209,7 +209,7 @@ pub fn load(getenv: &dyn Fn(&str) -> String) -> Result<Config, String> {
     cfg.upload_retention_secs = days * 86400;
     let env_days = int_setting(getenv, "APP_ENVELOPE_RETENTION_DAYS", 7, 1, 30)?;
     cfg.envelope_retention_secs = env_days * 86400;
-    super::super::port::validate_listen_addr(cfg.listen_addr.clone())?;
+    super::super::validate_listen_addr(cfg.listen_addr.clone())?;
     let bad = "APP_PUBLIC_URL must be an absolute http(s) origin without credentials, path, query, or fragment";
     let u = Url::parse(&cfg.public_url).ok_or(bad)?;
     if u.hostname().is_empty()
@@ -224,7 +224,7 @@ pub fn load(getenv: &dyn Fn(&str) -> String) -> Result<Config, String> {
     }
     let port = u.port();
     if !port.is_empty() {
-        match super::super::port::go_atoi(port) {
+        match super::super::go_atoi(port) {
             Some(n) if (1..=65535).contains(&n) => {}
             _ => return Err("APP_PUBLIC_URL port must be between 1 and 65535".into()),
         }

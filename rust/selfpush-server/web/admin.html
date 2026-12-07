@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{- template "head" .}}
+  <title>Admin - {{.Nav.Name}}</title>
+</head>
+<body>
+{{- template "top" .}}
+  <main id="content">
+    <h1 class="visually-hidden">Admin</h1>
+    {{- with .Error}}
+    <p class="error" role="alert">{{.}}</p>
+    {{- end}}
+    {{- with .New}}
+    <section aria-labelledby="new-invite">
+      <h2 id="new-invite">Account created</h2>
+      <p>Give <strong>{{.Username}}</strong> this setup link or code. They choose their own password with it.
+        It works once and expires at <strong>{{.Expires}}</strong>.</p>
+      <dl>
+        <dt>Setup link</dt>
+        <dd><code>{{.URL}}</code></dd>
+        <dt>Setup code</dt>
+        <dd><code class="key">{{.Code}}</code></dd>
+      </dl>
+      <p class="help">Anyone with this code can set the account's password until it is used or expires.
+        Send it privately. This page does not show it again.</p>
+    </section>
+    {{- end}}
+    <section aria-labelledby="server">
+      <h2 id="server">Server</h2>
+      <dl>
+        <dt>Build</dt>
+        <dd><code>{{.Version}}</code></dd>
+        <dt>Privacy</dt>
+        <dd>Notes and files are stored on this server in plain text and the operator can read them. They are not end-to-end
+          encrypted. Mirrored notifications and SMS are end-to-end encrypted between paired devices.</dd>
+      </dl>
+    </section>
+    <section aria-labelledby="accounts">
+      <h2 id="accounts">Accounts</h2>
+      <ul class="devices">
+        {{- range .Accounts}}
+        <li>
+          <div>
+            <a href="/admin/accounts/{{.ID}}"><strong>{{.Username}}</strong></a>{{if .Self}} (you){{end}}
+            <p class="help">{{if .Disabled}}Disabled {{.Disabled}}. {{end}}{{if .IsAdmin}}Administrator. {{end}}
+              {{.Devices}} active devices, {{.Sessions}} sessions, {{.Pushes}} pushes.
+              {{if .Identities}}Linked to Authelia.{{else if .HasPassword}}Password sign-in.{{else}}Not set up yet.{{end}}</p>
+          </div>
+        </li>
+        {{- end}}
+      </ul>
+    </section>
+    {{- if .LocalMode}}
+    <section aria-labelledby="create">
+      <h2 id="create">Create an account</h2>
+      <form method="post" action="/admin/accounts">
+        <label for="username">Username</label>
+        <p class="help" id="username-help">Lowercase letters, digits, dots, hyphens, and underscores.
+          New accounts are never administrators.</p>
+        <input id="username" name="username" value="{{.Username}}" autocomplete="off" autocorrect="off" autocapitalize="none"
+          spellcheck="false" enterkeyhint="go" maxlength="64" required aria-describedby="username-help">
+        <button type="submit">Create account</button>
+      </form>
+    </section>
+    {{- end}}
+    <section aria-labelledby="settings">
+      <h2 id="settings">Server settings</h2>
+      <p class="help">These come from Compose and can only be changed there. Secrets are not shown.</p>
+      {{- range .Settings}}
+      <h3>{{.Title}}</h3>
+      <dl class="settings">
+        {{- range .Settings}}
+        <div>
+          <dt>{{.Label}}</dt>
+          <dd>{{.Value}}</dd>
+          <dd class="setting-source"><code>{{.Source}}</code></dd>
+        </div>
+        {{- end}}
+      </dl>
+      {{- end}}
+    </section>
+    <section aria-labelledby="audit">
+      <h2 id="audit">Audit log</h2>
+      {{- if .Audit}}
+      <ul class="recipients">
+        {{- range .Audit}}
+        <li>{{.At}}: <span>{{.Actor}}</span> {{.Action}} {{.Target}}{{with .Detail}} ({{.}}){{end}}{{with .Remote}} from {{.}}{{end}}</li>
+        {{- end}}
+      </ul>
+      <p class="help">The 100 most recent entries. Entries are kept for 400 days.</p>
+      {{- else}}
+      <p>No administrative changes yet.</p>
+      {{- end}}
+    </section>
+  </main>
+</body>
+</html>

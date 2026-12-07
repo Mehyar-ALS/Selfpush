@@ -21,31 +21,31 @@ pub static ASSETS: &[Asset] = &[
     Asset {
         path: "/style.css",
         content_type: "text/css; charset=utf-8",
-        body: include_bytes!("../../web/style.css"),
+        body: include_bytes!("../../../web/style.css"),
         needs_login: false,
     },
     Asset {
         path: "/app.js",
         content_type: "text/javascript; charset=utf-8",
-        body: include_bytes!("../../web/app.js"),
+        body: include_bytes!("../../../web/app.js"),
         needs_login: true,
     },
     Asset {
         path: "/inbox.js",
         content_type: "text/javascript; charset=utf-8",
-        body: include_bytes!("../../web/inbox.js"),
+        body: include_bytes!("../../../web/inbox.js"),
         needs_login: true,
     },
     Asset {
         path: "/code.js",
         content_type: "text/javascript; charset=utf-8",
-        body: include_bytes!("../../web/code.js"),
+        body: include_bytes!("../../../web/code.js"),
         needs_login: true,
     },
     Asset {
         path: "/delivery-test.js",
         content_type: "text/javascript; charset=utf-8",
-        body: include_bytes!("../../web/delivery-test.js"),
+        body: include_bytes!("../../../web/delivery-test.js"),
         needs_login: false,
     },
 ];
