@@ -98,3 +98,4 @@ button.danger { background: transparent; color: var(--error); border-color: curr
 .settings dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0 0 0.75rem; }
 .settings dt { color: var(--muted); }
 .settings dd { margin: 0; overflow-wrap: anywhere; }
+.credit { margin-block-start: 1.5rem; text-align: center; }

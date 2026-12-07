@@ -5,10 +5,10 @@
 # drops the Firefox-only manifest keys, so Chrome shows no warnings.
 set -euo pipefail
 cd "$(dirname "$0")"
-rm -rf dist && mkdir -p dist/chrome
-files=(manifest.json background.js extension.css options.html options.js popup.html popup.js lib icons)
-zip -qr -X dist/selfpush-firefox.zip "${files[@]}"
-cp -r "${files[@]}" dist/chrome/
+rm -rf dist && mkdir -p dist/firefox
+cp -r manifest.json background.js extension.css options.html options.js popup.html popup.js lib icons ../LICENSE ../NOTICE dist/firefox/
+(cd dist/firefox && zip -qr -X ../selfpush-firefox.zip .)
+mv dist/firefox dist/chrome
 node -e '
 const fs = require("fs");
 const m = JSON.parse(fs.readFileSync("dist/chrome/manifest.json", "utf8"));

@@ -102,3 +102,9 @@ cd extension && node --test test/  # browser extension
 Contributors and agents: the [reference](docs/reference.md) has every
 setting, route and design detail, and [releasing](docs/releasing.md) explains
 how a release is made.
+
+## License
+
+Selfpush is licensed under the [Apache License 2.0](LICENSE). If you share a
+version of Selfpush or a work based on it, keep the [NOTICE](NOTICE) file and
+mark the files you changed.

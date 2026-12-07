@@ -159,6 +159,7 @@
     <string name="home_theme_black">AMOLED black</string>
     <string name="home_theme_cancel">Cancel</string>
     <string name="home_app_version">App version %1$s</string>
+    <string name="home_credit">Selfpush by Mehyar Al Shammas · Apache License 2.0</string>
     <string name="home_share_colors_title">Direct Share colors</string>
     <string name="home_share_colors_help">Choose a color for each device on this phone. Android decides which shortcuts appear in the share sheet.</string>
     <string name="home_share_color_button">%1$s: %2$s</string>

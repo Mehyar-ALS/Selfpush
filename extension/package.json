@@ -7,5 +7,6 @@
     "test": "node --test test/",
     "lint": "npx --yes web-ext@8 lint --ignore-files package.json test",
     "build": "bash package.sh"
-  }
+  },
+  "license": "Apache-2.0"
 }
