@@ -1060,7 +1060,19 @@ Node unit tests cover the API client, push building and the stored
 connection, and the extension's code ran end to end against a local server.
 `web-ext lint` (web-ext 8) reports no errors, warnings or notices. Still
 open: a check in real Firefox (not installed here), signing for a permanent install (unlisted on addons.mozilla.org,
-needs the owner's account), receiving pushes in the browser, and Chromium.
+needs the owner's account), and Chromium.
+
+**T10b** (2026-12-07, add-on 0.2.0, extension only): the add-on receives. It
+follows `/api/v1/events` from the cursor it stored at connect (older pushes
+are not shown), woken by the `/api/v1/live` stream and a 30-second alarm;
+after `CURSOR_EXPIRED` it shows what still waits for it (`fetched_at` empty)
+in the newest 50. Each new push from another sender addressed to this browser
+is read once (marking it delivered) and shown as a notification; links open
+in a background tab (setting, on by default), and a click goes to that tab or
+the inbox. Node tests cover the sync, the notification text and the stream
+parser; the flow ran end to end against a local server (live hint, one
+notification each, sender sees delivered). Still open: try it in real Firefox,
+including how long the background page stays awake.
 
 Description: Add a Chromium extension for sending the current URL or selection.
 Keep Firefox support a separate compatibility decision.

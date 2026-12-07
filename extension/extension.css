@@ -64,6 +64,11 @@ button:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
 button.secondary { background: transparent; color: var(--text); border-color: var(--field-border); }
 button.danger { background: transparent; color: var(--error); border-color: currentColor; }
 
+.check { display: flex; gap: 0.5rem; align-items: center; margin-block-start: 0.75rem; }
+.check input { inline-size: 1.25rem; min-block-size: 0; block-size: 1.25rem; margin: 0; padding: 0; flex: none; cursor: pointer; }
+.check label { margin: 0; cursor: pointer; }
+.check + .help { margin-block: 0.25rem 0; padding-inline-start: 1.75rem; }
+
 .actions { display: flex; gap: 0.5rem; align-items: center; justify-content: flex-end; margin-block-start: 1rem; }
 
 .status { margin-block: 0.75rem 0; padding: 0.5rem 0.75rem; border-radius: 0.5rem; }

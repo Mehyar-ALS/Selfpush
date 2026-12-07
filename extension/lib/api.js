@@ -110,5 +110,11 @@ export function client(server, token, fetchImpl = globalThis.fetch.bind(globalTh
     send: (push, idempotencyKey) => call("POST", "/api/v1/pushes", push, { "Idempotency-Key": idempotencyKey }),
     /** Removes this browser from the account. */
     revoke: (deviceId) => call("DELETE", "/api/v1/devices/" + encodeURIComponent(deviceId)),
+    /** The newest pushes this browser sent or received, and the event cursor to follow from. */
+    pushes: (limit) => call("GET", "/api/v1/pushes?limit=" + limit),
+    /** Changes since [cursor]: { events, cursor, has_more }. Code CURSOR_EXPIRED when it is too old. */
+    events: (cursor) => call("GET", "/api/v1/events?cursor=" + cursor),
+    /** One push. Reading it as a recipient tells the sender it was delivered. */
+    push: (id) => call("GET", "/api/v1/pushes/" + encodeURIComponent(id)),
   };
 }

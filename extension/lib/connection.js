@@ -5,6 +5,8 @@ import { ApiError, client } from "./api.js";
 
 const KEY = "connection";
 const TARGET = "target";
+/** What lib/receive.js keeps: where it is in the event feed and what it showed. */
+const RECEIVING = ["cursor", "seen"];
 
 /** { server, token, deviceId, deviceName, username }, or null when not connected. */
 export async function connection(ext) {
@@ -13,13 +15,15 @@ export async function connection(ext) {
   return c && c.server && c.token ? c : null;
 }
 
+/** Stores a new connection. Receiving starts afresh: older pushes are not shown. */
 export async function saveConnection(ext, value) {
+  await ext.storage.local.remove(RECEIVING);
   await ext.storage.local.set({ [KEY]: value });
 }
 
 /** Forgets the credential and the site access that came with it. */
 export async function forget(ext, server) {
-  await ext.storage.local.remove([KEY, TARGET]);
+  await ext.storage.local.remove([KEY, TARGET, ...RECEIVING]);
   if (server) await ext.permissions.remove({ origins: [server + "/*"] }).catch(() => {});
 }
 

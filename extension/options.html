@@ -11,7 +11,7 @@
 <body>
   <main class="settings">
     <h1>Selfpush</h1>
-    <p class="help">Send pages, links and selected text from this browser to your devices.</p>
+    <p class="help">Send pages, links and selected text from this browser to your devices, and get what they send here.</p>
 
     <section id="connect" aria-labelledby="connect-heading" hidden>
       <h2 id="connect-heading">Connect this browser</h2>
@@ -43,6 +43,12 @@
         <dt>This browser</dt><dd id="info-device"></dd>
       </dl>
       <p>Use the Selfpush button in the toolbar, or right-click a page, a link or selected text.</p>
+      <p>Pushes sent to this browser show as notifications while Firefox is open.</p>
+      <div class="check">
+        <input type="checkbox" id="open-links" name="open-links" aria-describedby="open-links-help">
+        <label for="open-links">Open links sent here in a new tab</label>
+      </div>
+      <p class="help" id="open-links-help">The tab opens in the background. Click the notification to go to it.</p>
       <div class="actions">
         <button type="button" class="danger" id="disconnect">Disconnect this browser</button>
       </div>

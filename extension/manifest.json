@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Selfpush",
-  "version": "0.1.0",
-  "description": "Send the current page, a link or selected text to your devices through your Selfpush server.",
+  "version": "0.2.0",
+  "description": "Send pages, links and selected text to your devices through your Selfpush server, and get what they send back.",
   "browser_specific_settings": {
     "gecko": {
       "id": "selfpush@mby.selfpush",
@@ -12,7 +12,7 @@
       }
     }
   },
-  "permissions": ["storage", "contextMenus", "activeTab"],
+  "permissions": ["storage", "contextMenus", "activeTab", "notifications", "alarms"],
   "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   "background": {
     "scripts": ["background.js"],

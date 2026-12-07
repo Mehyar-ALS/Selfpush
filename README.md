@@ -508,7 +508,8 @@ push endpoint until the network passes the check.
 ### Firefox extension
 
 `extension/` is a Firefox add-on (Manifest V3, Firefox 128 or newer) that
-joins the account as a device and sends from the browser. It has no build
+joins the account as a device, sends from the browser and receives pushes
+sent to it. It has no build
 step or dependencies: Firefox loads the files as they are.
 
 - **Connect**: on the website, **Devices** → **Add a device**, then paste the
@@ -519,11 +520,20 @@ step or dependencies: Firefox loads the files as they are.
   optional note, to all devices or one. The right-click menu sends a page, a
   link, or selected text (as a note ending with the page address) to all
   devices; the outcome shows as ✓ or ! on the toolbar button.
+- **Receive**: pushes sent to the browser (to it, or to all devices) show as
+  notifications while Firefox is open. Links also open in a background tab
+  unless **Open links sent here in a new tab** is turned off; clicking the
+  notification goes to the link's tab, or to the inbox for notes and files.
+  The add-on reads `/api/v1/live` while Firefox keeps its background page
+  awake, and `/api/v1/events` every 30 seconds otherwise, so a push can take
+  up to half a minute. Reading a push marks it delivered for the sender.
+  Pushes sent while Firefox was closed show when it starts again.
 - **Disconnect** on the settings page removes the browser from the account.
   A browser revoked on the website forgets its credential at its next send.
 
-Other permissions: `storage`, `contextMenus` and `activeTab` (the popup reads
-only the tab it was opened on). The credential is a device token, as on a
+Other permissions: `storage`, `contextMenus`, `activeTab` (the popup reads
+only the tab it was opened on), `notifications` and `alarms` (the 30-second
+check). The credential is a device token, as on a
 phone; the extension never sees a password. Requests from the extension carry
 its own `moz-extension://` origin, so the server skips its cross-origin check
 for requests with an `Authorization` header and for the key exchange; pages

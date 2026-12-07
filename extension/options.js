@@ -1,5 +1,6 @@
 import { client, errorMessage, parseEnrollment, serverOrigin } from "./lib/api.js";
 import { connection, forget, saveConnection } from "./lib/connection.js";
+import { receivePrefs, saveReceivePrefs } from "./lib/receive.js";
 
 const ext = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -19,6 +20,7 @@ async function show() {
     $("info-server").textContent = c.server;
     $("info-user").textContent = c.username;
     $("info-device").textContent = c.deviceName;
+    $("open-links").checked = (await receivePrefs(ext)).openLinks;
   } else if (!$("name").value) {
     const { os } = await ext.runtime.getPlatformInfo();
     $("name").value = "Firefox on " + (OS_NAMES[os] ?? os);
@@ -92,6 +94,10 @@ $("disconnect").addEventListener("click", async () => {
   $("disconnect").disabled = false;
   status("Disconnected. This browser is no longer one of your devices.", "ok");
   await show();
+});
+
+$("open-links").addEventListener("change", async () => {
+  await saveReceivePrefs(ext, { openLinks: $("open-links").checked });
 });
 
 // A credential the popup or menu found revoked shows the form again.
