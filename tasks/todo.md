@@ -71,8 +71,16 @@ Milestones:
   `GET /api/v1/devices/{id}/waiting` on each live hint and shows "N pushes
   waiting for this phone" without fetching; at the unlock it switches to the
   full connection. The owner checked v0.9.0 on the Pixel (2026-12-07).
-- [ ] Trim the web Admin tab: the owner reviews the server details moved there
-  in v0.7.0 and removes what is not needed.
+- [x] Trim the web Admin tab: the owner reviews the server details moved there
+  in v0.7.0 and removes what is not needed. Done 2026-12-07 (v0.10.0): the
+  Server card keeps Build and Privacy, and the Compose settings read in plain
+  words, grouped by Sign-in, Files and messages, and Server.
+- [x] Revoke a device on the web with one click, without an Actions menu, and
+  drop the sidebar's device list (owner, 2026-12-07; v0.10.0).
+- [x] Passwords from 8 characters, and an **Account** page (`/account`, the
+  username in the top bar) to change your own password with the current one;
+  other browser sessions end, devices keep working (owner, 2026-12-07). The
+  production server moved from Authelia to local sign-in the same day.
 - [x] Show each device's mirror, receive and SMS settings on the web Devices
   tab. The app reports a summary (mirroring on and app count, receiving
   mirrored, SMS shared) with `PUT /api/v1/devices/{id}/settings`; the server
