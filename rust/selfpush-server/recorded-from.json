@@ -1,7 +1,7 @@
 {
   "unit": "internal/app/",
   "files": 60,
-  "fingerprint": "b02b2d516240593b",
+  "fingerprint": "d8082c8577f25474",
   "loosened": {
     "float_tolerance": null,
     "ignore_key_order": false,
