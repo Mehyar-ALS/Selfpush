@@ -51,9 +51,7 @@ async fn run() -> Result<(), String> {
             ("login", &app.cfg.login_mode),
         ],
     );
-    let router = axum::Router::new()
-        .fallback(answer)
-        .with_state(app.clone());
+    let router = axum::Router::new().fallback(answer).with_state(app.clone());
     let serving = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),

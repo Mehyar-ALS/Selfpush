@@ -149,6 +149,7 @@ fn lex(src: &str) -> Vec<Tok> {
         } else {
             after.find("}}")
         }
+        // INFALLIBLE: the templates are embedded in the binary and Go parses them with template.Must, which panics on the same error.
         .expect("unclosed action");
         let mut body = &after[..end];
         trim_next = body.ends_with(" -");

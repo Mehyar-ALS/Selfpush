@@ -305,10 +305,18 @@ fn load_oidc(getenv: &dyn Fn(&str) -> String, mode: &str) -> Result<Option<OidcC
 }
 
 /// The text Go gives an `os` error.
+/// Go's syscall error strings are the C library's, starting in lower case.
 pub fn go_io_error(e: &std::io::Error) -> String {
-    match e.kind() {
-        std::io::ErrorKind::NotFound => "no such file or directory".into(),
-        std::io::ErrorKind::PermissionDenied => "permission denied".into(),
-        _ => e.to_string(),
+    match e.raw_os_error() {
+        Some(n) => {
+            let text = std::io::Error::from_raw_os_error(n).to_string();
+            let text = text.split(" (os error").next().unwrap_or("").to_string();
+            let mut chars = text.chars();
+            match chars.next() {
+                Some(c) => c.to_lowercase().chain(chars).collect(),
+                None => text,
+            }
+        }
+        None => e.to_string(),
     }
 }

@@ -17,7 +17,9 @@ use sha2::{Digest, Sha256, Sha384, Sha512};
 
 use super::App;
 use super::admin::{AdminErr, INVITE_LINK, use_invite};
-use super::auth::{Actor, MAX_USERNAME_LEN, StartError, go_quote, normalize_username, valid_username};
+use super::auth::{
+    Actor, MAX_USERNAME_LEN, StartError, go_quote, normalize_username, valid_username,
+};
 use super::config::OidcConfig;
 use super::goenc::{self, constant_time_eq, now_unix, rand_text, random_bytes};
 use super::gotmpl::{self, obj};
@@ -93,6 +95,7 @@ impl Oidc {
             http: reqwest::Client::builder()
                 .timeout(HTTP_TIMEOUT)
                 .build()
+                // INFALLIBLE: Go's http.Client cannot fail to build; reqwest fails only if the TLS backend cannot start.
                 .expect("OIDC HTTP client"),
             start_limit: KeyedLimiter::new(6.0, 20, 10000),
             provider: tokio::sync::Mutex::new(None),
@@ -143,7 +146,12 @@ impl Oidc {
             "{}/.well-known/openid-configuration",
             self.cfg.issuer.trim_end_matches('/')
         );
-        let resp = self.http.get(&url).send().await.map_err(|e| e.to_string())?;
+        let resp = self
+            .http
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| goenc::go_http_error("GET", &url, &e))?;
         let status = resp.status();
         let body = resp.bytes().await.map_err(|e| e.to_string())?;
         if status != reqwest::StatusCode::OK {
@@ -215,14 +223,18 @@ impl Oidc {
         }
         let at_hash = claims.get("at_hash").and_then(Value::as_str).unwrap_or("");
         if !at_hash.is_empty() && access_token_hash(alg, &access) != at_hash {
-            return Err(Invalid("ID token: access token hash does not match value in ID token".into()));
+            return Err(Invalid(
+                "ID token: access token hash does not match value in ID token".into(),
+            ));
         }
         let info = self
             .userinfo(&p, &access, &token_type)
             .await
             .map_err(|e| Invalid(format!("UserInfo: {e}")))?;
         if info.get("sub").and_then(Value::as_str).unwrap_or("") != subject {
-            return Err(Invalid("UserInfo subject does not match the ID token".into()));
+            return Err(Invalid(
+                "UserInfo subject does not match the ID token".into(),
+            ));
         }
         let username = go_string(&info, "preferred_username", "")
             .map_err(|e| Invalid(format!("UserInfo claims: {e}")))?;
@@ -286,7 +298,12 @@ impl Oidc {
             .body(body)
             .send()
             .await
-            .map_err(|e| Unavailable(format!("token request: {e}")))?;
+            .map_err(|e| {
+                Unavailable(format!(
+                    "token request: {}",
+                    goenc::go_http_error("POST", &p.token_url, &e)
+                ))
+            })?;
         let status = resp.status().as_u16();
         let ctype = resp
             .headers()
@@ -339,7 +356,9 @@ impl Oidc {
         let malformed = |e: &str| format!("oidc: malformed jwt: {e}");
         let parts: Vec<&str> = raw.split('.').collect();
         if parts.len() != 3 {
-            return Err(malformed("go-jose/go-jose: compact JWS format must have three parts"));
+            return Err(malformed(
+                "go-jose/go-jose: compact JWS format must have three parts",
+            ));
         }
         let header: Value = URL_SAFE_NO_PAD
             .decode(parts[0])
@@ -353,7 +372,11 @@ impl Oidc {
                 expected.join(" ")
             )));
         }
-        let kid = header.get("kid").and_then(Value::as_str).unwrap_or("").to_string();
+        let kid = header
+            .get("kid")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
         // ES512 is allowed but jsonwebtoken cannot verify it: no key fits.
         let alg: Option<Algorithm> = alg_name.parse().ok();
         let cached = self.keys.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -363,7 +386,9 @@ impl Oidc {
             let ok = fits(&fresh);
             *self.keys.lock().unwrap_or_else(|e| e.into_inner()) = fresh;
             if !ok {
-                return Err("failed to verify signature: failed to verify id token signature".into());
+                return Err(
+                    "failed to verify signature: failed to verify id token signature".into(),
+                );
             }
         }
         let alg = alg.unwrap_or(Algorithm::ES256);
@@ -430,13 +455,18 @@ impl Oidc {
             ));
         }
         let now = goenc::now_nanos() as i64;
-        let (now_s, now_n) = (now.div_euclid(1_000_000_000), now.rem_euclid(1_000_000_000) as u32);
+        let (now_s, now_n) = (
+            now.div_euclid(1_000_000_000),
+            now.rem_euclid(1_000_000_000) as u32,
+        );
         let expired = match exp {
             None => true,
             Some(e) => e < now_s || (e == now_s && now_n > 0),
         };
         if expired {
-            let expiry = exp.map_or(goenc::GO_ZERO_TIME.to_string(), |e| goenc::go_time(e, 0, false));
+            let expiry = exp.map_or(goenc::GO_ZERO_TIME.to_string(), |e| {
+                goenc::go_time(e, 0, false)
+            });
             return Err(format!("oidc: token is expired (Token Expiry: {expiry})"));
         }
         if let Some(nbf) = nbf
@@ -452,19 +482,22 @@ impl Oidc {
     }
 
     async fn fetch_keys(&self, p: &Provider) -> Result<Vec<Jwk>, String> {
-        let resp = self
-            .http
-            .get(&p.jwks_url)
-            .send()
-            .await
-            .map_err(|e| format!("failed to verify signature: fetching keys {e}"))?;
+        let resp = self.http.get(&p.jwks_url).send().await.map_err(|e| {
+            format!(
+                "failed to verify signature: fetching keys oidc: get keys failed {}",
+                goenc::go_http_error("GET", &p.jwks_url, &e)
+            )
+        })?;
         let status = resp.status();
         let body = resp
             .bytes()
             .await
             .map_err(|e| format!("failed to verify signature: {e}"))?;
         if status != reqwest::StatusCode::OK {
-            return Err(format!("failed to verify signature: fetching keys oidc: get keys failed: {status}"));
+            return Err(format!(
+                "failed to verify signature: fetching keys oidc: get keys failed: {status} {}",
+                String::from_utf8_lossy(&body)
+            ));
         }
         let set: JwkSet = serde_json::from_slice(&body)
             .map_err(|e| format!("failed to verify signature: oidc: failed to decode keys: {e}"))?;
@@ -472,7 +505,12 @@ impl Oidc {
     }
 
     /// go-oidc's `UserInfo`.
-    async fn userinfo(&self, p: &Provider, access: &str, token_type: &str) -> Result<Value, String> {
+    async fn userinfo(
+        &self,
+        p: &Provider,
+        access: &str,
+        token_type: &str,
+    ) -> Result<Value, String> {
         if p.userinfo_url.is_empty() {
             return Err("oidc: user info endpoint is not supported by this provider".into());
         }
@@ -491,7 +529,7 @@ impl Oidc {
             .header("authorization", format!("{kind} {access}"))
             .send()
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| goenc::go_http_error("GET", &p.userinfo_url, &e))?;
         let status = resp.status();
         let body = resp.bytes().await.map_err(|e| e.to_string())?;
         if status != reqwest::StatusCode::OK {
@@ -549,7 +587,10 @@ fn go_json_time(obj: &Value, field: &str) -> Result<Option<i64>, String> {
         Some(Value::Number(n)) => n.to_string(),
         Some(Value::String(s)) if goenc::is_json_number(s) => s.clone(),
         Some(Value::String(s)) => {
-            return Err(format!("json: invalid number literal, trying to unmarshal {:?} into Number", format!("{s:?}")));
+            return Err(format!(
+                "json: invalid number literal, trying to unmarshal {:?} into Number",
+                format!("{s:?}")
+            ));
         }
         Some(v) => {
             return Err(format!(
@@ -563,7 +604,9 @@ fn go_json_time(obj: &Value, field: &str) -> Result<Option<i64>, String> {
     }
     match text.parse::<f64>() {
         Ok(f) if !text.is_empty() => Ok(Some(f as i64)),
-        _ => Err(format!("strconv.ParseFloat: parsing {text:?}: invalid syntax")),
+        _ => Err(format!(
+            "strconv.ParseFloat: parsing {text:?}: invalid syntax"
+        )),
     }
 }
 
@@ -650,7 +693,10 @@ impl App {
             ("Error", message.into()),
             ("Retry", retry.into()),
         ]);
-        resp.html(status, gotmpl::page("oidc-error.html", false).execute(&data))
+        resp.html(
+            status,
+            gotmpl::page("oidc-error.html", false).execute(&data),
+        )
     }
 
     /// `GET /auth/oidc/login`.
@@ -668,7 +714,12 @@ impl App {
     pub(super) async fn page_oidc_link(&self, r: Req) -> Response {
         let site = r.header("sec-fetch-site");
         if !site.is_empty() && site != "same-origin" && site != "none" {
-            return self.oidc_fail(Resp::new(), 403, "/", "Start linking from the Selfpush home page.");
+            return self.oidc_fail(
+                Resp::new(),
+                403,
+                "/",
+                "Start linking from the Selfpush home page.",
+            );
         }
         match self.current_user(&r) {
             Err(e) => Resp::new().server_error("load session", e),
@@ -684,7 +735,12 @@ impl App {
     }
 
     /// Go's `beginOIDC`: a new transaction and a redirect to the provider.
-    pub async fn begin_oidc(&self, method: &axum::http::Method, remote: &str, link: Txn) -> Response {
+    pub async fn begin_oidc(
+        &self,
+        method: &axum::http::Method,
+        remote: &str,
+        link: Txn,
+    ) -> Response {
         let o = self.oidc();
         let retry = if !link.link_user.is_empty() {
             "/auth/oidc/link"
@@ -696,7 +752,12 @@ impl App {
         if !o.start_limit.allow(remote, goenc::now_nanos()) {
             let mut resp = Resp::new();
             resp.set("retry-after", "60");
-            return self.oidc_fail(resp, 429, retry, "Too many sign-in attempts. Wait a minute and try again.");
+            return self.oidc_fail(
+                resp,
+                429,
+                retry,
+                "Too many sign-in attempts. Wait a minute and try again.",
+            );
         }
         let p = match o.discover().await {
             Ok(p) => p,
@@ -706,7 +767,12 @@ impl App {
                     "OIDC discovery failed",
                     &[("issuer", &o.cfg.issuer), ("error", &e)],
                 );
-                return self.oidc_fail(Resp::new(), 503, retry, "Authelia is unreachable. Try again later.");
+                return self.oidc_fail(
+                    Resp::new(),
+                    503,
+                    retry,
+                    "Authelia is unreachable. Try again later.",
+                );
             }
         };
         let now = now_unix();
@@ -742,7 +808,9 @@ impl App {
     /// `GET /auth/oidc/callback`.
     pub(super) async fn page_oidc_callback(&self, r: Req) -> Response {
         let o = self.oidc();
-        let txn = r.cookie(&o.cookie_name).and_then(|c| o.take(&c, now_unix()));
+        let txn = r
+            .cookie(&o.cookie_name)
+            .and_then(|c| o.take(&c, now_unix()));
         let mut resp = Resp::new();
         resp.cookie(&Cookie {
             name: o.cookie_name.clone(),
@@ -764,7 +832,10 @@ impl App {
                 httpx::log(
                     "WARN",
                     "OIDC callback rejected",
-                    &[("reason", "unknown, expired, or mismatched state"), ("remote", &ip)],
+                    &[
+                        ("reason", "unknown, expired, or mismatched state"),
+                        ("remote", &ip),
+                    ],
                 );
                 return self.oidc_fail(
                     resp,
@@ -777,8 +848,17 @@ impl App {
         // RFC 9207: a provider that names itself must be the configured one.
         let iss = r.query("iss");
         if !iss.is_empty() && iss != o.cfg.issuer {
-            httpx::log("WARN", "OIDC callback rejected", &[("reason", "issuer mismatch"), ("remote", &ip)]);
-            return self.oidc_fail(resp, 400, retry, "The sign-in response came from an unexpected provider.");
+            httpx::log(
+                "WARN",
+                "OIDC callback rejected",
+                &[("reason", "issuer mismatch"), ("remote", &ip)],
+            );
+            return self.oidc_fail(
+                resp,
+                400,
+                retry,
+                "The sign-in response came from an unexpected provider.",
+            );
         }
         let error = r.query("error");
         if !error.is_empty() {
@@ -792,12 +872,30 @@ impl App {
         let id = match o.verify(&r.query("code"), &txn).await {
             Ok(id) => id,
             Err(VerifyErr::Unavailable(e)) => {
-                httpx::log("WARN", "OIDC sign-in failed", &[("error", &e), ("remote", &ip)]);
-                return self.oidc_fail(resp, 503, retry, "Authelia is unreachable. Try again later.");
+                httpx::log(
+                    "WARN",
+                    "OIDC sign-in failed",
+                    &[("error", &e), ("remote", &ip)],
+                );
+                return self.oidc_fail(
+                    resp,
+                    503,
+                    retry,
+                    "Authelia is unreachable. Try again later.",
+                );
             }
             Err(VerifyErr::Invalid(e)) => {
-                httpx::log("WARN", "OIDC callback rejected", &[("reason", &e), ("remote", &ip)]);
-                return self.oidc_fail(resp, 400, retry, "Authelia's response could not be verified. Start again.");
+                httpx::log(
+                    "WARN",
+                    "OIDC callback rejected",
+                    &[("reason", &e), ("remote", &ip)],
+                );
+                return self.oidc_fail(
+                    resp,
+                    400,
+                    retry,
+                    "Authelia's response could not be verified. Start again.",
+                );
             }
         };
         let (allowed, admin) = o.admission(&id.groups);
@@ -821,7 +919,13 @@ impl App {
 
     /// Go's `signInOIDCIdentity`: maps (issuer, subject) to an account,
     /// creating one for an admitted identity seen for the first time.
-    fn sign_in_oidc_identity(&self, mut resp: Resp, r: &Req, id: &Identity, admin: bool) -> Response {
+    fn sign_in_oidc_identity(
+        &self,
+        mut resp: Resp,
+        r: &Req,
+        id: &Identity,
+        admin: bool,
+    ) -> Response {
         let o = self.oidc();
         let issuer = o.cfg.issuer.clone();
         let manage_admin = !o.cfg.admin_groups.is_empty();
@@ -882,8 +986,17 @@ impl App {
         });
         match started {
             Err(StartError::Prepare(AdminErr::Disabled)) => {
-                httpx::log("WARN", "OIDC login rejected", &[("reason", "account disabled"), ("remote", &ip)]);
-                self.oidc_fail(resp, 403, "/", "This Selfpush account is disabled. Ask an administrator.")
+                httpx::log(
+                    "WARN",
+                    "OIDC login rejected",
+                    &[("reason", "account disabled"), ("remote", &ip)],
+                );
+                self.oidc_fail(
+                    resp,
+                    403,
+                    "/",
+                    "This Selfpush account is disabled. Ask an administrator.",
+                )
             }
             Err(StartError::Prepare(e)) => resp.server_error("OIDC sign-in", e),
             Err(StartError::Db(e)) => resp.server_error("OIDC sign-in", e),
@@ -891,7 +1004,11 @@ impl App {
                 httpx::log(
                     "INFO",
                     "OIDC login succeeded",
-                    &[("user", &username), ("created", if created { "true" } else { "false" }), ("remote", &ip)],
+                    &[
+                        ("user", &username),
+                        ("created", if created { "true" } else { "false" }),
+                        ("remote", &ip),
+                    ],
                 );
                 resp.redirect(&r.method, "/", 303)
             }
@@ -937,7 +1054,10 @@ impl App {
                 httpx::log(
                     "WARN",
                     "OIDC link rejected",
-                    &[("reason", "identity linked to another account"), ("user", &user.username)],
+                    &[
+                        ("reason", "identity linked to another account"),
+                        ("user", &user.username),
+                    ],
                 );
                 return self.oidc_fail(
                     resp,
@@ -973,15 +1093,30 @@ impl App {
         ) {
             return fail(resp, e);
         }
-        let who = Actor { id: user.id.clone(), name: user.username.clone(), remote: r.remote.clone() };
-        if let Err(e) = self.audit(&tx, &who, "identity.link", &user.id, &user.username, "self-service") {
+        let who = Actor {
+            id: user.id.clone(),
+            name: user.username.clone(),
+            remote: r.remote.clone(),
+        };
+        if let Err(e) = self.audit(
+            &tx,
+            &who,
+            "identity.link",
+            &user.id,
+            &user.username,
+            "self-service",
+        ) {
             return fail(resp, e);
         }
         if let Err(e) = tx.commit() {
             return fail(resp, e);
         }
         drop(db);
-        httpx::log("WARN", "OIDC identity linked", &[("user", &user.username), ("remote", &r.remote)]);
+        httpx::log(
+            "WARN",
+            "OIDC identity linked",
+            &[("user", &user.username), ("remote", &r.remote)],
+        );
         resp.redirect(&r.method, "/", 303)
     }
 
@@ -992,7 +1127,11 @@ impl App {
         let issuer = self.oidc().cfg.issuer.clone();
         match self.link_invited_identity(invite_id, &issuer, subject, &ip) {
             Err((_, AdminErr::InviteInvalid)) => {
-                httpx::log("WARN", "link invite rejected at callback", &[("remote", &ip)]);
+                httpx::log(
+                    "WARN",
+                    "link invite rejected at callback",
+                    &[("remote", &ip)],
+                );
                 self.oidc_fail(
                     resp,
                     400,
@@ -1004,7 +1143,10 @@ impl App {
                 httpx::log(
                     "WARN",
                     "link invite rejected",
-                    &[("reason", "identity linked to another account"), ("remote", &ip)],
+                    &[
+                        ("reason", "identity linked to another account"),
+                        ("remote", &ip),
+                    ],
                 );
                 self.oidc_fail(
                     resp,
@@ -1023,9 +1165,15 @@ impl App {
                 "That Selfpush account is already linked to a different Authelia account.",
             ),
             Err((_, e)) => resp.server_error("link invited identity", e),
-            Ok(username) => {
-                self.render_link(resp, 200, LinkPage { done: true, username, ..Default::default() })
-            }
+            Ok(username) => self.render_link(
+                resp,
+                200,
+                LinkPage {
+                    done: true,
+                    username,
+                    ..Default::default()
+                },
+            ),
         }
     }
 
@@ -1045,7 +1193,9 @@ impl App {
         let tx = db.transaction().map_err(db_err)?;
         let user_id = use_invite(&tx, invite_id, INVITE_LINK).map_err(plain)?;
         let username: String = tx
-            .query_row("SELECT username FROM users WHERE id = ?", [&user_id], |r| r.get(0))
+            .query_row("SELECT username FROM users WHERE id = ?", [&user_id], |r| {
+                r.get(0)
+            })
             .map_err(db_err)?;
         let owner: Option<String> = tx
             .query_row(
@@ -1062,7 +1212,9 @@ impl App {
             }
             Some(o) => {
                 let other: String = tx
-                    .query_row("SELECT username FROM users WHERE id = ?", [&o], |r| r.get(0))
+                    .query_row("SELECT username FROM users WHERE id = ?", [&o], |r| {
+                        r.get(0)
+                    })
                     .map_err(db_err)?;
                 return Err((other, AdminErr::IdentityTaken));
             }
@@ -1091,9 +1243,20 @@ impl App {
                 |r| r.get(0),
             )
             .map_err(db_err)?;
-        let who = Actor { id: user_id.clone(), name: username.clone(), remote: remote.into() };
-        self.audit(&tx, &who, "identity.link", &user_id, &username, &format!("invite from {invited_by}"))
-            .map_err(db_err)?;
+        let who = Actor {
+            id: user_id.clone(),
+            name: username.clone(),
+            remote: remote.into(),
+        };
+        self.audit(
+            &tx,
+            &who,
+            "identity.link",
+            &user_id,
+            &username,
+            &format!("invite from {invited_by}"),
+        )
+        .map_err(db_err)?;
         tx.commit().map_err(db_err)?;
         Ok(username)
     }
@@ -1125,7 +1288,10 @@ impl App {
             return self.render_link(
                 Resp::new(),
                 400,
-                LinkPage { error: "The form could not be read.".into(), ..Default::default() },
+                LinkPage {
+                    error: "The form could not be read.".into(),
+                    ..Default::default()
+                },
             );
         };
         let code = form.post("code");
@@ -1135,7 +1301,10 @@ impl App {
             return self.render_link(
                 resp,
                 429,
-                LinkPage { error: "Too many attempts. Wait a minute and try again.".into(), ..Default::default() },
+                LinkPage {
+                    error: "Too many attempts. Wait a minute and try again.".into(),
+                    ..Default::default()
+                },
             );
         }
         let found = super::admin::find_invite(&self.db(), INVITE_LINK, &code);
@@ -1158,10 +1327,18 @@ impl App {
             return self.render_link(
                 Resp::new(),
                 200,
-                LinkPage { code: goenc::normalize_code(&code), username, confirm: true, ..Default::default() },
+                LinkPage {
+                    code: goenc::normalize_code(&code),
+                    username,
+                    confirm: true,
+                    ..Default::default()
+                },
             );
         }
-        let txn = Txn { link_invite: inv.id, ..Default::default() };
+        let txn = Txn {
+            link_invite: inv.id,
+            ..Default::default()
+        };
         self.begin_oidc(&r.method, &r.remote, txn).await
     }
 }

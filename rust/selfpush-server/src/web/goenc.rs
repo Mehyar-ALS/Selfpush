@@ -406,3 +406,52 @@ pub fn is_json_number(s: &str) -> bool {
     }
     i == b.len()
 }
+
+/// The text Go's `http.Client` gives a request that got no response:
+/// `Get "url": dial tcp: lookup host: no such host` and the like.
+pub fn go_http_error(method: &str, url: &str, e: &reqwest::Error) -> String {
+    let verb = match method {
+        "GET" => "Get",
+        "POST" => "Post",
+        "PUT" => "Put",
+        "DELETE" => "Delete",
+        "HEAD" => "Head",
+        "PATCH" => "Patch",
+        m => m,
+    };
+    let parsed = reqwest::Url::parse(url).ok();
+    let host = parsed
+        .as_ref()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_default();
+    let port = parsed
+        .as_ref()
+        .and_then(reqwest::Url::port_or_known_default)
+        .unwrap_or(0);
+    let mut inner = e.to_string();
+    if e.is_timeout() {
+        inner = "context deadline exceeded (Client.Timeout exceeded while awaiting headers)".into();
+    } else {
+        let mut src: Option<&(dyn std::error::Error + 'static)> = Some(e);
+        while let Some(s) = src {
+            if let Some(io) = s.downcast_ref::<std::io::Error>()
+                && io.kind() == std::io::ErrorKind::ConnectionRefused
+            {
+                let addr = if host.contains(':') {
+                    format!("[{}]:{port}", host.trim_matches(['[', ']']))
+                } else {
+                    format!("{host}:{port}")
+                };
+                inner = format!("dial tcp {addr}: connect: connection refused");
+                break;
+            }
+            let text = s.to_string();
+            if text.contains("dns error") || text.contains("failed to lookup address") {
+                inner = format!("dial tcp: lookup {host}: no such host");
+                break;
+            }
+            src = s.source();
+        }
+    }
+    format!("{verb} {url:?}: {inner}")
+}
