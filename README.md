@@ -1,709 +1,106 @@
 # Selfpush
 
-A self-hosted service for sharing content between your own devices: a Go
-HTTP server with embedded web pages and SQLite, and an Android app in
-`android/`. Accounts sign in with a password or through Authelia; there is no
-public registration. Enrolled phones send and receive notes, links and files,
-delivered through the app's own connection to the server or a UnifiedPush
-distributor when one is installed, and paired phones mirror notifications and share SMS,
-end-to-end encrypted. Scripts can send notes with automation tokens.
+Selfpush sends notes, links and files between your own devices through a
+server you run yourself. Phones, browsers and the website all join one
+account. Paired phones can also mirror notifications and share SMS, end-to-end
+encrypted.
 
-Running a server: see the [operations guide](docs/operations.md) for TLS,
-secrets, recovery, revoking access and what happens when data is lost.
-
-Notes and links are stored unencrypted in the server database, so do not send passwords
-or other sensitive data. Serve any public instance only over HTTPS through a
-reverse proxy.
+The server stores notes and links unencrypted. Do not send passwords with it.
 
 ## Download
 
 [![Android app](https://img.shields.io/badge/Android-Download%20the%20app-047857?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Mehyar-ALS/Selfpush/releases/latest)
 [![Firefox add-on](https://img.shields.io/badge/Firefox-Download%20the%20add--on-047857?style=for-the-badge&logo=firefoxbrowser&logoColor=white)](https://github.com/Mehyar-ALS/Selfpush/releases/latest/download/selfpush-firefox.xpi)
 [![Chrome extension](https://img.shields.io/badge/Chrome-Download%20the%20extension-047857?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/Mehyar-ALS/Selfpush/releases/latest/download/selfpush-chrome.zip)
-[![Server image](https://img.shields.io/badge/Server-Docker%20image-047857?style=for-the-badge&logo=docker&logoColor=white)](#run-with-docker-compose)
+[![Server](https://img.shields.io/badge/Server-Set%20it%20up-047857?style=for-the-badge&logo=docker&logoColor=white)](#set-up-the-server)
 
-Everything comes from the [latest release](https://github.com/Mehyar-ALS/Selfpush/releases/latest). Set up the server first,
-then connect each device to it with a key from the website's **Devices** page.
+Set up the server first. Then connect each device with a key from the
+website's **Devices** page.
 
-### Server
+## Set up the server
 
-Follow [Run with Docker Compose](#run-with-docker-compose) on a Linux host,
-open `<APP_PUBLIC_URL>/setup`, and create the administrator account with the
-setup code from the logs. The [operations guide](docs/operations.md) covers
-HTTPS, backups and recovery.
+You need a Linux host with Docker and Docker Compose.
 
-### Android app (Android 10 or newer)
+1. Copy `compose.yaml` and `.env.example` from this repository to a folder on
+   the host. Rename `.env.example` to `.env`.
+2. In `.env`, set `APP_PUBLIC_URL` to the address people will use, for
+   example `https://push.example.com`. Use HTTPS, behind a reverse proxy such
+   as Caddy.
+3. Start it:
 
-1. On the phone, open the [latest release](https://github.com/Mehyar-ALS/Selfpush/releases/latest) and download
-   `selfpush-v<version>.apk`.
-2. Open the file and allow installing from your browser or file manager when
-   Android asks.
-3. On the website, open **Devices** → **Add a device**. Scan the QR code with
-   the app, or enter the server address and key.
-4. Allow notifications. Without a UnifiedPush app such as ntfy, Selfpush keeps
-   its own connection to the server and asks to run while the phone is idle.
+   ```sh
+   docker compose up -d --wait
+   docker compose logs app | grep setup_code
+   ```
 
-To get updates automatically, add this repository to
-[Obtainium](https://github.com/ImranR98/Obtainium). Each release updates the
-app in place, keeping the sign-in and the inbox.
+4. Open `<APP_PUBLIC_URL>/setup`, enter the setup code, and create your
+   administrator account.
 
-### Firefox add-on (Firefox 140 or newer)
+To update, run `docker compose pull && docker compose up -d --wait`. The
+[operations guide](docs/operations.md) covers backups, recovery and
+revoking access. Every setting is in [the reference](docs/reference.md#configuration).
 
-1. Click **Firefox** above, or download `selfpush-firefox.xpi` from the
-   [latest release](https://github.com/Mehyar-ALS/Selfpush/releases/latest). The file is signed by Mozilla.
-2. In Firefox, open `about:addons`, click the gear icon, choose **Install
-   Add-on From File…** and pick the file. If Firefox opens the file directly
-   instead, choose **Add**.
-3. The add-on's settings open. On the website, open **Devices** → **Add a
-   device**, copy the key (or the **Open in the Selfpush app** link) into the
-   form, and choose **Connect**. Allow Firefox to reach your server when it
-   asks.
+## Install the Android app
 
-The add-on does not update itself: install the new file from each release.
+Needs Android 10 or newer.
 
-### Chrome, Edge and Brave extension (Chrome 121 or newer)
+1. On the phone, open the
+   [latest release](https://github.com/Mehyar-ALS/Selfpush/releases/latest)
+   and download the `.apk` file.
+2. Open the file. Allow the install when Android asks.
+3. On the website, open **Devices** and choose **Add a device**. Scan the QR
+   code with the app.
+4. Allow notifications.
 
-The extension is not in the Chrome Web Store, so it installs as an unpacked
-extension:
+For automatic updates, add this repository to
+[Obtainium](https://github.com/ImranR98/Obtainium).
 
-1. Click **Chrome** above, or download `selfpush-chrome.zip` from the
-   [latest release](https://github.com/Mehyar-ALS/Selfpush/releases/latest), and unzip it into a folder you keep, such as
-   `~/selfpush-chrome`. The browser loads it from there each time.
-2. Open `chrome://extensions` (`edge://extensions` in Edge,
-   `brave://extensions` in Brave) and turn on **Developer mode**.
-3. Choose **Load unpacked** and pick the unzipped folder.
-4. Pin Selfpush from the puzzle-piece menu, open its **Options** and connect
-   it with a key from **Devices** → **Add a device**, as for Firefox.
+## Install the Firefox add-on
 
-To update, unzip the new release over the same folder and press **Reload** on
-the extension's card. The browser may remind you now and then that a
-developer-mode extension is installed; that is expected.
+Needs Firefox 140 or newer.
 
-## Run with Docker Compose
+1. Download `selfpush-firefox.xpi` with the **Firefox** button above.
+2. In Firefox, open `about:addons`. Click the gear icon, choose **Install
+   Add-on From File…**, and pick the file.
+3. On the website, open **Devices** and choose **Add a device**. Copy the key
+   into the add-on's settings and choose **Connect**.
+4. When Firefox asks, allow the add-on to reach your server.
 
-Requires Docker Engine and the Docker Compose v2 plugin on a Linux host.
-Images are built for `linux/amd64` and `linux/arm64`.
+To update, install the file from the newest release.
 
-After you manually push this code to `main`, the `Server` GitHub Actions
-workflow checks the code and publishes:
+## Install the Chrome extension
 
-```text
-ghcr.io/mehyar-als/selfpush:latest
-ghcr.io/mehyar-als/selfpush:main
-ghcr.io/mehyar-als/selfpush:sha-<full-commit-sha>
-```
+Works in Chrome 121 or newer, Edge and Brave.
 
-In GitHub, enable Actions and allow the workflow to write packages. The
-publishing job uses the built-in `GITHUB_TOKEN`; no registry password or SSH
-secret is required by CI. If an existing GHCR package denies publication,
-connect it to this repository and grant the repository Actions write access.
-Images publish only after checks and the container smoke test succeed.
-PRs and non-`main` branches are checked but never published.
+1. Download `selfpush-chrome.zip` with the **Chrome** button above. Unzip it
+   into a folder you keep. The browser loads the extension from that folder.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Choose **Load unpacked** and pick the folder.
+4. Open the extension's **Options** and connect it with a key, as for Firefox.
 
-Versioned releases are on the repository's **Releases** page: each has the
-signed Android app (`selfpush-v<version>.apk` for new releases; from v0.2.0,
-the production app in `android/`; earlier
-releases shipped the delivery spike) and tags the server image as
-`ghcr.io/mehyar-als/selfpush:v<version>`, which `APP_IMAGE` can pin.
-`docs/releasing.md` describes how releases are made.
+To update, unzip the new release into the same folder and click **Reload** on
+the extension.
 
-APKs are published on GitHub only with releases. To try the delivery spike
-or a development build, build it locally (see
-`spikes/android-delivery/README.md`).
+## Use it
 
-The production Android app is built in `android/` and ships in releases from
-v0.2.0. It can sign in with
-an enrollment key, receive pushes, and sign itself out when the device is
-revoked. Without a UnifiedPush distributor app such as ntfy, it keeps its own
-connection to the server open in a foreground service (a silent notification
-shows while it is connected) and offers to run while the phone is idle; with
-a distributor, it registers there and the connection stops. It shows received notes and links in an inbox that also
-works offline, posts a notification with **Copy** (and **Open link** for
-links) for each new item. Text
-shared to **Selfpush** from any app is sent as a link (a single web address)
-or a note to all devices or one device; sends made offline wait in the inbox
-as "Sending…" and go out once the phone is online, and refused sends show the
-server's reason with **Try again** and **Discard**. The `Android app` workflow
-builds and tests it when a pull request or `main` changes `android/`,
-`VERSION`, or the workflow. It keeps no APK; a local debug build installs as
-"Selfpush Dev" (package `mby.selfpush.dev`) next to the release app.
+- **Website**: send notes, links and files, and see everything you sent and
+  received.
+- **Phone**: tap **Send** in the inbox, or share from any app to **Selfpush**.
+- **Browser**: click the toolbar button to send the page, or right-click a
+  link or selected text. Pushes sent to the browser show as notifications,
+  and links open in a new tab.
+- **Scripts**: create a token on the website's **Automation** page and send
+  with `curl`. The page shows an example.
 
-Copy `compose.yaml` and `.env.example` to a directory on the Docker host;
-the host does not need Git or Go. For a Linux shell:
+## Build from source
 
 ```sh
-cp .env.example .env
-docker compose pull
-docker compose up -d --wait --wait-timeout 60
-docker compose ps
-curl --fail http://localhost:8080/readyz
+go test ./...                      # server
+go run ./cmd/server                # server on http://localhost:8080
+cd android && bash ./gradlew build # Android app
+cd extension && node --test test/  # browser extension
 ```
 
-Open `http://localhost:8080` on the host. From another computer, use an SSH
-tunnel, for example `ssh -L 8080:127.0.0.1:8080 user@your-host`, and open the
-same local URL. The default published port binds only to host loopback.
-
-New GHCR packages may be private. Either explicitly make this image public
-in its package settings, or authenticate on the Docker host with a GitHub
-username and a token allowed to read that package (`read:packages` for a
-classic PAT). Supply the token interactively, not in Compose or `.env`:
-
-```sh
-docker login ghcr.io -u YOUR_GITHUB_USERNAME
-```
-
-Registry authentication is needed before `docker compose pull`.
-
-### Configuration
-
-Edit `.env` before starting:
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `APP_NAME` | `selfpush` | Compose project name; does not change application identity |
-| `APP_IMAGE` | `ghcr.io/mehyar-als/selfpush:latest` | Published tag, commit tag, or image digest |
-| `APP_PUBLIC_URL` | `http://localhost:8080` | Canonical origin; HTTPS required except on loopback |
-| `APP_BIND_ADDRESS` | `127.0.0.1` | Host interface for the published port |
-| `APP_PORT` | `8080` | Host port |
-| `DATA_VOLUME` | `app-data` | Explicit persistent volume name; keep fixed after first deployment |
-| `APP_LOGIN_MODE` | `local` | `local` for username/password sign-in, `oidc` for Authelia only, or `disabled` |
-| `APP_PASSWORD_RESET_USER` | empty | Username to reset at next start (local mode); remove after use |
-| `APP_OIDC_ISSUER` | empty | Authelia issuer URL, for example `https://auth.example.com`; required for `oidc` |
-| `APP_OIDC_CLIENT_ID` | empty | Client ID registered in Authelia |
-| `APP_OIDC_CLIENT_SECRET` | empty | Plain client secret; or set `APP_OIDC_CLIENT_SECRET_FILE` to a mounted file instead |
-| `APP_OIDC_ALLOWED_GROUPS` | empty | Comma-separated groups allowed to sign in |
-| `APP_OIDC_ADMIN_GROUPS` | empty | Comma-separated groups that make an account an administrator; they also allow sign-in |
-| `APP_PUSH_ALLOW_PRIVATE_NETWORKS` | `false` | `true` lets devices register `http://` and private-address push endpoints, for a LAN-only distributor; leave off otherwise |
-| `APP_UPLOAD_MAX_MB` | `100` | Largest file a user can send, in MiB (1–10240) |
-| `APP_UPLOAD_RETENTION_DAYS` | `30` | Days a sent file stays downloadable before its content is deleted (1–3650) |
-| `APP_ENVELOPE_RETENTION_DAYS` | `7` | Longest an encrypted envelope waits for its recipient device before it is deleted (1–30) |
-
-Use a unique `DATA_VOLUME` for each installation. Changing `APP_NAME` or
-`APP_IMAGE` does not replace the data volume. Changing `DATA_VOLUME` points
-the application at different storage. Run only one application instance per
-volume and use local disk, not a network filesystem, for SQLite.
-
-The container listens on `:8080` and uses `/data`. Direct Go runs can override
-`APP_LISTEN_ADDR` and `APP_DATA_DIR`. Unknown modes and incomplete OIDC
-settings fail startup; there is no authentication fallback. With `disabled`,
-the sign-in routes return 404. The canonical URL is validated at startup and is the only
-cross-origin source trusted for form posts. Use an `https://` URL for any
-non-loopback deployment so the session cookie is `Secure` and `__Host-` prefixed.
-
-### Accounts
-
-There is no public registration. On the first start with an empty database the
-server logs a one-time setup code:
-
-```sh
-docker compose logs app | grep setup_code
-```
-
-Open `<APP_PUBLIC_URL>/setup`, enter the code, and choose the administrator
-username and password (8 to 256 characters; a passphrase works well). The code
-is held in memory only, is single-use, and is replaced on each restart until an
-account exists. Afterwards `/setup` returns 404.
-
-To reset a forgotten password, set `APP_PASSWORD_RESET_USER=<username>` in
-`.env`, run `docker compose up -d`, read the new code from the logs, and set a
-new password at `/setup`. Resetting signs out all of that user's sessions.
-Then remove the variable and run `docker compose up -d` again. Startup fails if
-the named user does not exist.
-
-Passwords are hashed with Argon2id. Sessions use an opaque `HttpOnly` cookie,
-are stored hashed, expire after 7 days of inactivity or 30 days in total, and
-are rotated on sign-in. Sign-in allows 5 attempts per username per minute and
-a burst of 20 per client address. Behind a reverse proxy every client shares the
-proxy's address, so the address limit is effectively global; the server does not
-trust forwarded headers.
-
-### Authelia sign-in
-
-Selfpush is a confidential OpenID Connect client using the authorization code
-flow with PKCE (S256). It was written against Authelia v4.39. Register the
-client in Authelia's `configuration.yml`:
-
-```yaml
-identity_providers:
-  oidc:
-    clients:
-      - client_id: 'selfpush'
-        client_name: 'Selfpush'
-        # authelia crypto hash generate pbkdf2 --variant sha512 --random --random.length 72 --random.charset rfc3986
-        client_secret: '$pbkdf2-sha512$310000$...'
-        public: false
-        authorization_policy: 'two_factor'
-        require_pkce: true
-        pkce_challenge_method: 'S256'
-        redirect_uris:
-          - 'https://selfpush.example.com/auth/oidc/callback'
-        scopes: ['openid', 'profile', 'groups']
-        response_types: ['code']
-        grant_types: ['authorization_code']
-        id_token_signed_response_alg: 'RS256'
-        access_token_signed_response_alg: 'none'
-        userinfo_signed_response_alg: 'none'
-        token_endpoint_auth_method: 'client_secret_basic'
-```
-
-Put the random secret printed by that command (not the digest) in
-`APP_OIDC_CLIENT_SECRET`. The redirect URI is `<APP_PUBLIC_URL>/auth/oidc/callback`.
-
-Accounts are keyed by the issuer and the token's `sub`, never by email or
-username. The first sign-in of an allowed identity creates an account named
-after `preferred_username` (with a `-2` style suffix if taken); it has no
-password. Group membership is read from UserInfo on every sign-in: identities
-outside `APP_OIDC_ALLOWED_GROUPS` and `APP_OIDC_ADMIN_GROUPS` are refused, and
-when admin groups are set the administrator flag follows them on each sign-in.
-Only ID tokens signed with asymmetric keys are accepted. Proxy identity headers
-such as `Remote-User` are ignored.
-
-To keep an existing password account and its devices, link it first:
-
-1. Set the `APP_OIDC_*` variables but keep `APP_LOGIN_MODE=local`, then run
-   `docker compose up -d`.
-2. Sign in with the password and choose **Link Authelia account** on the home
-   page. The Authelia account must be in an allowed group.
-3. Set `APP_LOGIN_MODE=oidc` and run `docker compose up -d`. Sign in with
-   Authelia; the linked account and its devices are unchanged.
-
-In `oidc` mode the password form, `/setup`, and reset codes do not exist. If
-Authelia is unreachable, sign-in fails with 503 until it returns; existing
-sessions and device credentials keep working. Signing out ends the Selfpush
-session only, not the Authelia session. Removing someone from a group blocks
-their next sign-in but does not end existing sessions or revoke their devices;
-disable the account or sign it out everywhere on its `/admin` page.
-
-### Administration
-
-Administrators see **Administration** on the home page. `/admin` lists the
-accounts, shows the Compose settings read-only (the client secret is never
-shown), and shows the 100 most recent audit entries. Each account's page
-offers:
-
-- **Disable account**: ends its sessions, cancels its pending enrollment keys
-  and invitations, and blocks sign-in. Its devices get
-  `403 ACCOUNT_DISABLED` but are not revoked; **Enable account** restores them.
-- **Sign out everywhere**, **Revoke** for one device, and **Revoke all devices**.
-- **Create link invitation** (when an OIDC provider is configured) for an
-  account without an Authelia identity. The single-use code expires after one
-  hour. Its owner opens `<APP_PUBLIC_URL>/link#<code>`, confirms the account
-  name, and signs in to Authelia. This attaches the identity to the existing
-  account without creating an account or a session, and works in both login
-  modes. Link before the owner's first Authelia sign-in; otherwise that
-  sign-in creates a separate empty account. An identity already linked to
-  another account is refused, and accounts are never merged.
-- **Unlink identity**. In `oidc` mode this also ends the account's sessions;
-  administrators cannot unlink themselves there.
-- **Delete** for an account that never had pushes or devices, such as one
-  created by a premature Authelia sign-in. Delete it, then send a link
-  invitation for the intended account.
-
-In `local` mode administrators also create accounts. A new account is never an
-administrator and has no password: the administrator sends its single-use
-setup link (`<APP_PUBLIC_URL>/account/setup#<code>`, valid for 24 hours), and
-its owner chooses a password there. A new code can be issued only while the
-account is unused. Anyone signed in with a password can change it on the
-**Account** page (`/account`, the username in the top bar) by entering the
-current one; that signs out their other browser sessions but not their devices
-or automation tokens. Forgotten passwords use the operator reset above, so an
-administrator cannot take over someone else's account. Invitation and setup
-codes travel in the URL fragment, which browsers do not send to the server,
-and only their hashes are stored. Administrators cannot disable, sign out
-everywhere, or delete their own account.
-
-The audit log records account creation, setup, disabling and enabling, session
-and device revocation, invitations, identity linking and unlinking, changes to
-the administrator flag from Authelia groups, and operator setup and reset
-codes. Each entry stores the actor, target, time, and client address, and is
-kept for 400 days.
-
-### Devices
-
-Signed-in users manage devices at `/devices`. **Generate enrollment key** shows
-a single-use key as text, a QR code, and an **Open in the Selfpush app** link
-(`selfpush://enroll?key=…&server=…`). A key expires after 10 minutes, can be
-cancelled, and generating a new one replaces the user's pending key. Exchanging
-it creates one device with its own bearer credential; the server stores only
-SHA-256 hashes of keys and credentials and never logs either. Revoking a device
-on the website, or the device revoking itself, makes later requests with its
-credential fail with `401 DEVICE_REVOKED`. While an administrator has disabled
-the account, they fail with `403 ACCOUNT_DISABLED` instead. Key generation allows 5 per user and
-then one every 30 seconds; exchange allows a burst of 10 per client address and
-then one every 6 seconds (effectively global behind a proxy, as above).
-
-Phone camera apps often refuse to open custom-scheme QR codes. On the phone
-itself, open `/devices` in the browser, generate a key, and tap **Open in the
-Selfpush app**, or type the server and key into the app. Any Android app can
-claim the `selfpush` scheme, so the app shows the server from a link and enrolls
-only after a tap; enroll only with keys from your own server. Revoking a device
-also closes its live connections and cancels its unsent notes.
-
-### Automation tokens
-
-On `/automation`, **Create token** gives a script or service its own bearer
-token (`spa_…`). It is shown once and stored hashed; each user can have 20,
-each listed with when it was created and last used, and **Revoke** stops it
-at once. A token can only send notes, links and files:
-
-```sh
-curl -X POST https://selfpush.example.com/api/v1/pushes \
-  -H "Authorization: Bearer $SELFPUSH_TOKEN" \
-  -H "Idempotency-Key: $(uuidgen)" \
-  -H "Content-Type: application/json" \
-  -d '{"type":"note","title":"Backup","body":"Finished","all_devices":true}'
-```
-
-A file goes in the three upload steps below, then as a file push. The token
-sees only its own uploads, and cannot download files:
-
-```sh
-f=backup.log
-auth="Authorization: Bearer $SELFPUSH_TOKEN"
-id=$(curl -sf -X POST https://selfpush.example.com/api/v1/uploads -H "$auth" \
-  -H "Content-Type: application/json" \
-  -d "{\"file_name\":\"$f\",\"media_type\":\"text/plain\",\"size\":$(stat -c %s "$f")}" | jq -r .id)
-curl -sf -X PUT "https://selfpush.example.com/api/v1/uploads/$id/content" -H "$auth" --data-binary @"$f"
-curl -sf -X POST "https://selfpush.example.com/api/v1/uploads/$id/completion" -H "$auth" \
-  -H "Content-Type: application/json" -d "{\"sha256\":\"$(sha256sum "$f" | cut -d ' ' -f 1)\"}"
-curl -sf -X POST https://selfpush.example.com/api/v1/pushes -H "$auth" \
-  -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" \
-  -d "{\"type\":\"file\",\"upload_id\":\"$id\",\"all_devices\":true}"
-```
-
-Every other API call with a token gets `403 TOKEN_SCOPE`. Pushes it sent show the token's name, as "Backup script
-(automation)", even after it is revoked. Tokens of a disabled account get
-`403 ACCOUNT_DISABLED`; deleting the account deletes them.
-
-### Inbox
-
-Signed-in users send notes and links at `/inbox`: an optional title (up to
-200 characters) and a body (up to 10,000), to one device or all active
-devices. Filling in the link field sends a link instead, and the body becomes
-optional. A link must be an absolute `http` or `https` URL with a host, at
-most 2,048 characters, without spaces or a username or password. The server
-stores and shows it but never fetches it. The page lists recent notes and
-links with each device's delivery state and updates live in other open tabs.
-
-The form can also send one file, up to `APP_UPLOAD_MAX_MB` (100 MiB by
-default), with an optional title and note; a push carries a link or a file,
-not both. Files are stored under `/data/attachments` and can be downloaded by
-the sender, the recipient devices, and the signed-in user's web inbox. They
-are always served as downloads (`application/octet-stream`,
-`Content-Disposition: attachment`) and never shown inline. After
-`APP_UPLOAD_RETENTION_DAYS` (30 by default) the content is deleted; the push
-stays and is shown as **expired and deleted**. Unfinished uploads are removed
-after 24 hours.
-
-Devices upload in three steps: reserve with `POST /api/v1/uploads`, send the
-bytes with `PUT /api/v1/uploads/{id}/content`, then confirm the SHA-256 with
-`POST /api/v1/uploads/{id}/completion`. The finished upload is sent with
-`POST /api/v1/pushes` and `"type":"file"`. A user can have at most 16
-unfinished uploads. Behind a reverse proxy, raise its request body limit to
-at least the upload limit (for example nginx `client_max_body_size 100m;`)
-and allow slow transfers; the server itself drops a transfer only after one
-minute without data.
-
-Delivery works in two steps, so the push service never sees the note:
-
-1. The enrolled app registers its UnifiedPush endpoint with
-   `PUT /api/v1/devices/{id}/push-endpoint`. `/devices` then shows
-   **Push registered.**
-2. When a note is sent, the server's outbox posts `{"push_id":"…"}` to that
-   endpoint (`TTL` 24 hours, `Urgency: high`). The app then fetches the note
-   with its device credential, which marks it **Received by device**.
-
-Network errors, `429`, and `5xx` responses are retried with backoff for up to
-24 hours; other `4xx` responses fail at once. A `404` or `410` from the push
-service also clears the endpoint, and the device must register again. A
-device without an endpoint is shown as **Waiting for the device**
-until it fetches the note over Selfpush's own connection; registering later
-does not resend earlier notes. By default only HTTPS
-endpoints on public addresses are accepted, and the check is repeated at
-connect time. Logs never contain endpoints or note text.
-
-Sending allows a burst of 30 notes per user and then one every 2 seconds.
-Every send carries an `Idempotency-Key`; a retry with the same key and content
-returns the original note instead of a duplicate. Keys are kept for 7 days.
-Pushes are kept until someone deletes them: one at a time or all at once on
-the website, or by swiping in the app. A deleted push loses its text and file at
-once; an empty row stays until its events expire, so every device learns of the
-deletion. Change events, used by
-`/api/v1/events` to catch up after a disconnect, are kept for 30 days; an older
-cursor gets `410 CURSOR_EXPIRED` and the client reloads the list.
-
-For private-network testing, bind to the host's private IP and use an existing
-TLS reverse proxy with `APP_PUBLIC_URL=https://your-test-host.example`.
-Alternatively, a proxy container on the same Compose network can reach
-`app:8080`. Configure certificates and HTTPS at that proxy; do not directly
-publish unencrypted HTTP to the internet. Authelia and a UnifiedPush
-distributor are separate, optional services; neither is needed for password
-sign-in.
-
-## Image updates and rollback
-
-As selected, **image publication is automatic; container updates are manual**.
-No host polling agent, Docker socket mount, deployment SSH access, automatic
-commit, push, or merge is configured.
-
-After your next manual push or merge to `main`, wait for the `Server`
-workflow's publishing job to finish, then run on the Docker host:
-
-```sh
-docker compose pull
-docker compose up -d --wait --wait-timeout 60
-docker compose logs --tail=100 app
-```
-
-The named volume survives recreation. `latest` and `main` follow successful
-`main` builds; `sha-<full-commit-sha>` identifies a specific build.
-For reproducible deployments, pin `APP_IMAGE` to a commit tag or the manifest
-digest shown in the publishing job's build summary.
-
-For rollback, set `APP_IMAGE` to a previously working commit tag or digest
-in `.env`, then run the same pull/up commands. A failed health check does
-not automatically roll back. Newer database schemas are rejected; once
-migrations change the schema, an older image may require its matching backup.
-
-### Copy the data volume
-
-Selfpush has no built-in backup; its data is disposable (see the
-[operations guide](docs/operations.md#data-and-backups)). To keep a copy
-anyway, stop the service before copying the whole volume, including SQLite sidecar
-files and attachments. For example, on a Linux Docker host:
-
-```sh
-docker compose stop
-docker compose run --rm --no-deps --entrypoint tar app -C /data -czf - . > data-backup.tar.gz
-docker compose up -d --wait --wait-timeout 60
-```
-
-Keep the backup outside the repository. Do not proceed if the backup command
-fails. To restore, stop the service, select a **new, empty** `DATA_VOLUME`
-in `.env`, and run:
-
-```sh
-docker compose run --rm --no-deps -T --entrypoint tar app -C /data -xzf - < data-backup.tar.gz
-docker compose up -d --wait --wait-timeout 60
-```
-
-Retain the original volume until the restored instance is verified.
-`docker compose down` preserves data; `docker compose down --volumes` destroys
-it. Never remove the volume to apply an ordinary image update.
-
-## Local development
-
-Requires Go 1.27.4 or newer. The SQLite driver is pure Go; no C compiler or external
-database is required for ordinary builds. From PowerShell:
-
-```powershell
-go run .\cmd\server
-# In another terminal:
-Invoke-RestMethod http://localhost:8080/readyz
-```
-
-Defaults are `:8080`, `http://localhost:8080`, and `.\data`.
-The Go executable does not read `.env`; Compose reads it.
-Stop with Ctrl+C for graceful HTTP shutdown and database closure.
-
-```powershell
-go fmt ./...
-go vet ./...
-go test ./...
-go build -o .\bin\app.exe .\cmd\server
-go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
-go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-```
-
-CI additionally runs the race detector, builds the image, and tests non-root
-startup with a read-only root filesystem, readiness, first-run setup code,
-sign-in pages, cross-origin rejection, disabled content routes, invalid
-settings, and database/file persistence through recreation.
-The race detector requires a C compiler; ordinary builds do not.
-Set the `Go checks` and `Container smoke test` checks as required in GitHub
-branch protection if desired; this repository cannot enforce that locally.
-
-Go, CI tools, action revisions, the Dockerfile frontend, and container images
-used by the build are pinned for repeatable builds. When updating Go, update
-both `go.mod` and the Docker builder image; the builder will not automatically
-download another toolchain.
-Check module updates with `go list -m -u all`. The
-[SQLite driver](https://pkg.go.dev/modernc.org/sqlite) requires the exact
-`modernc.org/libc` version in its own `go.mod`; CI checks this compatibility.
-Update action SHAs and image digests explicitly when adopting newer releases.
-
-To build locally with Docker:
-
-```sh
-docker build -t selfpush:dev .
-```
-
-Set `APP_IMAGE=selfpush:dev` in `.env`, then run `docker compose up -d --wait`.
-Do not pull that local-only tag from GHCR.
-
-### Android app
-
-`android/` needs JDK 21 or newer (the Robolectric unit tests run Android 37
-on the JVM) and an Android SDK (`ANDROID_HOME` or
-`local.properties`). The Android Gradle Plugin downloads the missing SDK
-platform (Android 37.2) and build tools once the SDK licenses are accepted.
-
-```powershell
-cd android
-.\gradlew.bat build          # unit tests, Android Lint, debug and release builds
-.\gradlew.bat installFossDebug
-```
-
-Versions are pinned in `android/gradle/libs.versions.toml`, and shared build
-settings live in the `android/build-logic` convention plugins. The app ID
-comes from `selfpush.applicationId` in `android/gradle.properties`; debug
-builds add `.dev`. The version name and code come from the root `VERSION`
-file. Release builds are signed only when `SELFPUSH_RELEASE_KEYSTORE` and
-`SELFPUSH_RELEASE_KEYSTORE_PASSWORD` are set (key alias `selfpush`).
-
-The app accepts only `https://` servers. Debug builds also accept `http://`
-for localhost and private-network addresses, so an emulator can enroll
-against a server on the development machine through
-`adb reverse tcp:8080 tcp:8080` and `http://localhost:8080`. On networks
-where Android's connectivity check fails (some corporate proxies), Android
-reports the network as only partly working and the app waits to upload its
-push endpoint until the network passes the check.
-
-### Browser extension (Firefox and Chrome)
-
-`extension/` is one Manifest V3 extension for Firefox 140 or newer (142 on Android) and Chrome
-121 or newer (also Chromium, Edge and Brave). It joins the account as a
-device, sends from the browser and receives pushes sent to it. Firefox runs
-`background.js` as an event page (`background.scripts`) and Chrome as a
-module service worker (`background.service_worker`); each ignores the other
-key, so `web-ext lint` reports one expected warning about `service_worker`. It has no build
-step or dependencies: Firefox loads the files as they are.
-
-- **Connect**: on the website, **Devices** → **Add a device**, then paste the
-  key (and the server address) or the **Open in the Selfpush app** link into
-  the extension's settings page. Firefox asks once for access to that server;
-  it is the only site the extension reads or writes.
-- **Send**: the toolbar button sends the current page as a link, with an
-  optional note, to all devices or one. The right-click menu sends a page, a
-  link, or selected text (as a note ending with the page address) to all
-  devices; the outcome shows as ✓ or ! on the toolbar button.
-- **Receive**: pushes sent to the browser (to it, or to all devices) show as
-  notifications while the browser is open. Links also open in a background tab
-  unless **Open links sent here in a new tab** is turned off; clicking the
-  notification goes to the link's tab, or to the inbox for notes and files.
-  The extension reads `/api/v1/live` while the browser keeps its background
-  awake, and `/api/v1/events` every 30 seconds otherwise, so a push can take
-  up to half a minute. Reading a push marks it delivered for the sender.
-  Pushes sent while the browser was closed show when it starts again.
-- **Disconnect** on the settings page removes the browser from the account.
-  A browser revoked on the website forgets its credential at its next send.
-
-Other permissions: `storage`, `contextMenus`, `activeTab` (the popup reads
-only the tab it was opened on), `notifications` and `alarms` (the 30-second
-check). The credential is a device token, as on a
-phone; the extension never sees a password. Requests from the extension carry
-its own `moz-extension://` origin, so the server skips its cross-origin check
-for requests with an `Authorization` header and for the key exchange; pages
-that rely on the session cookie keep it.
-
-```sh
-cd extension
-node --test test/     # unit tests (Node 22 or newer)
-```
-
-`bash package.sh` (or `npm run build`) writes `dist/selfpush-firefox.zip`,
-the file to upload to addons.mozilla.org for signing (unlisted: Mozilla signs
-it and the signed `.xpi` is attached to the release), and
-`dist/selfpush-chrome.zip`, the release's Chrome download, without the
-Firefox-only manifest keys.
-
-For development, load the folder itself: in Firefox open
-`about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** →
-`extension/manifest.json` (it stays until Firefox restarts); in Chrome use
-**Load unpacked** on `extension/` (Chrome then notes the unrecognized
-`browser_specific_settings` key, which is harmless).
-
-### HTTP surface
-
-| Request | Response |
-|---|---|
-| `GET /` | Status page with build revision and account state; no settings or secrets |
-| `GET`, `POST /login` | Sign-in page; in local mode the form sets the session cookie and redirects to `/`. In `oidc` mode only `GET` exists and links to Authelia |
-| `POST /logout` | Ends the current session |
-| `GET /account` | The signed-in account: name and, in local mode, the password change form |
-| `POST /account/password` | Local mode only: change the signed-in account's password with the current one; ends its other browser sessions |
-| `GET`, `POST /setup` | Local mode only: first administrator or password reset with the logged one-time code; 404 when none is pending |
-| `GET /auth/oidc/login` | `oidc` mode: redirects to Authelia |
-| `GET /auth/oidc/link` | Local mode with OIDC settings: links the signed-in account to an Authelia identity |
-| `GET /auth/oidc/callback` | Authelia redirect target; finishes sign-in or linking |
-| `GET /api/v1/me` | `200 {"is_admin":…,"username":…}` for a valid session or device credential (devices also get a `device` object); otherwise `401 UNAUTHENTICATED` or `401 DEVICE_REVOKED` |
-| `GET /devices` | Device list, pending enrollment key, and its QR code; redirects to `/login` when signed out |
-| `POST /devices/enrollments`, `POST /devices/enrollments/{id}/cancel`, `POST /devices/{id}/revoke` | Web forms for generating and cancelling keys and revoking devices |
-| `POST /api/v1/enrollments`, `DELETE /api/v1/enrollments/{id}` | Generate or cancel a key with a web session |
-| `POST /api/v1/enrollments/exchange` | `{"key","name"}` → `201` with the device and its one-time-displayed bearer `token`; `401 ENROLLMENT_INVALID`, `410 ENROLLMENT_EXPIRED`/`ENROLLMENT_CANCELLED`/`ENROLLMENT_USED` |
-| `GET /api/v1/devices`, `GET`, `DELETE /api/v1/devices/{id}` | List, read, or revoke the user's devices; a device credential may revoke only its own device. Revoking a device also removes its registered public keys |
-| `PUT /api/v1/devices/{id}/color` | Any of the user's devices or a web session: `{"color":"red"}`, one of `emerald`, `blue`, `purple`, `pink`, `red`, `orange`, `gold`, `teal`, `slate` → `204`; device lists then carry it as `color`, which is left out until one is set; `400 INVALID_COLOR`, `404 NOT_FOUND` |
-| `PUT /api/v1/devices/{id}/settings` | The device itself only: reports `{"mirror","mirror_apps","receive_mirrored","share_sms"}` for the Devices tab → `204`. `400 INVALID_SETTINGS` when a field is missing or wrong, `403 FORBIDDEN` for web sessions and other devices. `GET /api/v1/devices` then includes `settings` |
-| `PUT`, `DELETE /api/v1/devices/{id}/push-endpoint` | Device credential only, for its own device: `{"endpoint":"https://…"}` → `204`; `400 INVALID_PUSH_ENDPOINT`, `403 FORBIDDEN` |
-| `PUT /api/v1/devices/{id}/crypto-keys` | Device bearer credential only, for its own device: `{"encryption_public_key":"…","signing_public_key":"…"}` with two raw 32-byte keys in unpadded base64url → `204`; same-key retries succeed; `400 INVALID_REQUEST`/`INVALID_PUBLIC_KEY`, `401 UNAUTHENTICATED`/`DEVICE_REVOKED`, `403 ACCOUNT_DISABLED`/`FORBIDDEN`, `404 NOT_FOUND`, `409 CRYPTO_KEYS_ALREADY_REGISTERED`/`CRYPTO_KEY_IN_USE`. The Android app is the only supported client; the server does not detect client platform |
-| `GET /api/v1/crypto/roster` | Device bearer credential only. Works for every account; each account sees only its own devices. Returns `server_instance_id` and all active devices in `devices[]`; registered keys and IDs (`encryption_public_key`, `encryption_key_id`, `signing_public_key`, `signing_key_id`) appear when present, and `vouches[]` lists other devices' vouches for each (`by`, `signature`). `crypto_ready` means keys are registered, not that a device is trusted; trust requires QR pairing or a vouch the client checks. `401 UNAUTHENTICATED`/`DEVICE_REVOKED`, `403 ACCOUNT_DISABLED`/`FORBIDDEN` |
-| `PUT /api/v1/crypto/vouches/{id}` | Device bearer credential only: the device's vouch for another active device of the account, `{"signature":"…"}` (64 bytes, unpadded base64url) → `204`; storing again replaces it. Both devices need registered keys. The server does not check the signature. Revoking either device deletes the vouch. `400 INVALID_REQUEST`/`INVALID_SIGNATURE`, `404 NOT_FOUND`, `409 CRYPTO_NOT_READY` |
-| `POST /api/v1/crypto/pairing-messages` | Device bearer credential only: `{"to":"dev_…","body":"…"}` with an opaque body of 1 to 2,048 bytes in unpadded base64url, for another active device of the account → `204`. Messages expire after 10 minutes; at most 8 wait per device. `400 INVALID_REQUEST`, `404 NOT_FOUND`, `429 PAIRING_MAILBOX_FULL` |
-| `GET /api/v1/crypto/pairing-messages` | Device bearer credential only: returns `{"messages":[{"from","body"}]}`, oldest first, and deletes them |
-| `POST /api/v1/crypto/envelopes` | Device bearer credential only: `{"message_id":"…","expires_at":<unix>,"envelopes":[{"to":"dev_…","body":"…"}]}` with a 16-byte message ID and opaque bodies (up to 32 KiB each, 1–64 distinct other devices of the account) in unpadded base64url → `204`. All or nothing; the exact same send again also returns `204` and is not stored twice. Recipients get a content-free push. `400 INVALID_REQUEST`, `409 RECIPIENT_UNAVAILABLE`/`ENVELOPE_CONFLICT`/`CRYPTO_NOT_READY` |
-| `GET /api/v1/crypto/envelopes` | Device bearer credential only: `{"envelopes":[{"id","from","message_id","expires_at","body"}]}`, unexpired, oldest first |
-| `DELETE /api/v1/crypto/envelopes/{id}` | Device bearer credential only, for the recipient: acknowledges and deletes the envelope → `204`; `404 NOT_FOUND` |
-| `GET /admin`, `GET /admin/accounts/{id}` | Administration pages; `404` for non-administrators |
-| `POST /admin/accounts/{id}/…` | Administrator forms: `disable`, `enable`, `sessions/revoke`, `devices/revoke`, `devices/{device}/revoke`, `link-invite`, `invites/{invite}/cancel`, `unlink`, `delete`; in local mode also `POST /admin/accounts` and `password-invite` |
-| `GET`, `POST /link` | Redeem a link invitation (when an OIDC provider is configured) |
-| `GET`, `POST /account/setup` | Choose the first password with a setup code (local mode) |
-| `GET /code.js` | Moves an invitation code from the URL fragment into the form |
-| `GET`, `POST /inbox` | Inbox page and its send form (multipart, with an optional `file`); redirects to `/login` when signed out. `413` for a file over the limit, `422` for a file and a link together |
-| `GET /inbox.js` | Live-update script for the inbox page |
-| `POST /api/v1/pushes` | `{"type":"note","title","body","device_ids":[…]}` or `"all_devices":true` (every other active device; with none, the push reaches only the web inbox), or `{"type":"link","url","title","body",…}` with an optional body, with an `Idempotency-Key` header → `201`, or `200` with `Idempotent-Replayed: true` for a retry; `400 INVALID_REQUEST`/`INVALID_RECIPIENT`/`IDEMPOTENCY_KEY_REQUIRED`, `422 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`. With the upload endpoints, the only ones an automation token may call; its pushes have `"sender":{"kind":"automation","name":"…"}` |
-| `POST /api/v1/pushes` with a file | `{"type":"file","upload_id","title","body",…}` for a completed upload; the push gets a `file` object (`id`, `name`, `media_type`, `size`, `sha256`, `expires_at`, `expired`, `content_url`); `409 UPLOAD_NOT_READY` |
-| `POST /api/v1/uploads` | `{"file_name","media_type","size"}` → `201` with `Location` and the upload (`id`, `state`, `expires_at`, `content_url`); `413 FILE_TOO_LARGE`, `429 TOO_MANY_UPLOADS` |
-| `GET /api/v1/uploads/{id}` | The user's upload and its `state` (`reserved`, `uploaded`, `complete`, `attached`, `expired`) |
-| `PUT /api/v1/uploads/{id}/content` | Raw file bytes → `200` with the upload and its `sha256`; `400 SIZE_MISMATCH`/`UPLOAD_INCOMPLETE`, `409 UPLOAD_STATE`/`UPLOAD_IN_PROGRESS`, `410 UPLOAD_EXPIRED`, `507 STORAGE_FAILED` |
-| `POST /api/v1/uploads/{id}/completion` | `{"sha256"}` → `200`; repeats are idempotent. `422 CHECKSUM_MISMATCH` deletes the bytes so they can be sent again |
-| `GET /api/v1/attachments/{id}/content` | File download for the sender, recipient devices, and web sessions, with `Range` and `ETag` support; `404 NOT_FOUND` when not visible, `410 ATTACHMENT_EXPIRED` after retention. Expiry sends a `push.updated` event |
-| `GET /api/v1/pushes?limit=&before=` | Newest notes first (up to 100 per page) with a `cursor` for `/api/v1/events`. A device sees only notes it sent or received |
-| `GET /api/v1/pushes/{id}` | One note or link with its recipients (`url` only on links; `sent_at` and `fetched_at` per recipient); the recipient device's first read marks it received |
-| `DELETE /api/v1/pushes/{id}` | Deletes the push for every device and the server, with its file and any hints still queued → `204`, also when it was already deleted; `404 NOT_FOUND` for a push the caller cannot see. Other devices learn of it from a `push.deleted` event. Not for automation tokens |
-| `DELETE /api/v1/pushes?until=` | Deletes, for every device, the pushes the caller can see that were sent at or before `until` (RFC 3339, such as the newest `created_at` shown), so a push that arrives meanwhile stays → `{"deleted":n}`; `400 INVALID_REQUEST` without a valid `until` |
-| `GET /api/v1/devices/{id}/waiting` | The device itself only: `{"pushes":n}`, how many pushes to it it has not fetched, without fetching them. A phone still locked after a reboot uses it to say that pushes wait. `403 FORBIDDEN` for web sessions and other devices |
-| `GET /api/v1/events?cursor=` | Changes after the cursor, up to 100 per page; `410 CURSOR_EXPIRED` when too old. Each event has a `type` (`push.created`, `push.updated` or `push.deleted`) and the push's current state; every event of a deleted push says `push.deleted` and carries an empty note with no recipients |
-| `GET /api/v1/live` | Server-sent events: `event: changed` means read `/api/v1/events`. At most 16 streams per user (`429 TOO_MANY_STREAMS`); ends on sign-out, session expiry, or device revocation |
-| `GET /delivery-test` | Browser UI for sending a synthetic Android delivery hint |
-| `GET /delivery-test.js` | Client-side test sender; the endpoint is not sent to or stored by Selfpush |
-| `GET /v1/items/ZGVsaXZlcnktdGVzdC0wMQ` | Fixed synthetic test item, using the public spike token or an active device credential |
-| `GET /healthz` | `200 {"status":"ok"}` when the HTTP process is alive |
-| `GET /readyz` | `200 {"status":"ok"}` when the database connection responds; otherwise `503 {"status":"unavailable"}` |
-| Unimplemented routes, including other `/api/v1/*` paths | `404 {"error":{"code":"NOT_FOUND","message":"Endpoint not available"}}` |
-
-The delivery test token is public and provides no security. The test page sends
-an unencrypted item ID directly from the browser to the HTTPS UnifiedPush
-distributor. It does not create items or send personal content. See the
-[spike instructions](spikes/android-delivery/README.md).
-
-Health routes also accept `HEAD`. Readiness is a database connection probe,
-not a continuous disk-capacity, attachment-integrity, or product-readiness test.
-`app healthcheck` probes local `/readyz` without a proxy or registry access.
-Storage is never served directly over HTTP. Cross-origin form posts are
-rejected with 403 using Go's `http.CrossOriginProtection`.
-
-## Implementation layout
-
-`cmd/server` owns startup, shutdown, and the health-probe command.
-`internal/app` owns validated configuration, SQLite initialization, HTTP
-handlers, accounts, devices, and embedded web assets. `/data/app.db` and `/data/attachments`
-share the persistent volume; settings have a reserved table but no editing API.
-Schema migrations are an ordered list applied in one transaction; unknown future
-versions are refused.
-
-The product scope and remaining work are in [tasks/plan.md](tasks/plan.md)
-and [tasks/todo.md](tasks/todo.md). Apart from the synthetic delivery fixture,
-sign-in, device management, notes, links, and files, the web shell exposes no
-content operations yet. The outbox runs inside the server process and resumes
-pending deliveries after a restart. A sweep in the same process deletes
-expired files, abandoned uploads, and leftover temporary files.
+Contributors and agents: the [reference](docs/reference.md) has every
+setting, route and design detail, and [releasing](docs/releasing.md) explains
+how a release is made.

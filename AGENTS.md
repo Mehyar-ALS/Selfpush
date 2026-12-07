@@ -13,3 +13,8 @@ The server's web UI lives in `internal/app/web/` (Go `html/template` pages, `sty
 ## Files
 
 - Write text files as UTF-8 without a BOM, with LF line endings and a trailing newline.
+
+## Docs
+
+- `README.md`, `docs/operations.md` and release notes are for people: short, plain English (the `orwell-writing` skill), no implementation detail.
+- Put full detail (every setting, route, behavior and design choice) in `docs/reference.md`, and keep it current when the code changes.
