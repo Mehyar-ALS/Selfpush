@@ -30,6 +30,7 @@ chrono = "0.4.45"
 chrono-tz = "0.10.4"
 hyper = { version = "1.13", features = ["server", "http1"] }
 hyper-util = { version = "0.1.21", features = ["server", "http1", "server-graceful", "tokio", "service"] }
+p521 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 
 [profile.release]

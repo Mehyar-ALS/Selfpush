@@ -252,7 +252,7 @@ def oidc_mode(binary, work, log):
     srv.stop()
 
     srv.start()
-    for note, extra in [
+    for i, (note, extra) in enumerate([
         ("other audience", dict(claims={"aud": "someone-else"})),
         ("audience list", dict(claims={"aud": ["selfpush", "x"]})),
         ("expired", dict(claims={"exp": -30})),
@@ -271,9 +271,16 @@ def oidc_mode(binary, work, log):
         ("userinfo no username", dict(userinfo={"preferred_username": None})),
         ("userinfo no groups", dict(userinfo={"groups": None})),
         ("userinfo string group", dict(userinfo={"groups": "selfpush"})),
+        ("es512 signed", dict(es512=True)),
+        ("es512 bad at_hash", dict(es512=True, claims={"at_hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"})),
+        ("signed userinfo", dict(signed="good")),
+        ("forged userinfo", dict(signed="forged")),
         ("rotated key", dict(rotate=True)),
         ("after rotation", dict()),
-    ]:
+    ]):
+        if i and i % 15 == 0:  # stay under the sign-in rate limit
+            srv.stop()
+            srv.start()
         sign_in(Client(trace), ctl("sub-alice", "alice", **extra), note=note)
     srv.stop()
 

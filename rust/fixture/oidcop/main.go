@@ -9,8 +9,10 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -38,6 +40,8 @@ type control struct {
 	Down     bool           `json:"down"`     // every endpoint answers 502
 	HMAC     bool           `json:"hmac"`     // sign with HS256 and the client secret
 	Rotate   bool           `json:"rotate"`   // sign with a new key, published with the old
+	ES512    bool           `json:"es512"`    // sign the ID token with the published P-521 key
+	Signed   string         `json:"signed"`   // UserInfo as a JWT: "good", or "forged" with an unpublished key
 }
 
 type grant struct {
@@ -51,6 +55,7 @@ type op struct {
 	ctl    control
 	keys   []jose.JSONWebKey
 	sign   jose.JSONWebKey
+	p521   jose.JSONWebKey
 	codes  map[string]grant
 	tokens map[string]grant
 }
@@ -61,6 +66,29 @@ func newKey() jose.JSONWebKey {
 		log.Fatal(err)
 	}
 	return jose.JSONWebKey{Key: priv, KeyID: rand.Text(), Algorithm: string(jose.ES256), Use: "sig"}
+}
+
+func newP521() jose.JSONWebKey {
+	priv, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return jose.JSONWebKey{Key: priv, KeyID: rand.Text(), Algorithm: string(jose.ES512), Use: "sig"}
+}
+
+// signJWT signs claims with key and returns the compact form.
+func signJWT(key jose.SigningKey, claims any) string {
+	signer, err := jose.NewSigner(key, (&jose.SignerOptions{}).WithType("JWT"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	payload, _ := json.Marshal(claims)
+	jws, err := signer.Sign(payload)
+	if err != nil {
+		log.Fatal(err)
+	}
+	raw, _ := jws.CompactSerialize()
+	return raw
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -106,11 +134,18 @@ func (o *op) token(w http.ResponseWriter, r *http.Request) {
 	access := rand.Text()
 	o.tokens[access] = g
 	atHash := sha256.Sum256([]byte(access))
+	atHashLen := 16
+	if o.ctl.ES512 {
+		h := sha512.Sum512([]byte(access))
+		atHash = [32]byte{}
+		copy(atHash[:], h[:32])
+		atHashLen = 32
+	}
 	now := time.Now()
 	claims := map[string]any{
 		"iss": o.issuer, "sub": g.sub, "aud": clientID, "iat": now.Unix(),
 		"exp": now.Add(5 * time.Minute).Unix(), "nonce": g.nonce,
-		"at_hash": base64.RawURLEncoding.EncodeToString(atHash[:16]),
+		"at_hash": base64.RawURLEncoding.EncodeToString(atHash[:atHashLen]),
 	}
 	for k, v := range o.ctl.Claims {
 		if v == nil {
@@ -122,19 +157,13 @@ func (o *op) token(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	key := jose.SigningKey{Algorithm: jose.ES256, Key: o.sign}
-	if o.ctl.HMAC {
+	switch {
+	case o.ctl.HMAC:
 		key = jose.SigningKey{Algorithm: jose.HS256, Key: []byte(clientSecret)}
+	case o.ctl.ES512:
+		key = jose.SigningKey{Algorithm: jose.ES512, Key: o.p521}
 	}
-	signer, err := jose.NewSigner(key, (&jose.SignerOptions{}).WithType("JWT"))
-	if err != nil {
-		log.Fatal(err)
-	}
-	payload, _ := json.Marshal(claims)
-	jws, err := signer.Sign(payload)
-	if err != nil {
-		log.Fatal(err)
-	}
-	raw, _ := jws.CompactSerialize()
+	raw := signJWT(key, claims)
 	writeJSON(w, http.StatusOK, map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": 300, "id_token": raw})
 }
 
@@ -154,6 +183,16 @@ func (o *op) userinfo(w http.ResponseWriter, r *http.Request) {
 			info[k] = v
 		}
 	}
+	switch o.ctl.Signed {
+	case "good":
+		w.Header().Set("Content-Type", "application/jwt")
+		io.WriteString(w, signJWT(jose.SigningKey{Algorithm: jose.ES256, Key: o.sign}, info))
+		return
+	case "forged":
+		w.Header().Set("Content-Type", "application/jwt")
+		io.WriteString(w, signJWT(jose.SigningKey{Algorithm: jose.ES256, Key: newKey()}, info))
+		return
+	}
 	writeJSON(w, http.StatusOK, info)
 }
 
@@ -161,7 +200,8 @@ func main() {
 	addr := os.Getenv("OP_ADDR")
 	o := &op{issuer: "http://" + addr, codes: map[string]grant{}, tokens: map[string]grant{}}
 	o.sign = newKey()
-	o.keys = []jose.JSONWebKey{o.sign.Public()}
+	o.p521 = newP521()
+	o.keys = []jose.JSONWebKey{o.sign.Public(), o.p521.Public()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -169,7 +209,7 @@ func main() {
 			"token_endpoint": o.issuer + "/token", "userinfo_endpoint": o.issuer + "/userinfo",
 			"jwks_uri": o.issuer + "/jwks", "response_types_supported": []string{"code"},
 			"subject_types_supported":               []string{"public"},
-			"id_token_signing_alg_values_supported": []string{"ES256", "HS256"},
+			"id_token_signing_alg_values_supported": []string{"ES256", "ES512", "HS256"},
 			"code_challenge_methods_supported":      []string{"S256"},
 		})
 	})

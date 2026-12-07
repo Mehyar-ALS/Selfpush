@@ -222,7 +222,7 @@ impl Oidc {
             return Err(Invalid("ID token nonce mismatch".into()));
         }
         let at_hash = claims.get("at_hash").and_then(Value::as_str).unwrap_or("");
-        if !at_hash.is_empty() && access_token_hash(alg, &access) != at_hash {
+        if !at_hash.is_empty() && access_token_hash(&alg, &access) != at_hash {
             return Err(Invalid(
                 "ID token: access token hash does not match value in ID token".into(),
             ));
@@ -352,46 +352,12 @@ impl Oidc {
     /// go-oidc's `IDTokenVerifier.Verify`: the algorithm, then the signature
     /// with the provider's keys (fetched again when none of them fits), then
     /// the claims.
-    async fn verify_id_token(&self, p: &Provider, raw: &str) -> Result<(Value, Algorithm), String> {
-        let malformed = |e: &str| format!("oidc: malformed jwt: {e}");
+    async fn verify_id_token(&self, p: &Provider, raw: &str) -> Result<(Value, String), String> {
+        let (alg_name, kid) = parse_signed(raw).map_err(|e| format!("oidc: malformed jwt: {e}"))?;
+        self.verify_signature(p, raw, &alg_name, &kid)
+            .await
+            .map_err(|e| format!("failed to verify signature: {e}"))?;
         let parts: Vec<&str> = raw.split('.').collect();
-        if parts.len() != 3 {
-            return Err(malformed(
-                "go-jose/go-jose: compact JWS format must have three parts",
-            ));
-        }
-        let header: Value = URL_SAFE_NO_PAD
-            .decode(parts[0])
-            .map_err(|e| malformed(&e.to_string()))
-            .and_then(|b| serde_json::from_slice(&b).map_err(|e| malformed(&e.to_string())))?;
-        let alg_name = header.get("alg").and_then(Value::as_str).unwrap_or("");
-        if !GO_SIGNING_ALGS.contains(&alg_name) {
-            let expected: Vec<String> = GO_SIGNING_ALGS.iter().map(|a| format!("{a:?}")).collect();
-            return Err(malformed(&format!(
-                "unexpected signature algorithm {alg_name:?}; expected [{}]",
-                expected.join(" ")
-            )));
-        }
-        let kid = header
-            .get("kid")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        // ES512 is allowed but jsonwebtoken cannot verify it: no key fits.
-        let alg: Option<Algorithm> = alg_name.parse().ok();
-        let cached = self.keys.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let fits = |keys: &[Jwk]| alg.is_some_and(|a| verify_with(raw, a, &kid, keys));
-        if !fits(&cached) {
-            let fresh = self.fetch_keys(p).await?;
-            let ok = fits(&fresh);
-            *self.keys.lock().unwrap_or_else(|e| e.into_inner()) = fresh;
-            if !ok {
-                return Err(
-                    "failed to verify signature: failed to verify id token signature".into(),
-                );
-            }
-        }
-        let alg = alg.unwrap_or(Algorithm::ES256);
         let bad_claims = |e: &str| format!("oidc: failed to unmarshal claims: {e}");
         let claims: Value = URL_SAFE_NO_PAD
             .decode(parts[1])
@@ -478,29 +444,78 @@ impl Oidc {
                 goenc::go_time(nbf, 0, false)
             ));
         }
-        Ok((claims, alg))
+        Ok((claims, alg_name.to_string()))
     }
 
+    /// go-oidc's `RemoteKeySet.verify`: the cached keys, then the provider's
+    /// current ones when none of them fits.
+    async fn verify_signature(
+        &self,
+        p: &Provider,
+        raw: &str,
+        alg_name: &str,
+        kid: &str,
+    ) -> Result<(), String> {
+        let alg: Option<Algorithm> = alg_name.parse().ok();
+        let fits = |keys: &[Jwk]| match alg {
+            Some(a) => verify_with(raw, a, kid, keys),
+            None if alg_name == "ES512" => verify_es512(raw, kid, keys),
+            None => false,
+        };
+        let cached = self.keys.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if fits(&cached) {
+            return Ok(());
+        }
+        let fresh = self
+            .fetch_keys(p)
+            .await
+            .map_err(|e| format!("fetching keys {e}"))?;
+        let ok = fits(&fresh);
+        *self.keys.lock().unwrap_or_else(|e| e.into_inner()) = fresh;
+        if ok {
+            Ok(())
+        } else {
+            Err("failed to verify id token signature".into())
+        }
+    }
+
+    /// go-oidc's `RemoteKeySet.updateKeys`.
     async fn fetch_keys(&self, p: &Provider) -> Result<Vec<Jwk>, String> {
-        let resp = self.http.get(&p.jwks_url).send().await.map_err(|e| {
-            format!(
-                "failed to verify signature: fetching keys oidc: get keys failed {}",
-                goenc::go_http_error("GET", &p.jwks_url, &e)
-            )
-        })?;
+        let resp = self
+            .http
+            .get(&p.jwks_url)
+            .header("cache-control", "no-cache")
+            .send()
+            .await
+            .map_err(|e| {
+                format!(
+                    "oidc: get keys failed {}",
+                    goenc::go_http_error("GET", &p.jwks_url, &e)
+                )
+            })?;
         let status = resp.status();
+        let ctype = resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
         let body = resp
             .bytes()
             .await
-            .map_err(|e| format!("failed to verify signature: {e}"))?;
+            .map_err(|e| format!("unable to read response body: {e}"))?;
+        let text = String::from_utf8_lossy(&body);
         if status != reqwest::StatusCode::OK {
-            return Err(format!(
-                "failed to verify signature: fetching keys oidc: get keys failed: {status} {}",
-                String::from_utf8_lossy(&body)
-            ));
+            return Err(format!("oidc: get keys failed: {status} {text}"));
         }
-        let set: JwkSet = serde_json::from_slice(&body)
-            .map_err(|e| format!("failed to verify signature: oidc: failed to decode keys: {e}"))?;
+        let set: JwkSet = serde_json::from_slice(&body).map_err(|e| {
+            let why = if media_type(&ctype) == "application/json" {
+                format!("got Content-Type = application/json, but could not unmarshal as JSON: {e}")
+            } else {
+                format!("expected Content-Type = application/json, got {ctype:?}: {e}")
+            };
+            format!("oidc: failed to decode keys: {why} {text}")
+        })?;
         Ok(set.keys)
     }
 
@@ -531,9 +546,29 @@ impl Oidc {
             .await
             .map_err(|e| goenc::go_http_error("GET", &p.userinfo_url, &e))?;
         let status = resp.status();
-        let body = resp.bytes().await.map_err(|e| e.to_string())?;
+        let ctype = resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        let mut body = resp.bytes().await.map_err(|e| e.to_string())?.to_vec();
         if status != reqwest::StatusCode::OK {
             return Err(format!("{status}: {}", String::from_utf8_lossy(&body)));
+        }
+        // A provider may sign the claims; they are checked with its keys.
+        if media_type(&ctype) == "application/jwt" {
+            let raw = String::from_utf8_lossy(&body).into_owned();
+            let checked = match parse_signed(&raw) {
+                Err(e) => Err(format!("oidc: malformed jwt: {e}")),
+                Ok((alg, kid)) => self.verify_signature(p, &raw, &alg, &kid).await,
+            };
+            checked.map_err(|e| format!("oidc: invalid userinfo jwt signature {e}"))?;
+            body = raw
+                .split('.')
+                .nth(1)
+                .and_then(|b| URL_SAFE_NO_PAD.decode(b).ok())
+                .unwrap_or_default();
         }
         let bad = |e: String| format!("oidc: failed to decode userinfo: {e}");
         let info: Value = serde_json::from_slice(&body).map_err(|e| bad(e.to_string()))?;
@@ -551,6 +586,73 @@ impl Oidc {
 }
 
 /// Tries each key with the token's key ID, or every key when it has none.
+/// go-jose's `ParseSigned` with Go's algorithms: the algorithm and key ID.
+fn parse_signed(raw: &str) -> Result<(String, String), String> {
+    let parts: Vec<&str> = raw.split('.').collect();
+    if parts.len() != 3 {
+        return Err("go-jose/go-jose: compact JWS format must have three parts".into());
+    }
+    let header: Value = URL_SAFE_NO_PAD
+        .decode(parts[0])
+        .map_err(|e| e.to_string())
+        .and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string()))?;
+    let alg = header.get("alg").and_then(Value::as_str).unwrap_or("");
+    if !GO_SIGNING_ALGS.contains(&alg) {
+        let expected: Vec<String> = GO_SIGNING_ALGS.iter().map(|a| format!("{a:?}")).collect();
+        return Err(format!(
+            "unexpected signature algorithm {alg:?}; expected [{}]",
+            expected.join(" ")
+        ));
+    }
+    let kid = header.get("kid").and_then(Value::as_str).unwrap_or("");
+    Ok((alg.to_string(), kid.to_string()))
+}
+
+/// The media type of a Content-Type, lower case, as `mime.ParseMediaType`.
+fn media_type(ctype: &str) -> String {
+    ctype
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase()
+}
+
+/// ES512, which jsonwebtoken cannot verify: P-521 with SHA-512, the
+/// signature as r and s of 66 bytes each.
+fn verify_es512(raw: &str, kid: &str, keys: &[Jwk]) -> bool {
+    use jsonwebtoken::jwk::{AlgorithmParameters, EllipticCurve};
+    use p521::ecdsa::signature::Verifier;
+    use p521::ecdsa::{Signature, VerifyingKey};
+    let Some((input, sig)) = raw.rsplit_once('.') else {
+        return false;
+    };
+    let Some(sig) = URL_SAFE_NO_PAD
+        .decode(sig)
+        .ok()
+        .and_then(|b| Signature::from_slice(&b).ok())
+    else {
+        return false;
+    };
+    let coord = |c: &str| -> Option<Vec<u8>> {
+        let b = URL_SAFE_NO_PAD.decode(c).ok()?;
+        (b.len() <= 66).then(|| [vec![0; 66 - b.len()], b].concat())
+    };
+    keys.iter()
+        .filter(|k| kid.is_empty() || k.common.key_id.as_deref() == Some(kid))
+        .any(|k| match &k.algorithm {
+            AlgorithmParameters::EllipticCurve(ec) if ec.curve == EllipticCurve::P521 => {
+                let (Some(x), Some(y)) = (coord(&ec.x), coord(&ec.y)) else {
+                    return false;
+                };
+                let point = [vec![4], x, y].concat();
+                VerifyingKey::from_sec1_bytes(&point)
+                    .is_ok_and(|vk| vk.verify(input.as_bytes(), &sig).is_ok())
+            }
+            _ => false,
+        })
+}
+
 fn verify_with(raw: &str, alg: Algorithm, kid: &str, keys: &[Jwk]) -> bool {
     let mut v = Validation::new(alg);
     v.validate_exp = false;
@@ -564,7 +666,6 @@ fn verify_with(raw: &str, alg: Algorithm, kid: &str, keys: &[Jwk]) -> bool {
         .any(|key| jsonwebtoken::decode::<Value>(raw, &key, &v).is_ok())
 }
 
-/// The `at_hash` of an access token: the left half of its hash.
 /// A string field of a Go struct: absent or null is empty; any other kind is
 /// encoding/json's type error.
 fn go_string(obj: &Value, field: &str, typ: &str) -> Result<String, String> {
@@ -610,10 +711,11 @@ fn go_json_time(obj: &Value, field: &str) -> Result<Option<i64>, String> {
     }
 }
 
-fn access_token_hash(alg: Algorithm, access: &str) -> String {
+/// The `at_hash` of an access token: the left half of its hash.
+fn access_token_hash(alg: &str, access: &str) -> String {
     let sum: Vec<u8> = match alg {
-        Algorithm::RS384 | Algorithm::ES384 | Algorithm::PS384 => Sha384::digest(access).to_vec(),
-        Algorithm::RS512 | Algorithm::PS512 | Algorithm::EdDSA => Sha512::digest(access).to_vec(),
+        "RS384" | "ES384" | "PS384" => Sha384::digest(access).to_vec(),
+        "RS512" | "ES512" | "PS512" | "EdDSA" => Sha512::digest(access).to_vec(),
         _ => Sha256::digest(access).to_vec(),
     };
     URL_SAFE_NO_PAD.encode(&sum[..sum.len() / 2])
