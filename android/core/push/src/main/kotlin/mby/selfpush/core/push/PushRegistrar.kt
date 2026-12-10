@@ -9,7 +9,7 @@ import javax.inject.Singleton
 import org.unifiedpush.android.connector.UnifiedPush
 import org.unifiedpush.android.connector.data.ResolvedDistributor
 
-/** Which UnifiedPush distributor the app can use, following android-plan.md section 6. */
+/** Which UnifiedPush distributor the app can use. */
 sealed interface DistributorState {
     /** The user already chose a distributor, or exactly one is installed. */
     data class Ready(val packageName: String, val label: String) : DistributorState

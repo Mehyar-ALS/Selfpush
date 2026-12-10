@@ -10,7 +10,8 @@ import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 
 /*
- * One-scan pairing, specified in tasks/t7-e2ee.md ("Pairing protocol").
+ * One-scan pairing; protocol decisions are in docs/adr/0001-e2ee-for-every-account.md
+ * and docs/adr/0002-vouching-for-paired-devices.md.
  *
  * 1. The showing device (D) shows a code: its keys, a nonce and an expiry.
  * 2. The scanning device (S) scans it, checks D's keys against the server's

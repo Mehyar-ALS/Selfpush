@@ -6,7 +6,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 /*
- * Encrypted envelopes, specified in tasks/t7-e2ee.md ("Envelope format").
+ * Encrypted envelopes; protocol decisions are in docs/adr/0001-e2ee-for-every-account.md.
  *
  * The sender encrypts one payload separately to each recipient with HPKE and
  * signs each envelope with its signing key. The routing fields (server,

@@ -24,7 +24,7 @@ interface KeyRegistration {
  * Owns this enrollment's end-to-end keys: makes them once, keeps the private
  * half sealed on the phone, and registers the public half with the server.
  * Keys are never replaced under a device ID; a phone that loses them must be
- * removed and enrolled again (see tasks/t7-e2ee.md).
+ * removed and enrolled again.
  */
 @Singleton
 class DeviceKeysRepository @Inject internal constructor(

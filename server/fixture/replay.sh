@@ -9,8 +9,8 @@ case_root="$work/rust"
 mkdir "$case_root"
 cases="$case_root/app-cases"
 cp -R "$server/cases" "$cases"
-# The admin page shows APP_DATA_DIR. Check the exact path used by this run.
-recorded_dir=/home/mehyar/code/Selfpush/data
+# The admin page shows APP_DATA_DIR. Replace recorded fixture paths with this run's path.
+recorded_dir=/data/synthetic
 sed -i "s|<dd>$recorded_dir</dd>|<dd>$work/data</dd>|g" "$cases"/http/*.body
 ln -s "$server" server
 if rust-anything app replay . --build server/fixture/run.sh "$@"; then

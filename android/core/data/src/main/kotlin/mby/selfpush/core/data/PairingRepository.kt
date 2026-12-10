@@ -101,7 +101,7 @@ fun interface JoinedDeviceNotifier {
  * Pairs this device with the account's other devices and keeps their accepted
  * keys. The server's roster only finds candidates; a device is accepted after
  * a one-scan pairing and the user's word comparison, or when a device already
- * accepted here vouches for it (see tasks/t7-e2ee.md and docs/adr/0002).
+ * accepted here vouches for it (see docs/adr/0002-vouching-for-paired-devices.md).
  */
 @Singleton
 class PairingRepository @Inject internal constructor(

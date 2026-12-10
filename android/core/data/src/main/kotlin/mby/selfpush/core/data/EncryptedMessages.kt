@@ -35,7 +35,7 @@ interface EnvelopeReceiver {
 
 /**
  * Sends and receives end-to-end encrypted envelopes between paired devices
- * (tasks/t7-e2ee.md, "Envelope format"). For now it carries test messages,
+ * (see docs/adr/0001-e2ee-for-every-account.md). For now it carries test messages,
  * which prove the path before notifications and SMS use it.
  */
 @Singleton

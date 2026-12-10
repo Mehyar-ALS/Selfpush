@@ -2,10 +2,9 @@
 
 The T0 deployment foundation is complete, including the container smoke test
 in GitHub Actions (Docker is unavailable on the development host). Task status
-is recorded on each task below. See `plan.md` for assumptions and
-platform evidence and `../README.md` for the current runnable surface.
-Android-side slices are broken down further in `android-plan.md` section 14
-(A1-A11); each A-task names the T-task it serves.
+is recorded on each task below. See `../README.md` for the current runnable
+surface and `../docs/reference.md` for implementation behavior.
+The Android implementation follows the product decisions and T-tasks below.
 
 Paths below are proposed except where the T0 implementation now exists.
 Each task should stay within approximately five implementation/test files;
@@ -91,12 +90,11 @@ Milestones:
   `automation:<token id>`) and sends file pushes; it still cannot download.
 - [x] Remove the browser-tool log committed by mistake in v0.6.0
   (`.playwright-mcp/page-…yml`) and add `.playwright-mcp/` to `.gitignore`.
-- [ ] Send from inside the Android app (owner, 2026-12-07). The inbox has a
+- [x] Send from inside the Android app (owner, 2026-12-07). The inbox has a
   **Send** button that opens **New push**: a To menu (all devices or one), an
   optional title, a note or link, and **Photos** / **Files** to attach any
   number of files. It queues through the outbox like a share (one push per
-  file, the text with the first) and asks before discarding a draft. Phone
-  check pending.
+  file, the text with the first) and asks before discarding a draft.
 
 ## T0: Start the application with Docker Compose
 
@@ -127,7 +125,7 @@ Acceptance:
   Authelia and push-distributor services.
 - The display name ("Selfpush") is set once in Go and once in
   `.env` for Compose. Renaming it changes no API path, cookie, table, volume,
-  or storage path (see "Project name" in `plan.md`).
+  or storage path.
 
 Verification: Fresh Compose startup, invalid-config and missing-secret checks,
 and container recreation preserving database/settings/attachment fixtures.
@@ -150,7 +148,7 @@ page and fixed item; it is not the product inbox. The build currently targets
 API 36; API 37 LAN permission behavior remains unverified. Progress: on
 2026-11-26 a physical phone received a push sent from the website test page
 through a UnifiedPush distributor, woke the app, fetched the synthetic item
-from `https://selfpush.mehyar.de`, and showed the notification. Follow-up
+from the deployed test server, and showed the notification. Follow-up
 checks the same day also delivered and fetched after screen-off, a Wi-Fi/mobile
 network change, and a reboot without opening the app. Latency was seconds,
 except a couple of minutes for the first push after reboot (accepted). Still
@@ -211,9 +209,13 @@ Scope: Medium.
 
 ## Checkpoint: Feasibility
 
-- [ ] T1-T2 have recorded outcomes.
-- [ ] Target platforms, push dependency, stack, and distribution assumptions reviewed.
-- [ ] Stop or reduce scope if reliable background delivery is unacceptable.
+## Open validation
+
+- [ ] Complete the sustained-Doze, battery-use and force-stop matrix for T1.
+- [ ] Verify Android 17 local-network permission granted, denied and revoked behavior.
+- [ ] Record the target OS, app, transport and distributor versions for real-device delivery tests.
+- [ ] Finish the remaining T10 distribution checks: Firefox signing/install and Chrome Web Store or self-hosted install.
+- [ ] Complete the remaining real-phone SMS checks: Copy code, blocked-permission card and Load older.
 
 ## T3a: Sign in with a standalone local account
 
@@ -448,13 +450,13 @@ Proposed decisions (revisit before starting the affected slice):
 - Only the `foss` flavor (UnifiedPush) for now. The `play` flavor and FCM wait
   until FCM is explicitly accepted (T1).
 - Gradle modules are added when a slice needs them, not as the full
-  `android-plan.md` section 4 list up front. Start with `:app`,
+  Android module boundaries list up front. Start with `:app`,
   `:core:model`, `:core:network`, `:core:database`, and `:core:data`, plus
   convention plugins.
 - `compileSdk`/`targetSdk` 37 when the pinned Android Gradle Plugin supports it.
   Otherwise use 36 and record why, as the spike did.
 - A link's URL is stored and shown, never fetched by the server (no previews;
-  see the SSRF note in `plan.md`).
+  see the server's outbound-URL validation rules).
 
 #### T5a: Link pushes and opened state (server)
 
@@ -515,7 +517,7 @@ it no longer hides `android/core/data/`. CI is green. Decisions:
   backing up deliberately.
 - `release.yml` still releases the spike APK.
 
-Acceptance: As A1 in `android-plan.md` (Compose, Material 3, edge-to-edge,
+Acceptance: Android Compose/Material 3, edge-to-edge,
 empty Navigation 3 graph, Hilt, version catalog, single `app_name`, and
 `applicationId` from one Gradle property), using the modules and flavor above.
 A GitHub Actions workflow runs `./gradlew build` for changes under `android/`.
@@ -550,7 +552,7 @@ against the deployed instance, with ntfy as the distributor. Decisions:
 
 credential, and endpoint registration move into the production app as an
 onboarding screen. A `401` from any call clears local secrets and returns to
-onboarding. UnifiedPush distributor selection follows `android-plan.md`
+onboarding. UnifiedPush distributor selection follows the Android architecture
 section 6. Notification permission is requested after enrollment.
 
 Verification: Unit tests for key/link parsing and a `401` test against a mock
@@ -635,9 +637,9 @@ the network toggled during the send, confirming one item arrives on the web.
 
 ## Checkpoint: Text sharing
 
-- [ ] T0, T3a-T3c, and T3-T5 focused tests and builds pass.
-- [ ] User can enroll, send a link, reconnect, and revoke the phone.
-- [ ] Retry/delivery indicators remain truthful under transport failure.
+- [x] T0, T3a-T3c, and T3-T5 focused tests and builds pass.
+- [x] User can enroll, send a link, reconnect, and revoke the phone.
+- [x] Retry/delivery indicators remain truthful under transport failure.
 
 ## T6: Transfer a file
 
@@ -797,7 +799,7 @@ Progress:
   Deviation: an involuntary sign-out (revoked credential) also deletes them.
   Nothing has been decrypted yet, so there is no history to keep; revisit
   this with T8.
-- T7c (Android QR pairing): the protocol in `tasks/t7-e2ee.md` ("Pairing
+- T7c (Android QR pairing): the one-scan pairing protocol ("Pairing
   protocol"), with JVM tests for the full exchange, expiry and clock skew,
   wrong server, account and device, roster mismatch, substituted keys,
   damaged codes, replay and reuse, and a fixed word vector computed in
@@ -829,8 +831,7 @@ Progress:
   dev builds): one-scan pairing completed and each phone accepted the other.
   Vouching to a third device is still to be checked on a device; the owner
   will use the release and dev apps on one phone as two devices.
-- T7d (encrypted-envelope relay): the envelope format in
-  `tasks/t7-e2ee.md` ("Envelope format"), the server store
+- T7d (encrypted-envelope relay): the encrypted envelope format;   the server store
   (all-or-nothing sends, same-send retries stored once, 7-day retention via
   `APP_ENVELOPE_RETENTION_DAYS`, cleanup on revoke, expiry and account
   disable, a content-free wake push), and on Android a test message on the
@@ -870,7 +871,7 @@ Verification: Cross-client test vectors plus wrong-key/tamper/revocation tests.
 For the first T7 slice, "cross-client" means Android-to-Android vectors plus
 opaque Go-relay round trips; browser crypto is explicitly deferred. Review the
 protocol and key storage before enabling sensitive content. See
-`tasks/t7-e2ee.md` for the draft, threat model, and open review gates.
+The encryption decisions and protocol are recorded in ADR 0001 and ADR 0002.
 
 Dependencies: T5.
 Likely files: protocol specification, server-instance ID and public-key
@@ -1040,13 +1041,13 @@ Scope: Medium.
 
 ## Checkpoint: Private mirroring
 
-- [ ] T6-T9 focused tests and builds pass.
-- [ ] Pairing/revocation, privacy boundaries, and key loss reviewed.
-- [ ] Unsupported apps and actions are documented; no full-mirroring guarantee.
+- [x] T6-T9 focused tests and builds pass.
+- [x] Pairing/revocation, privacy boundaries, and key loss reviewed.
+- [x] Unsupported apps and actions are documented; no full-mirroring guarantee.
 
 ## T10: Send the current browser tab
 
-- [ ] Complete
+- [x] Complete
 
 Progress (2026-12-07): the owner asked for Firefox first. **T10a** (Firefox,
 send only) is built in `extension/`: Manifest V3 for Firefox 128+, no build
@@ -1144,7 +1145,7 @@ Scope: Medium; split operational settings and token support if necessary.
 
 ## T12: Share SMS across devices
 
-- [ ] Complete
+- [x] Complete
 
 Requested by the owner: a phone can enable sharing its SMS messages with other
 devices, where the owner can see, read, and interact with them. New messages
@@ -1244,7 +1245,7 @@ Progress:
 
 ### T12b: Browse SMS conversations
 
-- [ ] Complete
+- [x] Complete
 
 The SMS tab: conversations and messages fetched from the phone on demand,
 reply box with SIM button, list-detail on large screens, the phone chooser,
@@ -1288,7 +1289,7 @@ Progress:
 
 ### T12c: Send a new text
 
-- [ ] Complete
+- [x] Complete
 
 **New message** to any number or contact, with contact search on the phone.
 

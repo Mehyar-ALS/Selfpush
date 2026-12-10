@@ -157,7 +157,7 @@
         </div>
         <div>
           <dt>Data folder</dt>
-          <dd>/home/mehyar/code/Selfpush/data</dd>
+          <dd>/data/synthetic</dd>
           <dd class="setting-source"><code>APP_DATA_DIR</code></dd>
         </div>
       </dl>

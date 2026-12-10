@@ -665,8 +665,8 @@ share the persistent volume; settings have a reserved table but no editing API.
 Schema migrations are an ordered list applied in one transaction; unknown future
 versions are refused.
 
-The product scope and remaining work are in [tasks/plan.md](../tasks/plan.md)
-and [tasks/todo.md](../tasks/todo.md). Apart from the synthetic delivery fixture,
+The product scope and remaining work are in [tasks/todo.md](../tasks/todo.md).
+Apart from the synthetic delivery fixture,
 sign-in, device management, notes, links, and files, the web shell exposes no
 content operations yet. The outbox runs inside the server process and resumes
 pending deliveries after a restart. A sweep in the same process deletes

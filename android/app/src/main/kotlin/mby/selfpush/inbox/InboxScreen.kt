@@ -106,7 +106,7 @@ fun InboxScreen(
         onPauseOrDispose { }
     }
 
-    // Asked in context, right after the first enrollment (android-plan.md section 7).
+    // Asked in context, right after the first enrollment.
     LaunchedEffect(requestNotifications) {
         if (requestNotifications) {
             onNotificationsRequested()
