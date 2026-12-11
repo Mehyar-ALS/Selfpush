@@ -68,7 +68,7 @@ To update, install the file from the newest release.
 
 ## Install the Chrome extension
 
-Works in Chrome 121 or newer, Edge and Brave.
+Works in Chrome 137 or newer, Edge and Brave.
 
 1. Download `selfpush-chrome.zip` with the **Chrome** button above. Unzip it
    into a folder you keep. The browser loads the extension from that folder.
@@ -87,8 +87,17 @@ the extension.
 - **Browser**: click the toolbar button to send the page, or right-click a
   link or selected text. Pushes sent to the browser show as notifications,
   and links open in a new tab.
+- **Texts in the browser**: in the extension's settings, choose **Pair with a
+  phone** and scan the code with the phone. When the phone shares its texts,
+  new texts show as notifications, and **Texts** in the toolbar popup lets you
+  read and send them. The browser can also show the phone's notifications.
 - **Scripts**: create a token on the website's **Automation** page and send
   with `curl`. The page shows an example.
+
+## Compare alternatives
+
+See the [feature comparison](docs/comparison.md) for how Selfpush compares with
+other Pushbullet alternatives.
 
 ## Build from source
 
