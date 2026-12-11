@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clip, isWebAddress, linkPush, MAX_BODY, MAX_TITLE, selectionPush } from "../lib/push.js";
+import { clip, isWebAddress, linkPush, MAX_BODY, MAX_TITLE, notePush, selectionPush } from "../lib/push.js";
 
 test("only web pages are links", () => {
   assert.ok(isWebAddress("https://example.com/a?b=1"));
@@ -9,6 +9,15 @@ test("only web pages are links", () => {
     assert.equal(isWebAddress(url), false, url);
   }
   assert.equal(isWebAddress("https://example.com/" + "a".repeat(2048)), false);
+});
+
+test("a note needs text and is clipped to the server limits", () => {
+  assert.equal(notePush({ title: "T", note: "  " }, "all"), null);
+  assert.deepEqual(notePush({ title: " T ", note: "hello" }, "d1"), { type: "note", title: "T", body: "hello", device_ids: ["d1"] });
+  const long = notePush({ title: "x".repeat(MAX_TITLE + 5), note: "y".repeat(MAX_BODY + 5) }, "all");
+  assert.equal(Array.from(long.title).length, MAX_TITLE);
+  assert.equal(Array.from(long.body).length, MAX_BODY);
+  assert.equal(long.all_devices, true);
 });
 
 test("a page becomes a link to every device, or to one", () => {

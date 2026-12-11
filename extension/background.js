@@ -5,6 +5,8 @@
 import { ext } from "./lib/browser.js";
 import { ApiError, client, errorMessage } from "./lib/api.js";
 import { connection, forget, sendPush } from "./lib/connection.js";
+import { e2ee } from "./lib/device.js";
+import { SESSION, droppedPayload, handlePayload, joinedNote, pageRequest } from "./lib/phones.js";
 import { isWebAddress, linkPush, selectionPush } from "./lib/push.js";
 import { eventStreamParser, notificationFor, receivePrefs, sync } from "./lib/receive.js";
 
@@ -76,7 +78,7 @@ const RETRY_MS = 5000;
 let syncing = null;
 let again = false;
 
-/** Fetches and shows new pushes, one run at a time; a request during a run starts one more. */
+/** Fetches and shows new pushes and phone messages, one run at a time; a request during a run starts one more. */
 function receive() {
   if (syncing) {
     again = true;
@@ -94,12 +96,139 @@ function receive() {
         // Offline or a server error: the next hint or alarm tries again.
         return;
       }
+      await receiveFromPhones();
     } while (again);
   })().finally(() => {
     syncing = null;
   });
   return syncing;
 }
+
+/** Sends queued messages to paired phones and handles theirs. Does nothing until this browser is paired. */
+async function receiveFromPhones() {
+  const device = e2ee(ext);
+  const names = new Map();
+  try {
+    await device.receive({
+      handle: async (from, fromName, type, body) => {
+        names.set(from, fromName);
+        await present(await handlePayload(ext, device, from, fromName, type, body));
+      },
+      joined: (name, by) => present({ notes: [joinedNote(name, by)] }).catch(() => {}),
+      failed: (item, code) => present(droppedPayload(item, code, (id) => names.get(id) ?? "your phone")).catch(() => {}),
+    });
+  } catch (error) {
+    // Offline, or this browser's keys need the user: the options page says so.
+    if (!(error instanceof ApiError)) console.warn("Selfpush could not receive from paired devices:", error.message);
+  }
+}
+
+// Firefox shows no buttons or second line on notifications.
+const RICH_NOTIFICATIONS = typeof ext.runtime.getBrowserInfo !== "function";
+
+/** Shows notifications, closes others, and tells open extension pages what changed. */
+async function present({ notes = [], clears = [], events = [] }) {
+  for (const id of clears) {
+    await forgetAlert(id);
+    await ext.notifications.clear(id);
+  }
+  for (const note of notes) await notify(note);
+  for (const event of events) ext.runtime.sendMessage({ from: "background", ...event }).catch(() => {});
+}
+
+async function notify(note) {
+  const buttons = RICH_NOTIFICATIONS ? note.buttons ?? [] : [];
+  const click = RICH_NOTIFICATIONS ? note.click : note.clickWithoutButtons ?? note.click;
+  const alerts = (await ext.storage.session.get(SESSION.ALERTS))[SESSION.ALERTS] ?? {};
+  alerts[note.id] = { click: click ?? null, buttons: buttons.map((b) => b.act) };
+  await ext.storage.session.set({ [SESSION.ALERTS]: alerts });
+  const options = {
+    type: "basic",
+    iconUrl: ext.runtime.getURL("icons/icon-128.png"),
+    title: note.title,
+    message: note.message,
+  };
+  if (RICH_NOTIFICATIONS) {
+    if (note.context) options.contextMessage = note.context;
+    if (buttons.length) options.buttons = buttons.map((b) => ({ title: b.title }));
+  } else if (note.context) {
+    options.message = note.message + "\n" + note.context;
+  }
+  await ext.notifications.create(note.id, options);
+}
+
+async function forgetAlert(id) {
+  const alerts = (await ext.storage.session.get(SESSION.ALERTS))[SESSION.ALERTS] ?? {};
+  const alert = alerts[id];
+  if (alert) {
+    delete alerts[id];
+    await ext.storage.session.set({ [SESSION.ALERTS]: alerts });
+  }
+  return alert ?? null;
+}
+
+/** Does what a notification click or button stands for: copy a code, open a page, or act on a phone. */
+async function perform(act) {
+  if (!act) return;
+  if (act.copy) {
+    try {
+      await copy(act.copy);
+      await flag("✓", "Code " + act.copy + " copied.");
+    } catch {
+      await flag("!", "The code could not be copied. It is " + act.copy + ".");
+    }
+  } else if (act.open) {
+    const tab = await ext.tabs.create({ url: ext.runtime.getURL(act.open), active: true });
+    await ext.windows.update(tab.windowId, { focused: true });
+  } else if (act.action) {
+    await pageRequest(ext, e2ee(ext), { op: "act", ...act.action });
+    receive();
+  }
+}
+
+/**
+ * Puts [text] on the clipboard. Chrome's service worker has no page, so an
+ * offscreen document copies there; Firefox's background page copies itself.
+ */
+async function copy(text) {
+  if (!ext.offscreen) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const url = "offscreen.html";
+  const open = await ext.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] });
+  if (open.length === 0) {
+    await ext.offscreen.createDocument({ url, reasons: ["CLIPBOARD"], justification: "Copy a one-time code from a text." });
+  }
+  try {
+    const copied = await ext.runtime.sendMessage({ to: "offscreen", copy: text });
+    if (copied !== true) throw new Error("Not copied");
+  } finally {
+    await ext.offscreen.closeDocument().catch(() => {});
+  }
+}
+
+ext.notifications.onButtonClicked?.addListener(async (id, index) => {
+  const alert = await forgetAlert(id);
+  ext.notifications.clear(id);
+  await perform(alert?.buttons[index]);
+});
+
+ext.notifications.onClosed.addListener((id) => {
+  forgetAlert(id);
+});
+
+// Requests from the texts and notifications pages.
+ext.runtime.onMessage.addListener((message, _sender, reply) => {
+  if (message?.to !== "background") return false;
+  (async () => {
+    const out = await pageRequest(ext, e2ee(ext), message);
+    if (out.clears) await present({ clears: out.clears });
+    if (out.queued) receive();
+    return out.answer;
+  })().then(reply, (error) => reply({ error: error.message }));
+  return true;
+});
 
 /** What a click on each notification opens, kept while the browser runs. */
 const CLICKS = "clicks";
@@ -126,6 +255,12 @@ async function show(push, server) {
 }
 
 ext.notifications.onClicked.addListener(async (id) => {
+  const alert = await forgetAlert(id);
+  if (alert) {
+    ext.notifications.clear(id);
+    await perform(alert.click);
+    return;
+  }
   const clicks = (await ext.storage.session.get(CLICKS))[CLICKS] ?? {};
   const click = clicks[id];
   ext.notifications.clear(id);

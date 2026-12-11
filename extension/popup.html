@@ -16,18 +16,28 @@
     </section>
 
     <form id="send-form" hidden aria-labelledby="send-heading">
-      <h1 id="send-heading">Send this page</h1>
-      <div class="page-card">
+      <h1 id="send-heading">Send to your devices</h1>
+      <fieldset class="choice">
+        <legend>Send</legend>
+        <span><input type="radio" id="kind-page" name="kind" value="page" checked><label for="kind-page">This page</label></span>
+        <span><input type="radio" id="kind-note" name="kind" value="note"><label for="kind-note">A note</label></span>
+      </fieldset>
+      <div class="page-card" id="page-card">
         <strong id="page-title"></strong>
         <span id="page-url"></span>
+      </div>
+      <div id="note-title" hidden>
+        <label for="title">Title (optional)</label>
+        <input type="text" id="title" name="title" maxlength="200" autocomplete="off">
       </div>
       <label for="target">To</label>
       <select id="target" name="target">
         <option value="all">All devices</option>
       </select>
-      <label for="note">Note (optional)</label>
+      <label for="note" id="note-label">Note (optional)</label>
       <textarea id="note" name="note" rows="2" maxlength="10000"></textarea>
       <div class="actions">
+        <button type="button" class="secondary" id="files">Send files…</button>
         <button type="submit" id="send">Send</button>
       </div>
     </form>
@@ -36,7 +46,11 @@
 
     <div class="footer" id="footer" hidden>
       <span id="account"></span>
-      <a href="options.html" id="settings-link" target="_blank">Settings</a>
+      <span>
+        <a href="texts.html" id="texts-link" target="_blank" hidden>Texts</a>
+        <a href="notifications.html" id="mirror-link" target="_blank" hidden>Phone notifications</a>
+        <a href="options.html" id="settings-link" target="_blank">Settings</a>
+      </span>
     </div>
   </main>
 </body>

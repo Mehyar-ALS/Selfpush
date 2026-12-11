@@ -524,19 +524,35 @@ push endpoint until the network passes the check.
 ### Browser extension (Firefox and Chrome)
 
 `extension/` is one Manifest V3 extension for Firefox 140 or newer (142 on Android) and Chrome
-121 or newer (also Chromium, Edge and Brave). It joins the account as a
-device, sends from the browser and receives pushes sent to it. Firefox runs
+137 or newer (also Chromium, Edge and Brave). It joins the account as a
+device, sends from the browser and receives pushes sent to it. After pairing
+with a phone, it also reads and sends that phone's texts and shows its
+mirrored notifications ([ADR 0003](adr/0003-browser-extension-as-a-paired-device.md)).
+Firefox runs
 `background.js` as an event page (`background.scripts`) and Chrome as a
 module service worker (`background.service_worker`); each ignores the other
-key, so `web-ext lint` reports one expected warning about `service_worker`. It has no build
+key, so `web-ext lint` reports one expected warning about `service_worker`,
+and one about `offscreen`, which the Firefox package leaves out. It has no build
 step or dependencies: Firefox loads the files as they are.
 
 - **Connect**: on the website, **Devices** → **Add a device**, then paste the
   key (and the server address) or the **Open in the Selfpush app** link into
   the extension's settings page. Firefox asks once for access to that server;
   it is the only site the extension reads or writes.
-- **Send**: the toolbar button sends the current page as a link, with an
-  optional note, to all devices or one. The right-click menu sends a page, a
+- **Send**: the toolbar popup sends **This page** (the current page as a link)
+  or **A note** (an optional title and a note), to all devices or one. On a
+  browser page, such as the new tab page, only **A note** is available.
+  **Send files…** opens `send.html` in a tab, because Firefox closes the popup
+  when a file picker opens. That page sends files (chosen, or dropped anywhere
+  on the page), a note, or both. Each file is its own file push, as from the
+  Android app; the title and note go with the first file. Each file goes
+  through the upload steps (reserve, `PUT` the bytes, confirm the SHA-256) and
+  then a `"type":"file"` push. The browser reads each file into memory to hash
+  it, so a file that does not fit fails with "The browser could not read this
+  file". When the server answers `RATE_LIMITED`, the page waits 2 seconds and
+  tries again, up to 5 times, with the same idempotency key. After a failure,
+  the page keeps only the files that were not sent. The tab asks before it
+  closes during a send. The right-click menu sends a page, a
   link, or selected text (as a note ending with the page address) to all
   devices; the outcome shows as ✓ or ! on the toolbar button.
 - **Receive**: pushes sent to the browser (to it, or to all devices) show as
@@ -549,10 +565,50 @@ step or dependencies: Firefox loads the files as they are.
   Pushes sent while the browser was closed show when it starts again.
 - **Disconnect** on the settings page removes the browser from the account.
   A browser revoked on the website forgets its credential at its next send.
+  Disconnecting also deletes the browser's keys, its pairings and the texts
+  it holds.
+- **Pair with a phone**: under **Your phones** on the settings page, choose
+  **Pair with a phone**. On the phone, open **Your devices** → **Scan a code**
+  and scan the code. Both show six words; if they match, choose **Same words on both
+  devices**. The code expires after a few minutes, and the page checks for the
+  phone every 2 seconds. Devices that a paired device vouches for (ADR 0002)
+  are accepted without pairing, and the browser shows a notification for each.
+  **Forget** removes one device's pairing; a device whose keys changed must be
+  forgotten and paired again.
+- **Texts**: when a paired phone turns on **Share SMS with my other phones**,
+  each new text shows as a notification with **Reply** and, when the text
+  holds a one-time code, **Copy code**. Firefox shows no buttons, so a click
+  copies the code, or opens the conversation when there is none. The popup
+  then shows **Texts**, which opens `texts.html`: the phone's conversations,
+  a search for contacts, a conversation's messages with **Show older messages**,
+  and a form to send a text (with a SIM choice on dual-SIM phones). The page
+  asks the phone for each list and waits up to 2 minutes for the answer.
+  When a text fails, a notification says why.
+- **Phone notifications**: with **Show notifications from my
+  phones** turned on in the settings, notifications that a paired phone
+  mirrors show in the browser with the phone's actions (at most two buttons,
+  plus **Dismiss**). The popup then shows **Phone notifications**, which opens
+  `notifications.html`: every live mirrored notification, with all its
+  actions, reply fields for actions that take text, and **Dismiss**.
+  Turning the setting off closes them.
+
+Texts and mirrored notifications travel as end-to-end encrypted envelopes
+(`/api/v1/crypto/*`). The browser reads its envelopes after each push sync,
+so they arrive as fast as pushes. They stay in `storage.session`, which the
+browser keeps in memory only: closing the browser forgets them, and the
+texts page shows only texts from the last 24 hours (at most 200). The private
+keys are non-extractable WebCrypto keys in IndexedDB; the pairings, the
+outgoing queue and the sharing phones' SIMs are in `storage.local` under
+`e2ee`. Pages ask the background page through `runtime.sendMessage` with
+`{to: "background", op}`: `sharing` (the sharing phones and the mirror
+setting), `query`, `send`, `act`, `mirror` and `sync`. The background page
+tells open pages of each change with `{from: "background", type}`.
 
 Other permissions: `storage`, `contextMenus`, `activeTab` (the popup reads
-only the tab it was opened on), `notifications` and `alarms` (the 30-second
-check). The credential is a device token, as on a
+only the tab it was opened on), `notifications`, `alarms` (the 30-second
+check), `clipboardWrite` (**Copy code**) and, on Chrome only, `offscreen`: a
+service worker cannot reach the clipboard, so a hidden page copies the code
+and closes. The credential is a device token, as on a
 phone; the extension never sees a password. Requests from the extension carry
 its own `moz-extension://` origin, so the server skips its cross-origin check
 for requests with an `Authorization` header and for the key exchange; pages
@@ -567,7 +623,8 @@ node --test test/     # unit tests (Node 22 or newer)
 the file to upload to addons.mozilla.org for signing (unlisted: Mozilla signs
 it and the signed `.xpi` is attached to the release), and
 `dist/selfpush-chrome.zip`, the release's Chrome download, without the
-Firefox-only manifest keys.
+Firefox-only manifest keys. The Firefox package leaves out the `offscreen`
+permission and `offscreen.html`.
 
 For development, load the folder itself: in Firefox open
 `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** →
@@ -597,7 +654,7 @@ For development, load the folder itself: in Firefox open
 | `PUT /api/v1/devices/{id}/color` | Any of the user's devices or a web session: `{"color":"red"}`, one of `emerald`, `blue`, `purple`, `pink`, `red`, `orange`, `gold`, `teal`, `slate` → `204`; device lists then carry it as `color`, which is left out until one is set; `400 INVALID_COLOR`, `404 NOT_FOUND` |
 | `PUT /api/v1/devices/{id}/settings` | The device itself only: reports `{"mirror","mirror_apps","receive_mirrored","share_sms"}` for the Devices tab → `204`. `400 INVALID_SETTINGS` when a field is missing or wrong, `403 FORBIDDEN` for web sessions and other devices. `GET /api/v1/devices` then includes `settings` |
 | `PUT`, `DELETE /api/v1/devices/{id}/push-endpoint` | Device credential only, for its own device: `{"endpoint":"https://…"}` → `204`; `400 INVALID_PUSH_ENDPOINT`, `403 FORBIDDEN` |
-| `PUT /api/v1/devices/{id}/crypto-keys` | Device bearer credential only, for its own device: `{"encryption_public_key":"…","signing_public_key":"…"}` with two raw 32-byte keys in unpadded base64url → `204`; same-key retries succeed; `400 INVALID_REQUEST`/`INVALID_PUBLIC_KEY`, `401 UNAUTHENTICATED`/`DEVICE_REVOKED`, `403 ACCOUNT_DISABLED`/`FORBIDDEN`, `404 NOT_FOUND`, `409 CRYPTO_KEYS_ALREADY_REGISTERED`/`CRYPTO_KEY_IN_USE`. The Android app is the only supported client; the server does not detect client platform |
+| `PUT /api/v1/devices/{id}/crypto-keys` | Device bearer credential only, for its own device: `{"encryption_public_key":"…","signing_public_key":"…"}` with two raw 32-byte keys in unpadded base64url → `204`; same-key retries succeed; `400 INVALID_REQUEST`/`INVALID_PUBLIC_KEY`, `401 UNAUTHENTICATED`/`DEVICE_REVOKED`, `403 ACCOUNT_DISABLED`/`FORBIDDEN`, `404 NOT_FOUND`, `409 CRYPTO_KEYS_ALREADY_REGISTERED`/`CRYPTO_KEY_IN_USE`. The Android app and the browser extension are the supported clients; the server does not detect client platform |
 | `GET /api/v1/crypto/roster` | Device bearer credential only. Works for every account; each account sees only its own devices. Returns `server_instance_id` and all active devices in `devices[]`; registered keys and IDs (`encryption_public_key`, `encryption_key_id`, `signing_public_key`, `signing_key_id`) appear when present, and `vouches[]` lists other devices' vouches for each (`by`, `signature`). `crypto_ready` means keys are registered, not that a device is trusted; trust requires QR pairing or a vouch the client checks. `401 UNAUTHENTICATED`/`DEVICE_REVOKED`, `403 ACCOUNT_DISABLED`/`FORBIDDEN` |
 | `PUT /api/v1/crypto/vouches/{id}` | Device bearer credential only: the device's vouch for another active device of the account, `{"signature":"…"}` (64 bytes, unpadded base64url) → `204`; storing again replaces it. Both devices need registered keys. The server does not check the signature. Revoking either device deletes the vouch. `400 INVALID_REQUEST`/`INVALID_SIGNATURE`, `404 NOT_FOUND`, `409 CRYPTO_NOT_READY` |
 | `POST /api/v1/crypto/pairing-messages` | Device bearer credential only: `{"to":"dev_…","body":"…"}` with an opaque body of 1 to 2,048 bytes in unpadded base64url, for another active device of the account → `204`. Messages expire after 10 minutes; at most 8 wait per device. `400 INVALID_REQUEST`, `404 NOT_FOUND`, `429 PAIRING_MAILBOX_FULL` |

@@ -2,11 +2,14 @@
 // [ext] is the WebExtension `browser` object, passed in so tests can fake it.
 
 import { ApiError, client } from "./api.js";
+import { indexedDbKeystore } from "./e2ee/keystore.js";
 
 const KEY = "connection";
 const TARGET = "target";
 /** What lib/receive.js keeps: where it is in the event feed and what it showed. */
 const RECEIVING = ["cursor", "seen"];
+/** What lib/device.js keeps: paired devices, queued envelopes and shared phones. */
+const ENCRYPTION = "e2ee";
 
 /** { server, token, deviceId, deviceName, username }, or null when not connected. */
 export async function connection(ext) {
@@ -21,9 +24,15 @@ export async function saveConnection(ext, value) {
   await ext.storage.local.set({ [KEY]: value });
 }
 
-/** Forgets the credential and the site access that came with it. */
+/**
+ * Forgets the credential, the site access that came with it, and this
+ * browser's encryption keys and pairings: the server drops the device's keys
+ * with it, so they can't be used again.
+ */
 export async function forget(ext, server) {
-  await ext.storage.local.remove([KEY, TARGET, ...RECEIVING]);
+  await ext.storage.local.remove([KEY, TARGET, ENCRYPTION, ...RECEIVING]);
+  if (typeof indexedDB !== "undefined") await indexedDbKeystore.clear().catch(() => {});
+  if (ext.storage.session) await ext.storage.session.remove(["texts", "mirrored", "alerts"]).catch(() => {});
   if (server) await ext.permissions.remove({ origins: [server + "/*"] }).catch(() => {});
 }
 

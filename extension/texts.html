@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Texts · Selfpush</title>
+  <link rel="stylesheet" href="extension.css">
+  <script src="texts.js" type="module"></script>
+</head>
+<body>
+  <main class="pages">
+    <div class="toolbar">
+      <h1 id="title">Texts</h1>
+      <div id="phone-picker" hidden>
+        <label for="phone">Phone</label>
+        <select id="phone" name="phone"></select>
+      </div>
+    </div>
+
+    <section id="none" hidden>
+      <p>No phone shares its texts with this browser yet.</p>
+      <p>On your phone, open Selfpush and turn on <strong>Share SMS with my other phones</strong>. The phone must be
+        paired with this browser: see <a href="options.html">Settings</a>.</p>
+    </section>
+
+    <section id="list" aria-labelledby="title" hidden>
+      <form id="new-form" class="inline-form">
+        <div>
+          <label for="to">New text</label>
+          <input id="to" name="to" type="search" autocomplete="off" spellcheck="false" maxlength="64"
+            placeholder="Name or number" required>
+        </div>
+        <button type="submit" class="secondary">Find</button>
+      </form>
+      <ul class="list" id="contacts" aria-label="Matching contacts"></ul>
+      <h2 id="recent-heading">Recent conversations</h2>
+      <ul class="list" id="conversations" aria-labelledby="recent-heading"></ul>
+    </section>
+
+    <section id="thread-view" aria-labelledby="thread-heading" hidden>
+      <div class="toolbar">
+        <button type="button" class="secondary" id="back">Back</button>
+        <h2 id="thread-heading"></h2>
+      </div>
+      <div class="actions" id="older-row" hidden>
+        <button type="button" class="secondary" id="older">Show older messages</button>
+      </div>
+      <ol class="thread" id="messages" aria-labelledby="thread-heading"></ol>
+      <form id="compose" class="compose">
+        <label for="text">Message</label>
+        <textarea id="text" name="text" maxlength="2000" required aria-describedby="text-help"></textarea>
+        <p class="help" id="text-help">Enter sends. Shift+Enter starts a new line.</p>
+        <div id="sim-picker" hidden>
+          <label for="sim">Send from</label>
+          <select id="sim" name="sim"></select>
+        </div>
+        <div class="actions">
+          <button type="submit" id="send">Send</button>
+        </div>
+      </form>
+    </section>
+
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>

@@ -1,7 +1,8 @@
 import { ext } from "./lib/browser.js";
-import { client, errorMessage } from "./lib/api.js";
-import { connection, lastTarget, saveTarget, sendPush } from "./lib/connection.js";
-import { isWebAddress, linkPush } from "./lib/push.js";
+import { errorMessage } from "./lib/api.js";
+import { connection, saveTarget, sendPush } from "./lib/connection.js";
+import { isWebAddress, linkPush, notePush } from "./lib/push.js";
+import { fillTargets, targetName } from "./lib/targets.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -20,7 +21,26 @@ $("settings-link").addEventListener("click", (event) => {
   openSettings();
 });
 
+// A popup closes when a file picker opens in Firefox, so files have their own page.
+$("files").addEventListener("click", () => {
+  ext.tabs.create({ url: ext.runtime.getURL("send.html") });
+  window.close();
+});
+
 let page = null;
+
+const kind = () => (document.querySelector("input[name=kind]:checked")?.value ?? "page");
+
+function showKind() {
+  const note = kind() === "note";
+  $("page-card").hidden = note;
+  $("note-title").hidden = !note;
+  $("note-label").textContent = note ? "Note" : "Note (optional)";
+  $("note").required = note;
+  $("note").rows = note ? 5 : 2;
+  status("");
+}
+for (const radio of document.querySelectorAll("input[name=kind]")) radio.addEventListener("change", showKind);
 
 async function start() {
   const c = await connection(ext);
@@ -31,51 +51,41 @@ async function start() {
   $("footer").hidden = false;
   $("account").textContent = c.username + " · " + new URL(c.server).host;
 
+
   // activeTab: clicking the toolbar button lets the popup read this one tab.
   const [tab] = await ext.tabs.query({ active: true, currentWindow: true });
   page = { url: tab?.url ?? "", title: tab?.title ?? "" };
   $("page-title").textContent = page.title || page.url;
   $("page-url").textContent = page.url;
-  $("send-form").hidden = false;
   if (!isWebAddress(page.url)) {
-    $("send").disabled = true;
-    status("Only web pages can be sent. This one is a browser page.", "error");
-    return;
+    // Browser pages such as the new tab page can't be sent; a note can.
+    $("kind-page").disabled = true;
+    $("kind-note").checked = true;
   }
-  $("note").focus();
-  loadTargets(c);
-}
-
-/** Fills the To menu with the account's other devices, keeping the last choice. */
-async function loadTargets(c) {
-  const chosen = await lastTarget(ext);
+  showKind();
+  $("send-form").hidden = false;
+  $(kind() === "note" ? "title" : "note").focus();
   try {
-    const devices = await client(c.server, c.token).devices();
-    for (const device of devices.filter((d) => !d.current).sort((a, b) => a.name.localeCompare(b.name))) {
-      $("target").add(new Option(device.name, device.id));
-    }
+    await fillTargets(ext, c, $("target"));
   } catch (error) {
-    if (error.disconnected) {
-      status(errorMessage(error), "error");
-      return;
-    }
-    // Sending to all devices still works without the list.
+    status(errorMessage(error), "error");
   }
-  $("target").value = [...$("target").options].some((o) => o.value === chosen) ? chosen : "all";
 }
 
 $("send-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const target = $("target").value;
-  const push = linkPush({ ...page, note: $("note").value }, target);
+  const push =
+    kind() === "note"
+      ? notePush({ title: $("title").value, note: $("note").value }, target)
+      : linkPush({ ...page, note: $("note").value }, target);
   if (!push) return;
   $("send").disabled = true;
   status("Sending…");
   try {
     await sendPush(ext, push);
     await saveTarget(ext, target);
-    const to = target === "all" ? "all your devices" : $("target").selectedOptions[0].text;
-    status("Sent to " + to + ".", "ok");
+    status("Sent to " + targetName($("target")) + ".", "ok");
     setTimeout(() => window.close(), 1200);
   } catch (error) {
     status(errorMessage(error), "error");

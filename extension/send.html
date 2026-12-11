@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Send files · Selfpush</title>
+  <link rel="stylesheet" href="extension.css">
+  <script src="send.js" type="module"></script>
+</head>
+<body>
+  <main class="pages">
+    <h1 id="heading">Send files and notes</h1>
+
+    <section id="not-connected" hidden>
+      <p>This browser is not connected to Selfpush yet.</p>
+      <p><a href="options.html">Open settings</a> to connect it.</p>
+    </section>
+
+    <form id="send-form" aria-labelledby="heading" hidden>
+      <label for="target">To</label>
+      <select id="target" name="target">
+        <option value="all">All devices</option>
+      </select>
+
+      <label for="files">Files</label>
+      <p class="help" id="files-help">Choose files, or drop them anywhere on this page. Each file arrives as its own
+        push. Keep this tab open until the files are sent.</p>
+      <input type="file" id="files" name="files" multiple aria-describedby="files-help">
+
+      <label for="title">Title (optional)</label>
+      <input type="text" id="title" name="title" maxlength="200" autocomplete="off">
+
+      <label for="note">Note</label>
+      <p class="help" id="note-help">Optional when you send files. The title and note go with the first file.</p>
+      <textarea id="note" name="note" rows="5" maxlength="10000" aria-describedby="note-help"></textarea>
+
+      <div id="progress-row" class="progress" hidden>
+        <label for="progress" id="progress-label">Sending</label>
+        <progress id="progress" max="1" value="0"></progress>
+      </div>
+
+      <div class="actions">
+        <button type="submit" id="send">Send</button>
+      </div>
+    </form>
+
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>

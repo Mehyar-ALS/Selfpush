@@ -40,3 +40,14 @@ export function selectionPush({ text, pageTitle, pageUrl }, target) {
   if (!String(text ?? "").trim()) return null;
   return { type: "note", title: clip(pageTitle, MAX_TITLE), body, ...recipients(target) };
 }
+
+/** A note the user wrote. Returns null when it has no text. */
+export function notePush({ title, note }, target) {
+  if (!String(note ?? "").trim()) return null;
+  return { type: "note", title: clip(title, MAX_TITLE), body: clip(note, MAX_BODY), ...recipients(target) };
+}
+
+/** A finished upload, with an optional title and note. */
+export function filePush({ uploadId, title, note }, target) {
+  return { type: "file", upload_id: uploadId, title: clip(title, MAX_TITLE), body: clip(note, MAX_BODY), ...recipients(target) };
+}

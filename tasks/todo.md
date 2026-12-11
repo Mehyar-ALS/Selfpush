@@ -1087,6 +1087,23 @@ Chrome's real access prompt still needs a manual check. `web-ext lint`: 0
 errors, 1 expected warning (`service_worker`). Still open: Chrome Web Store or
 self-hosted install for Chrome, and AMO signing for Firefox.
 
+**T10d** (2026-12-08, extension 0.4.0): the extension is a paired device
+([ADR 0003](../docs/adr/0003-browser-extension-as-a-paired-device.md)). It
+runs the Android app's E2EE protocol in WebCrypto, pairs by QR code and
+words, accepts vouches, receives shared texts (with **Copy code** and
+**Reply**), reads conversations and sends texts through `texts.html`, and
+shows mirrored notifications with their actions. This replaces the "browser
+views remain disabled" limits in T8 and T9. Node tests cover the crypto, the
+pairing, the queue, the payloads and the receiving side (59 tests);
+`web-ext lint`: 0 errors. Still open: a check in real Chrome and Firefox with
+a phone (pairing, a text with a code, a reply, a mirrored action).
+
+**T10e** (2026-12-09, extension only): the popup also sends a note, and
+**Send files…** opens `send.html`, which sends files (one push per file) and
+notes. Node tests cover the upload steps and the rate-limit retries (64
+tests). Still open: a check in real Firefox and Chrome with a large file and
+with several files.
+
 Description: Add a Chromium extension for sending the current URL or selection.
 Keep Firefox support a separate compatibility decision.
 

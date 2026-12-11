@@ -84,7 +84,8 @@ the extension.
 - **Website**: send notes, links and files, and see everything you sent and
   received.
 - **Phone**: tap **Send** in the inbox, or share from any app to **Selfpush**.
-- **Browser**: click the toolbar button to send the page, or right-click a
+- **Browser**: click the toolbar button to send the page or a note, or choose
+  **Send files…** to send files. You can also right-click a
   link or selected text. Pushes sent to the browser show as notifications,
   and links open in a new tab.
 - **Texts in the browser**: in the extension's settings, choose **Pair with a
