@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,7 +37,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,8 +44,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
@@ -56,18 +56,19 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import mby.selfpush.core.model.EncryptionStatus
 import mby.selfpush.BuildConfig
 import mby.selfpush.R
 import mby.selfpush.core.data.ThemeMode
+import mby.selfpush.core.model.AccountDevice
+import mby.selfpush.core.model.EncryptionStatus
 import mby.selfpush.core.model.PushProblem
 import mby.selfpush.core.model.PushStatus
-import mby.selfpush.core.model.AccountDevice
 import mby.selfpush.core.push.DistributorState
 import mby.selfpush.push.BuiltInConnectionContent
 import mby.selfpush.share.ShareTargetColor
 import mby.selfpush.ui.SettingsRow
 import mby.selfpush.ui.clickableRow
+import mby.selfpush.ui.readableWidth
 import mby.selfpush.ui.rememberNotificationAccess
 
 private const val DISTRIBUTORS_URL = "https://unifiedpush.org/users/distributors/"
@@ -132,6 +133,7 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .readableWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -141,18 +143,28 @@ fun HomeScreen(
             }
 
             ui.session?.let { session ->
-                Section(stringResource(R.string.home_device_title)) {
-                    Text(stringResource(R.string.home_device_summary, session.deviceName, session.username))
-                    Text(
-                        session.server,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                ) {
+                    Row(
+                        Modifier.padding(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_smartphone), contentDescription = null, modifier = Modifier.size(32.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(session.deviceName, style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(R.string.home_device_summary, session.username), style = MaterialTheme.typography.bodyMedium)
+                            Text(session.server, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
 
             if (ui.encryption == EncryptionStatus.READY && !ui.accountDisabled) {
-                Card(Modifier.fillMaxWidth()) {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                     SettingsRow(
                         headline = stringResource(R.string.home_encryption_pair),
                         supporting = stringResource(R.string.home_encryption_pair_help),
@@ -178,16 +190,13 @@ fun HomeScreen(
                         devices.isEmpty() -> Text(stringResource(R.string.home_share_no_devices))
                         else -> devices.forEach { device ->
                             val color = ShareTargetColor.fromId(ui.shareColors[device.id])
-                            OutlinedButton(
-                                onClick = { colorDevice = device },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                ColorPreview(color)
-                                Text(
-                                    stringResource(R.string.home_share_color_button, device.name, stringResource(color.label)),
-                                    modifier = Modifier.padding(start = 8.dp),
-                                )
-                            }
+                            SettingsRow(
+                                headline = device.name,
+                                supporting = stringResource(color.label),
+                                leading = { ColorPreview(color) },
+                                trailing = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) },
+                                modifier = Modifier.clickableRow { colorDevice = device },
+                            )
                         }
                     }
                 }
@@ -409,10 +418,10 @@ private fun PushContent(
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             content()
         }
     }

@@ -1,5 +1,6 @@
 package mby.selfpush.onboarding
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -16,23 +17,22 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,8 +40,8 @@ import mby.selfpush.R
 import mby.selfpush.core.data.EnrollFailure
 import mby.selfpush.core.model.SignOutReason
 import mby.selfpush.navigation.IncomingLink
+import mby.selfpush.ui.readableWidth
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnboardingScreen(
     signOutReason: SignOutReason?,
@@ -58,38 +58,57 @@ fun OnboardingScreen(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.onboarding_title)) }) },
-    ) { innerPadding ->
+    SignInForm(
+        ui, signOutReason, viewModel::dismissSignOutReason, viewModel::onServerChange,
+        viewModel::onKeyChange, viewModel::onNameChange, viewModel::enroll,
+    )
+}
+
+@Composable
+internal fun SignInForm(
+    ui: OnboardingUiState,
+    signOutReason: SignOutReason?,
+    onDismiss: () -> Unit,
+    onServerChange: (String) -> Unit,
+    onKeyChange: (String) -> Unit,
+    onNameChange: (String) -> Unit,
+    onEnroll: () -> Unit,
+) {
+    Scaffold { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .readableWidth()
                 .consumeWindowInsets(innerPadding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (signOutReason != null) {
-                SignOutNotice(signOutReason, onDismiss = viewModel::dismissSignOutReason)
+                SignOutNotice(signOutReason, onDismiss = onDismiss)
             }
             val serverUrl = ui.serverUrl
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Image(painterResource(R.drawable.flight), contentDescription = null, modifier = Modifier.size(96.dp, 80.dp))
+                Text(stringResource(R.string.onboarding_title), style = MaterialTheme.typography.headlineSmall)
                 Text(
                     stringResource(R.string.onboarding_intro),
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                shape = MaterialTheme.shapes.large,
             ) {
                 Column(
                     Modifier.padding(16.dp),
@@ -97,8 +116,9 @@ fun OnboardingScreen(
                 ) {
                     val serverInvalid = ui.server.isNotBlank() && serverUrl == null
                     OutlinedTextField(
+                        shape = MaterialTheme.shapes.small,
                         value = ui.server,
-                        onValueChange = viewModel::onServerChange,
+                        onValueChange = onServerChange,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !ui.busy,
                         label = { Text(stringResource(R.string.onboarding_server)) },
@@ -126,8 +146,9 @@ fun OnboardingScreen(
 
                     val keyInvalid = keyLooksWrong(ui.key)
                     OutlinedTextField(
+                        shape = MaterialTheme.shapes.small,
                         value = ui.key,
-                        onValueChange = viewModel::onKeyChange,
+                        onValueChange = onKeyChange,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !ui.busy,
                         label = { Text(stringResource(R.string.onboarding_key)) },
@@ -145,8 +166,9 @@ fun OnboardingScreen(
                     )
 
                     OutlinedTextField(
+                        shape = MaterialTheme.shapes.small,
                         value = ui.deviceName,
-                        onValueChange = viewModel::onNameChange,
+                        onValueChange = onNameChange,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !ui.busy,
                         label = { Text(stringResource(R.string.onboarding_name)) },
@@ -169,10 +191,10 @@ fun OnboardingScreen(
             if (ui.linkRejected) ErrorText(stringResource(R.string.onboarding_link_rejected))
 
             Button(
-                onClick = viewModel::enroll,
+                onClick = onEnroll,
                 enabled = ui.canSubmit,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.medium,
             ) {
                 if (ui.busy) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)

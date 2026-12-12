@@ -505,6 +505,21 @@ The fixture resets its database from `server/fixture/template`.
 
 ### Android app
 
+The app uses Material 3 with emerald accents and system, light, dark and
+black themes. Reading and form columns stay centered up to 640 dp wide.
+Sign-in and the empty inbox use the same paper plane as the website.
+
+Tap the device name at the top of the inbox to choose a device or source.
+**All**, **Notes**, **Links** and **Files** narrow that selection, including
+queued and failed sends. **All** keeps the chosen device. If nothing
+matches, **Reset filters** restores all devices and types. The menu for
+clearing the entire inbox appears only in the unfiltered inbox with saved
+pushes. Individual swipe actions still work in filtered views.
+
+In **Send**, tap the recipient row to choose a destination. The photo and
+file pickers stay beside **Send** above the keyboard. In **Devices**, tap
+a device row in the share colors section to change its shortcut color.
+
 `android/` needs JDK 21 or newer (the Robolectric unit tests run Android 37
 on the JVM) and an Android SDK (`ANDROID_HOME` or
 `local.properties`). The Android Gradle Plugin downloads the missing SDK
@@ -544,6 +559,14 @@ module service worker (`background.service_worker`); each ignores the other
 key, so `web-ext lint` reports one expected warning about `service_worker`,
 and one about `offscreen`, which the Firefox package leaves out. It has no build
 step or dependencies: Firefox loads the files as they are.
+
+The popup and extension tabs follow the browser’s light or dark theme.
+They share the website’s paper plane and emerald accent. The popup groups
+**This page** and **A note** as keyboard-accessible radio buttons, displays
+the destination in a tinted row and keeps **Settings** in the header.
+Phone shortcuts appear below the send controls when sharing is enabled.
+If the background process cannot report sharing status, the popup still
+offers page, note and file sending.
 
 - **Connect**: on the website, **Devices** → **Add a device**, then paste the
   key (and the server address) or the **Open in the Selfpush app** link into

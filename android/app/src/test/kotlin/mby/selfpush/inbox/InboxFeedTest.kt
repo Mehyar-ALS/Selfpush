@@ -85,6 +85,27 @@ class InboxFeedTest {
     }
 
     @Test
+    fun contentTypeNarrowsTheSelectedSource() {
+        val note = items.first()
+        val link = note.copy(push = note.push.copy(type = PushType.LINK, url = "https://example.org"))
+        assertTrue(InboxFeed.matches(link, InboxFilter.ThisPhone, PushType.LINK))
+        assertFalse(InboxFeed.matches(note, InboxFilter.ThisPhone, PushType.LINK))
+        assertFalse(InboxFeed.matches(link, InboxFilter.Website, PushType.LINK))
+        assertTrue(InboxFeed.matches(note, InboxFilter.ThisPhone, null))
+    }
+
+    @Test
+    fun pendingPushesRespectBothFilters() {
+        val pending = OutboxEntry(
+            "k", OutgoingPush(PushType.NOTE, "", "hi", null),
+            SendTarget.Device("tab", "Tablet"), OutboxState.PENDING, null, Instant.EPOCH,
+        )
+        assertTrue(InboxFeed.matches(pending, InboxFilter.All, PushType.NOTE))
+        assertFalse(InboxFeed.matches(pending, InboxFilter.All, PushType.FILE))
+        assertFalse(InboxFeed.matches(pending, InboxFilter.Website, PushType.NOTE))
+    }
+
+    @Test
     fun groupsByLocalDay() {
         val berlin = ZoneId.of("Europe/Berlin")
         // 23:30 UTC on the 4th is already the 5th in Berlin.

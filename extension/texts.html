@@ -3,12 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="text-scale" content="scale">
   <meta name="color-scheme" content="light dark">
   <title>Texts · Selfpush</title>
+  <link rel="icon" href="icons/icon.svg">
   <link rel="stylesheet" href="extension.css">
   <script src="texts.js" type="module"></script>
 </head>
 <body>
+  <header><span class="brand"><img src="icons/icon.svg" alt="" width="32" height="32">Selfpush</span>
+    <a href="options.html"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#settings"/></svg>Settings</a>
+  </header>
   <main class="pages">
     <div class="toolbar">
       <h1 id="title">Texts</h1>
@@ -19,9 +24,10 @@
     </div>
 
     <section id="none" hidden>
-      <p>No phone shares its texts with this browser yet.</p>
-      <p>On your phone, open Selfpush and turn on <strong>Share SMS with my other phones</strong>. The phone must be
-        paired with this browser: see <a href="options.html">Settings</a>.</p>
+      <img class="flight" src="icons/flight.svg" alt="" width="112" height="92">
+      <p><strong>No phone is sharing texts yet</strong></p>
+      <p>Pair your phone in <a href="options.html">Settings</a>. Then open Selfpush on your phone and turn on
+        <strong>Share SMS with my other phones</strong>.</p>
     </section>
 
     <section id="list" aria-labelledby="title" hidden>
@@ -56,7 +62,7 @@
           <select id="sim" name="sim"></select>
         </div>
         <div class="actions">
-          <button type="submit" id="send">Send</button>
+          <button type="submit" id="send"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#send"/></svg>Send</button>
         </div>
       </form>
     </section>

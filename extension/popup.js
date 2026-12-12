@@ -51,6 +51,11 @@ async function start() {
   $("footer").hidden = false;
   $("account").textContent = c.username + " · " + new URL(c.server).host;
 
+  // Phone shortcuts are optional. Sending still works if the background is unavailable.
+  ext.runtime.sendMessage({ to: "background", op: "sharing" }).then((sharing) => {
+    $("texts-link").hidden = !sharing?.phones?.length;
+    $("mirror-link").hidden = !sharing?.mirror;
+  }).catch(() => {});
 
   // activeTab: clicking the toolbar button lets the popup read this one tab.
   const [tab] = await ext.tabs.query({ active: true, currentWindow: true });

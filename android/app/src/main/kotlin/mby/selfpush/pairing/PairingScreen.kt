@@ -56,6 +56,7 @@ import mby.selfpush.core.model.EncryptionPeer
 import mby.selfpush.core.model.PeerState
 import mby.selfpush.share.ShareTargetColor
 import mby.selfpush.ui.clickableRow
+import mby.selfpush.ui.readableWidth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,6 +81,7 @@ fun PairingScreen(onBack: () -> Unit, viewModel: PairingViewModel = hiltViewMode
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .readableWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

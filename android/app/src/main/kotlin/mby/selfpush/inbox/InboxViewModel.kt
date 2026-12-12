@@ -28,6 +28,7 @@ import mby.selfpush.core.data.SyncOutcome
 import mby.selfpush.core.model.InboxItem
 import mby.selfpush.core.model.OutboxEntry
 import mby.selfpush.core.model.PushFile
+import mby.selfpush.core.model.PushType
 import mby.selfpush.core.model.SessionState
 import mby.selfpush.push.PushSetup
 
@@ -41,6 +42,7 @@ data class InboxUiState(
     /** The inbox has pushes, though maybe none that [filter] lets through. */
     val hasAny: Boolean = false,
     val filter: InboxFilter = InboxFilter.All,
+    val type: PushType? = null,
     /** The filters to choose from; always includes [filter]. */
     val filters: List<InboxFilter> = listOf(InboxFilter.All, InboxFilter.ThisPhone),
     /** Each other device's share color id, by device ID. */
@@ -58,6 +60,7 @@ private data class InboxLocal(
     val refreshing: Boolean = false,
     val offline: Boolean = false,
     val filter: InboxFilter = InboxFilter.All,
+    val type: PushType? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -99,10 +102,11 @@ class InboxViewModel @Inject constructor(
         val filters = InboxFeed.filters(items, me).let { if (local.filter in it) it else it + local.filter }
         InboxUiState(
             loaded = true,
-            items = items.filter { InboxFeed.matches(it, local.filter) },
-            outbox = sending.filter { InboxFeed.matches(it, local.filter) },
+            items = items.filter { InboxFeed.matches(it, local.filter, local.type) },
+            outbox = sending.filter { InboxFeed.matches(it, local.filter, local.type) },
             hasAny = items.isNotEmpty() || sending.isNotEmpty(),
             filter = local.filter,
+            type = local.type,
             filters = filters,
             colors = shareColors,
             downloads = files,
@@ -113,6 +117,10 @@ class InboxViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InboxUiState())
 
     fun choose(filter: InboxFilter) = local.update { it.copy(filter = filter) }
+
+    fun chooseType(type: PushType?) = local.update { it.copy(type = type) }
+
+    fun resetFilters() = local.update { it.copy(filter = InboxFilter.All, type = null) }
 
     /** Saves [file] to Downloads; the row shows its preview once it is there. */
     fun download(file: PushFile) = downloads.start(file)

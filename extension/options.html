@@ -3,24 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="text-scale" content="scale">
   <meta name="color-scheme" content="light dark">
   <title>Selfpush settings</title>
+  <link rel="icon" href="icons/icon.svg">
   <link rel="stylesheet" href="extension.css">
   <script src="options.js" type="module"></script>
 </head>
 <body>
+  <header><span class="brand"><img src="icons/icon.svg" alt="" width="32" height="32">Selfpush</span>
+    <h1>Settings</h1>
+  </header>
   <main class="settings">
-    <h1>Selfpush</h1>
-    <p class="help">Send pages, links and selected text from this browser to your devices, and get what they send here.</p>
-
     <section id="connect" aria-labelledby="connect-heading" hidden>
+      <img class="flight" src="icons/flight.svg" alt="" width="112" height="92">
       <h2 id="connect-heading">Connect this browser</h2>
       <p>On your Selfpush website, open <strong>Devices</strong> and choose <strong>Add a device</strong>. Then copy the key, or the
         <strong>Open in the Selfpush app</strong> link, into this form.</p>
       <form id="connect-form" aria-labelledby="connect-heading">
         <label for="server">Server address</label>
-        <p class="help" id="server-help">For example push.example.com. Not needed when you paste the app link.</p>
-        <input id="server" name="server" type="text" inputmode="url" autocomplete="url" spellcheck="false"
+        <p class="help" id="server-help">Skip this field if you paste the app link below.</p>
+        <input id="server" name="server" type="text" placeholder="push.example.com" inputmode="url" autocomplete="url" spellcheck="false"
           autocapitalize="none" aria-describedby="server-help">
         <label for="key">Enrollment key or app link</label>
         <p class="help" id="key-help">A key works once, for 10 minutes.</p>
@@ -31,7 +34,7 @@
         <div class="actions">
           <button type="submit" id="connect-button">Connect</button>
         </div>
-        <p class="help">Your browser then asks to let Selfpush reach your server. That is the only site it reads or writes.</p>
+        <p class="help">Your browser will ask for permission to access your Selfpush server only.</p>
       </form>
     </section>
 

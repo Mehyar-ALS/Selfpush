@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="140dp" android:height="115dp"
+    android:viewportWidth="560" android:viewportHeight="460">
+    <!-- The website's paper plane and looping trail, simplified for small screens. -->
+    <path android:strokeColor="#12A57B" android:strokeWidth="10" android:strokeLineCap="round"
+        android:pathData="M278,301h1M260,324h1M240,345h1M216,362h1M189,373h1M161,378h1M133,371h1M116,348h1M124,321h1M146,302h1M174,300h1M189,323h1M183,351h1M164,372h1M138,386h1M110,394h1M81,399h1M52,401h1"/>
+    <path android:strokeColor="#12A57B" android:strokeWidth="7" android:strokeLineCap="round"
+        android:pathData="M152,93h28m-14,-14v28M472,236h32m-16,-16v32M85,214h18m-9,-9v18"/>
+    <path android:fillColor="#005D49" android:pathData="M245,201L278,301 516,43Z"/>
+    <path android:fillColor="#53D6AB" android:pathData="M126,158L516,43 245,201Z"/>
+    <path android:fillColor="#008461" android:pathData="M278,301L302,218 516,43Z"/>
+    <path android:fillColor="#23BD90" android:pathData="M302,218L516,43 407,316Z"/>
+    <path android:fillColor="#BCFFE2" android:pathData="M302,218L516,43 308,219 407,316Z"/>
+</vector>

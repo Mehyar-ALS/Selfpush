@@ -3,25 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="text-scale" content="scale">
   <meta name="color-scheme" content="light dark">
   <title>Send files · Selfpush</title>
+  <link rel="icon" href="icons/icon.svg">
   <link rel="stylesheet" href="extension.css">
   <script src="send.js" type="module"></script>
 </head>
 <body>
+  <header><span class="brand"><img src="icons/icon.svg" alt="" width="32" height="32">Selfpush</span>
+    <a href="options.html"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#settings"/></svg>Settings</a>
+  </header>
   <main class="pages">
     <h1 id="heading">Send files and notes</h1>
 
     <section id="not-connected" hidden>
+      <img class="flight" src="icons/flight.svg" alt="" width="112" height="92">
       <p>This browser is not connected to Selfpush yet.</p>
       <p><a href="options.html">Open settings</a> to connect it.</p>
     </section>
 
     <form id="send-form" aria-labelledby="heading" hidden>
-      <label for="target">To</label>
-      <select id="target" name="target">
-        <option value="all">All devices</option>
-      </select>
+      <div class="destination">
+        <label for="target"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#devices"/></svg>To</label>
+        <select id="target" name="target">
+          <option value="all">All devices</option>
+        </select>
+      </div>
 
       <label for="files">Files</label>
       <p class="help" id="files-help">Choose files, or drop them anywhere on this page. Each file arrives as its own
@@ -41,7 +49,7 @@
       </div>
 
       <div class="actions">
-        <button type="submit" id="send">Send</button>
+        <button type="submit" id="send"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#send"/></svg>Send</button>
       </div>
     </form>
 

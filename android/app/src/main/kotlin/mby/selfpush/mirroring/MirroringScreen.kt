@@ -54,6 +54,7 @@ import mby.selfpush.ui.SettingsGroup
 import mby.selfpush.ui.SettingsRow
 import mby.selfpush.ui.SettingsSwitchRow
 import mby.selfpush.ui.clickableRow
+import mby.selfpush.ui.readableWidth
 import mby.selfpush.ui.rememberNotificationAccess
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,6 +112,7 @@ fun MirroringScreen(onOpenApps: () -> Unit, viewModel: MirroringViewModel = hilt
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .readableWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

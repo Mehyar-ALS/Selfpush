@@ -138,6 +138,7 @@ fun SmsListScreen(
             val phone = ui.phone
             if (phone != null && ui.answer != PhoneAnswer.NotAllowed) {
                 ExtendedFloatingActionButton(
+                    containerColor = MaterialTheme.colorScheme.primary,
                     onClick = { onNewMessage(phone.id) },
                     icon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
                     text = { Text(stringResource(R.string.sms_new_message)) },
@@ -307,9 +308,9 @@ private fun ConversationRow(conversation: SmsConversation, selected: Boolean, on
     ListItem(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
             .background(
-                if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background,
+                if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                 RoundedCornerShape(16.dp),
             )
             .clip(RoundedCornerShape(16.dp))

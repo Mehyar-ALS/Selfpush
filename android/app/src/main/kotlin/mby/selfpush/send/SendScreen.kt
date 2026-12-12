@@ -17,26 +17,22 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +72,7 @@ import mby.selfpush.core.model.OutgoingFile
 import mby.selfpush.core.model.PushLimits
 import mby.selfpush.core.model.SendTarget
 import mby.selfpush.inbox.targetLabel
+import mby.selfpush.ui.readableWidth
 
 /**
  * Writing a push in the app: a note or a link, files, or both, to every
@@ -147,6 +144,7 @@ fun SendScreen(onBack: () -> Unit, viewModel: SendViewModel = hiltViewModel()) {
             Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .readableWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -156,6 +154,7 @@ fun SendScreen(onBack: () -> Unit, viewModel: SendViewModel = hiltViewModel()) {
             }
             TargetMenu(ui, onChoose = viewModel::choose)
             OutlinedTextField(
+                shape = MaterialTheme.shapes.medium,
                 value = viewModel.title,
                 onValueChange = { viewModel.title = it },
                 label = { Text(stringResource(R.string.send_title_label)) },
@@ -165,10 +164,11 @@ fun SendScreen(onBack: () -> Unit, viewModel: SendViewModel = hiltViewModel()) {
             )
             val tooLong = viewModel.tooLong
             OutlinedTextField(
+                shape = MaterialTheme.shapes.medium,
                 value = viewModel.body,
                 onValueChange = { viewModel.body = it },
                 label = { Text(stringResource(R.string.send_body_label)) },
-                minLines = 5,
+                minLines = 7,
                 isError = tooLong,
                 supportingText = if (tooLong) {
                     { Text(stringResource(R.string.share_too_long, NumberFormat.getIntegerInstance().format(PushLimits.MAX_BODY))) }
@@ -225,22 +225,22 @@ private fun TargetMenu(ui: SendUiState, onChoose: (SendTarget) -> Unit) {
     val label = stringResource(R.string.send_to, resources.targetLabel(ui.target))
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box {
-            FilterChip(
-                selected = ui.target != SendTarget.AllDevices,
+            Surface(
                 onClick = { open = true },
-                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = {
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    .semantics { contentDescription = resources.getString(R.string.send_to_description, resources.targetLabel(ui.target)) },
+            ) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         painterResource(if (ui.target == SendTarget.AllDevices) R.drawable.ic_devices else R.drawable.ic_smartphone),
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp),
                     )
-                },
-                trailingIcon = { Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null) },
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .semantics { contentDescription = resources.getString(R.string.send_to_description, resources.targetLabel(ui.target)) },
-            )
+                    Text(label, Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.titleMedium)
+                    Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null)
+                }
+            }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 val targets = listOf<SendTarget>(SendTarget.AllDevices) +
                     ui.devices.orEmpty().map { SendTarget.Device(it.id, it.name) }
@@ -327,27 +327,22 @@ private fun Attachment(file: OutgoingFile, onRemove: () -> Unit) {
 /** Attach and Send, kept above the keyboard. */
 @Composable
 private fun SendBar(canSend: Boolean, sending: Boolean, onPhotos: () -> Unit, onFiles: () -> Unit, onSend: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .readableWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            AssistChip(
-                onClick = onPhotos,
-                label = { Text(stringResource(R.string.send_attach_photos)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_image), contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
-                modifier = Modifier.heightIn(min = 48.dp),
-            )
-            AssistChip(
-                onClick = onFiles,
-                label = { Text(stringResource(R.string.send_attach_files)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_draft), contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
-                modifier = Modifier.heightIn(min = 48.dp),
-            )
+            FilledTonalIconButton(onClick = onPhotos, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.ic_image), contentDescription = stringResource(R.string.send_attach_photos))
+            }
+            FilledTonalIconButton(onClick = onFiles, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.ic_draft), contentDescription = stringResource(R.string.send_attach_files))
+            }
             Spacer(Modifier.weight(1f))
             Button(
                 onClick = onSend,

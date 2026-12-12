@@ -4,6 +4,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import mby.selfpush.core.model.InboxItem
 import mby.selfpush.core.model.OutboxEntry
+import mby.selfpush.core.model.PushType
 import mby.selfpush.core.model.SendTarget
 import mby.selfpush.core.model.Sender
 
@@ -57,7 +58,8 @@ internal object InboxFeed {
         }
     }
 
-    fun matches(item: InboxItem, filter: InboxFilter): Boolean {
+    fun matches(item: InboxItem, filter: InboxFilter, type: PushType? = null): Boolean {
+        if (type != null && item.push.type != type) return false
         val push = item.push
         return when (filter) {
             InboxFilter.All -> true
@@ -69,12 +71,13 @@ internal object InboxFeed {
         }
     }
 
-    /** Pushes still leaving this phone: every one is from this phone, so only their target narrows them. */
-    fun matches(entry: OutboxEntry, filter: InboxFilter): Boolean = when (filter) {
-        InboxFilter.All, InboxFilter.ThisPhone -> true
-        is InboxFilter.Device -> entry.target == SendTarget.AllDevices || (entry.target as? SendTarget.Device)?.id == filter.id
-        InboxFilter.Website, InboxFilter.Automations -> false
-    }
+    /** Queued pushes always originate here. Match their type and destination. */
+    fun matches(entry: OutboxEntry, filter: InboxFilter, type: PushType? = null): Boolean =
+        (type == null || entry.push.type == type) && when (filter) {
+            InboxFilter.All, InboxFilter.ThisPhone -> true
+            is InboxFilter.Device -> entry.target == SendTarget.AllDevices || (entry.target as? SendTarget.Device)?.id == filter.id
+            InboxFilter.Website, InboxFilter.Automations -> false
+        }
 
     /** Groups [items], already newest first, by the day they were sent in [zone]. */
     fun days(items: List<InboxItem>, zone: ZoneId): List<InboxDay> {

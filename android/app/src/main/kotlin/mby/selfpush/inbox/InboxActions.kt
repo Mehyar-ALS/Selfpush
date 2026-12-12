@@ -120,7 +120,7 @@ private enum class ClearChoice { HERE, EVERYWHERE }
 
 /** The inbox's overflow menu: clear the whole inbox from this phone, or from every device. */
 @Composable
-internal fun InboxMenu(enabled: Boolean, onClearHere: () -> Unit, onClearEverywhere: () -> Unit) {
+internal fun InboxMenu(onClearHere: () -> Unit, onClearEverywhere: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf<ClearChoice?>(null) }
     Box {
@@ -131,13 +131,11 @@ internal fun InboxMenu(enabled: Boolean, onClearHere: () -> Unit, onClearEverywh
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.inbox_clear_here)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_smartphone), contentDescription = null) },
-                enabled = enabled,
                 onClick = { open = false; confirm = ClearChoice.HERE },
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.inbox_clear_everywhere), color = MaterialTheme.colorScheme.error) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_delete), contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                enabled = enabled,
                 onClick = { open = false; confirm = ClearChoice.EVERYWHERE },
             )
         }

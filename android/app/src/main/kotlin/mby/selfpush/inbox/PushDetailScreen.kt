@@ -45,6 +45,7 @@ import mby.selfpush.core.model.DeliveryState
 import mby.selfpush.core.model.InboxItem
 import mby.selfpush.core.model.PushFile
 import mby.selfpush.core.model.Recipient
+import mby.selfpush.ui.readableWidth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,6 +76,7 @@ fun PushDetailScreen(
         val modifier = Modifier
             .fillMaxSize()
             .padding(innerPadding)
+            .readableWidth()
         when (val state = ui) {
             PushDetailUiState.Loading -> Unit
             PushDetailUiState.Missing -> Text(
@@ -108,7 +110,7 @@ private fun PushContent(
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
             SelectionContainer {
                 Column(
@@ -150,7 +152,7 @@ private fun PushContent(
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
             Column(
                 Modifier.padding(16.dp),
@@ -189,7 +191,7 @@ private fun FileCard(file: PushFile, download: DownloadState, now: Instant, onDo
     val context = LocalContext.current
     Card(
         Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(file.name, style = MaterialTheme.typography.titleMedium)

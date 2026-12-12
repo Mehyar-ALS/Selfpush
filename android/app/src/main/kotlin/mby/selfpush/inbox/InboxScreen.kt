@@ -8,6 +8,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -29,6 +32,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,11 +61,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -85,6 +91,7 @@ import mby.selfpush.core.model.PushFile
 import mby.selfpush.core.model.PushType
 import mby.selfpush.core.model.Sender
 import mby.selfpush.share.ShareTargetColor
+import mby.selfpush.ui.readableWidth
 import mby.selfpush.ui.rememberNotificationAccess
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,6 +126,7 @@ fun InboxScreen(
     val today = remember(now, zone) { now.atZone(zone).toLocalDate() }
     val days = remember(ui.items, zone) { InboxFeed.days(ui.items, zone) }
     val avatars = Avatars(ui.colors, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
+    val listState = rememberLazyListState()
     val swipeLabels = rememberSwipeLabels()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -144,6 +152,7 @@ fun InboxScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onSend,
+                containerColor = MaterialTheme.colorScheme.primary,
                 icon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
                 text = { Text(stringResource(R.string.inbox_send)) },
             )
@@ -151,22 +160,28 @@ fun InboxScreen(
         topBar = {
             Column(Modifier.background(MaterialTheme.colorScheme.background)) {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.app_name)) },
+                    title = {
+                        FilterMenu(ui.filters, ui.filter, avatars, onChoose = {
+                            listState.requestScrollToItem(0)
+                            viewModel.choose(it)
+                        })
+                    },
                     actions = {
-                        InboxMenu(
-                            enabled = ui.items.isNotEmpty(),
-                            onClearHere = viewModel::clearHere,
-                            onClearEverywhere = viewModel::clearEverywhere,
-                        )
+                        // Bulk deletion always applies to the entire inbox.
+                        if (ui.filter == InboxFilter.All && ui.type == null && ui.items.isNotEmpty()) {
+                            InboxMenu(
+                                onClearHere = viewModel::clearHere,
+                                onClearEverywhere = viewModel::clearEverywhere,
+                            )
+                        }
                     },
                 )
-                FilterMenu(
-                    filters = ui.filters,
-                    chosen = ui.filter,
-                    avatars = avatars,
-                    onChoose = viewModel::choose,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
-                )
+                if (ui.hasAny || ui.type != null) {
+                    TypeFilters(ui.type) {
+                        listState.requestScrollToItem(0)
+                        viewModel.chooseType(it)
+                    }
+                }
             }
         },
     ) { innerPadding ->
@@ -175,10 +190,12 @@ fun InboxScreen(
             onRefresh = viewModel::refresh,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .readableWidth(),
         ) {
             LazyColumn(
                 Modifier.fillMaxSize(),
+                state = listState,
                 // Room under the last card for the Send button.
                 contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -200,8 +217,8 @@ fun InboxScreen(
                 }
                 if (ui.loaded && ui.items.isEmpty() && ui.outbox.isEmpty()) {
                     item(key = "empty", contentType = "empty") {
-                        if (ui.hasAny && ui.filter != InboxFilter.All) {
-                            FilteredEmpty(context.resources.filterLabel(ui.filter), onShowAll = { viewModel.choose(InboxFilter.All) })
+                        if (ui.type != null || ui.filter != InboxFilter.All) {
+                            FilteredEmpty(onShowAll = viewModel::resetFilters)
                         } else {
                             EmptyInbox()
                         }
@@ -291,6 +308,34 @@ private fun Avatar(look: AvatarLook, size: Dp = 36.dp) {
     }
 }
 
+@Composable
+private fun TypeFilters(selected: PushType?, onChoose: (PushType?) -> Unit) {
+    Row(
+        Modifier.readableWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (type in listOf(null, PushType.NOTE, PushType.LINK, PushType.FILE)) {
+            val label = when (type) {
+                null -> R.string.inbox_all_types
+                PushType.NOTE -> R.string.inbox_notes
+                PushType.LINK -> R.string.inbox_links
+                PushType.FILE -> R.string.inbox_files
+            }
+            FilterChip(
+                selected = type == selected,
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                onClick = { onChoose(type) },
+                label = { Text(stringResource(label)) },
+                shape = CircleShape,
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
+    }
+}
+
 /** Chooses whose pushes the inbox shows; shown even with one other device, so it is clear what the list holds. */
 @Composable
 private fun FilterMenu(
@@ -298,27 +343,31 @@ private fun FilterMenu(
     chosen: InboxFilter,
     avatars: Avatars,
     onChoose: (InboxFilter) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val context = LocalContext.current
-    val label = context.resources.filterLabel(chosen)
+    val resources = LocalResources.current
+    val label = resources.filterLabel(chosen)
     val description = stringResource(R.string.inbox_filter_description, label)
-    Box(modifier) {
-        FilterChip(
-            selected = chosen != InboxFilter.All,
-            onClick = { open = true },
-            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = { Avatar(avatars.look(chosen), size = 24.dp) },
-            trailingIcon = { Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null) },
-            modifier = Modifier
+    Box {
+        Row(
+            Modifier.clip(MaterialTheme.shapes.medium)
+                .clickable { open = true }
                 .heightIn(min = 48.dp)
                 .semantics { contentDescription = description },
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Avatar(avatars.look(chosen), size = 36.dp)
+            Text(
+                label, modifier = Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null)
+        }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (filter in filters) {
                 DropdownMenuItem(
-                    text = { Text(context.resources.filterLabel(filter)) },
+                    text = { Text(resources.filterLabel(filter)) },
                     leadingIcon = { Avatar(avatars.look(filter), size = 28.dp) },
                     trailingIcon = if (filter == chosen) {
                         { Icon(painterResource(R.drawable.ic_check), contentDescription = null) }
@@ -649,9 +698,11 @@ private fun EmptyInbox() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(stringResource(R.string.inbox_empty_title), style = MaterialTheme.typography.titleMedium)
+        Image(painterResource(R.drawable.flight), contentDescription = null)
+        Text(stringResource(R.string.inbox_empty_title), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(
             stringResource(R.string.inbox_empty_body),
+            textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -659,7 +710,7 @@ private fun EmptyInbox() {
 }
 
 @Composable
-private fun FilteredEmpty(label: String, onShowAll: () -> Unit) {
+private fun FilteredEmpty(onShowAll: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -668,7 +719,7 @@ private fun FilteredEmpty(label: String, onShowAll: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            stringResource(R.string.inbox_filter_empty, label),
+            stringResource(R.string.inbox_filter_empty),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

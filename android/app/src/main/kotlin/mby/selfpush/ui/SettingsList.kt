@@ -37,7 +37,7 @@ fun SettingsGroup(title: String, modifier: Modifier = Modifier, rows: List<@Comp
                 val bottom = if (index == rows.lastIndex) 20.dp else 4.dp
                 Surface(
                     shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) { row() }
             }
         }
@@ -58,7 +58,7 @@ fun SettingsRow(
         supportingContent = supporting?.let { { Text(it) } },
         leadingContent = leading,
         trailingContent = trailing,
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = modifier,
     )
 }

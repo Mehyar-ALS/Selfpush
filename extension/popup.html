@@ -2,27 +2,35 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="text-scale" content="scale">
   <meta name="color-scheme" content="light dark">
   <title>Send to Selfpush</title>
+  <link rel="icon" href="icons/icon.svg">
   <link rel="stylesheet" href="extension.css">
   <script src="popup.js" type="module"></script>
 </head>
 <body class="popup">
+  <header><span class="brand"><img src="icons/icon.svg" alt="" width="32" height="32">Selfpush</span>
+    <a id="settings-link" href="options.html" target="_blank"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#settings"/></svg>Settings</a>
+  </header>
   <main>
     <section id="not-connected" hidden aria-labelledby="not-connected-heading">
-      <h1 id="not-connected-heading">Connect Selfpush</h1>
-      <p>Connect this browser to your Selfpush server to send pages to your devices.</p>
-      <div class="actions"><button type="button" id="open-settings">Connect…</button></div>
+      <img class="flight" src="icons/flight.svg" alt="" width="112" height="92">
+      <h1 id="not-connected-heading">Connect this browser</h1>
+      <p>Send pages, notes and files to your devices through your Selfpush server.</p>
+      <div class="actions"><button type="button" id="open-settings">Connect to Selfpush</button></div>
     </section>
 
     <form id="send-form" hidden aria-labelledby="send-heading">
-      <h1 id="send-heading">Send to your devices</h1>
+      <h1 class="sr-only" id="send-heading">Send to your devices</h1>
       <fieldset class="choice">
-        <legend>Send</legend>
-        <span><input type="radio" id="kind-page" name="kind" value="page" checked><label for="kind-page">This page</label></span>
-        <span><input type="radio" id="kind-note" name="kind" value="note"><label for="kind-note">A note</label></span>
+        <legend class="sr-only">Send</legend>
+        <span><input type="radio" id="kind-page" name="kind" value="page" checked><label for="kind-page"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#link"/></svg>This page</label></span>
+        <span><input type="radio" id="kind-note" name="kind" value="note"><label for="kind-note"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#note"/></svg>A note</label></span>
       </fieldset>
       <div class="page-card" id="page-card">
+        <svg class="icon" aria-hidden="true"><use href="icons/actions.svg#link"/></svg>
         <strong id="page-title"></strong>
         <span id="page-url"></span>
       </div>
@@ -30,15 +38,17 @@
         <label for="title">Title (optional)</label>
         <input type="text" id="title" name="title" maxlength="200" autocomplete="off">
       </div>
-      <label for="target">To</label>
-      <select id="target" name="target">
-        <option value="all">All devices</option>
-      </select>
+      <div class="destination">
+        <label for="target"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#devices"/></svg>To</label>
+        <select id="target" name="target">
+          <option value="all">All devices</option>
+        </select>
+      </div>
       <label for="note" id="note-label">Note (optional)</label>
       <textarea id="note" name="note" rows="2" maxlength="10000"></textarea>
       <div class="actions">
-        <button type="button" class="secondary" id="files">Send files…</button>
-        <button type="submit" id="send">Send</button>
+        <button type="button" class="secondary" id="files"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#attach"/></svg>Send files…</button>
+        <button type="submit" id="send"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#send"/></svg>Send</button>
       </div>
     </form>
 
@@ -49,7 +59,6 @@
       <span>
         <a href="texts.html" id="texts-link" target="_blank" hidden>Texts</a>
         <a href="notifications.html" id="mirror-link" target="_blank" hidden>Phone notifications</a>
-        <a href="options.html" id="settings-link" target="_blank">Settings</a>
       </span>
     </div>
   </main>

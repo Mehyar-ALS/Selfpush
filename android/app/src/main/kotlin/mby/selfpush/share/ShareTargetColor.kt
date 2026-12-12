@@ -1,10 +1,10 @@
 package mby.selfpush.share
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 import mby.selfpush.R
 
@@ -26,7 +26,7 @@ enum class ShareTargetColor(val id: String, @param:StringRes val label: Int, val
 
 internal fun shareTargetIcon(context: Context, color: ShareTargetColor): IconCompat {
     val size = 108
-    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(size, size)
     val canvas = Canvas(bitmap)
     canvas.drawColor(color.background)
     val plane = requireNotNull(ContextCompat.getDrawable(context, R.drawable.ic_launcher_foreground)).mutate()
