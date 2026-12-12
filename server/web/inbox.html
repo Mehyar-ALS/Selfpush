@@ -8,7 +8,7 @@
 <body class="with-composer">
 {{- template "top" .}}
   <main id="content" class="pushes-page">
-    <h1 class="visually-hidden">Pushes</h1>
+    <header class="page-head"><h1>Pushes</h1></header>
     {{- with .Error}}
     <p class="error" role="alert">{{.}}</p>
     {{- end}}
@@ -107,7 +107,7 @@
         </ol>
       </section>
       {{- else}}
-      <p class="empty">{{if .Show}}Nothing here for this filter.{{else}}No pushes yet. Write one below.{{end}}</p>
+      <p class="empty">{{template "i-inbox"}}{{if .Show}}Nothing here for this filter.{{else}}No pushes yet. Write one below.{{end}}</p>
       {{- end}}
       {{- if .More}}
       <p class="help more">Only the 50 most recent pushes are shown.</p>

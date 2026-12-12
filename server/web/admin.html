@@ -7,7 +7,7 @@
 <body>
 {{- template "top" .}}
   <main id="content">
-    <h1 class="visually-hidden">Admin</h1>
+    <header class="page-head"><h1>Admin</h1></header>
     {{- with .Error}}
     <p class="error" role="alert">{{.}}</p>
     {{- end}}

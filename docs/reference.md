@@ -315,6 +315,16 @@ Every other API call with a token gets `403 TOKEN_SCOPE`. Pushes it sent show th
 (automation)", even after it is revoked. Tokens of a disabled account get
 `403 ACCOUNT_DISABLED`; deleting the account deletes them.
 
+### Web layout
+
+The public start page offers sign-in or first-time administrator setup.
+Signed-in pages use a sidebar above 52rem wide and bottom navigation at
+smaller widths. The device table switches to labelled rows at 74rem.
+The inbox scrolls between the header and composer, so expanding the title
+or adding a file leaves the last push reachable. On screens at most 28rem
+high, the whole page scrolls together. Navigation and sending work without
+JavaScript. The paper plane stays still when reduced motion is requested.
+
 ### Inbox
 
 Signed-in users send notes and links at `/inbox`: an optional title (up to

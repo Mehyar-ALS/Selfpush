@@ -14,7 +14,7 @@
   <a class="skip-link" href="#content">Skip to content</a>
   <header class="topbar">
     <div class="topbar-row">
-      <a class="brand" href="/inbox"><span class="brand-mark"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M120,800L120,160L880,480L120,800ZM200,680L674,480L200,280L200,420L440,480L200,540L200,680ZM200,680L200,480L200,280L200,420L200,420L200,540L200,540L200,680Z "/></svg></span><span>Selfpush</span></a><span class="version" title="Server release">dev</span>
+      <a class="brand" href="/inbox" aria-label="Selfpush"><span class="brand-mark"><svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M120,800L120,160L880,480L120,800ZM200,680L674,480L200,280L200,420L440,480L200,540L200,680ZM200,680L200,480L200,280L200,420L200,420L200,540L200,540L200,680Z "/></svg></span><span>Selfpush</span></a><span class="version" title="Server release">dev</span>
       <a class="identity" href="/account" aria-current="page" aria-label="Account: admin">admin</a>
       <form method="post" action="/theme" class="theme-form" aria-label="Color theme">
         <input type="hidden" name="back" value="/account?changed=-7">

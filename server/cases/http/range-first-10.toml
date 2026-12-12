@@ -12,7 +12,7 @@ optional_headers = []
 [response.headers]
 accept-ranges = "bytes"
 cache-control = "no-store"
-content-range = "bytes 0-9/44456"
+content-range = "bytes 0-9/47120"
 content-security-policy = "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 content-type = "text/css; charset=utf-8"
 referrer-policy = "no-referrer"

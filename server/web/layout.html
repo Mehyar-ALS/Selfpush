@@ -13,7 +13,7 @@
   <a class="skip-link" href="#content">Skip to content</a>
   <header class="topbar">
     <div class="topbar-row">
-      <a class="brand" href="/inbox"><span class="brand-mark">{{template "i-send"}}</span><span>{{.Nav.Name}}</span></a>
+      <a class="brand" href="/inbox" aria-label="{{.Nav.Name}}"><span class="brand-mark">{{template "i-send"}}</span><span>{{.Nav.Name}}</span></a>
       {{- with .Nav.Version}}<span class="version" title="Server release">{{.}}</span>{{end}}
       <a class="identity" href="/account"{{if eq .Nav.Tab "account"}} aria-current="page"{{end}} aria-label="Account: {{.Nav.User.Username}}">{{.Nav.User.Username}}</a>
       <form method="post" action="/theme" class="theme-form" aria-label="Color theme">
