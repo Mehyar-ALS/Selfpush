@@ -14,6 +14,8 @@ function status(message, kind = "") {
   $("status").className = "status" + (kind ? " " + kind : "");
 }
 
+$("version").textContent = " " + ext.runtime.getManifest().version;
+
 async function show() {
   const c = await connection(ext);
   $("connect").hidden = Boolean(c);
