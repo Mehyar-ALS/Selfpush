@@ -1,6 +1,6 @@
 import { ext } from "./lib/browser.js";
 import { client, errorMessage } from "./lib/api.js";
-import { connection, forget, saveTarget } from "./lib/connection.js";
+import { connection, forget, pushTitles, saveTarget } from "./lib/connection.js";
 import { notePush } from "./lib/push.js";
 import { fillTargets, targetName } from "./lib/targets.js";
 import { sendFiles } from "./lib/upload.js";
@@ -61,7 +61,7 @@ function busy(on) {
 $("send-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const files = [...$("files").files];
-  const title = $("title").value;
+  const title = $("title").hidden ? "" : $("title").value;
   const note = $("note").value;
   const select = $("target");
   const target = select.value;
@@ -124,6 +124,16 @@ async function failed(error) {
   }
 }
 
+/** Shows the title field only when the server keeps titles. */
+function showTitle(on) {
+  $("title-label").hidden = !on;
+  $("title").hidden = !on;
+  if (!on) $("title").value = "";
+  $("note-help").textContent = on
+    ? "Optional when you send files. The title and note go with the first file."
+    : "Optional when you send files. The note goes with the first file.";
+}
+
 async function start() {
   c = await connection(ext);
   if (!c) {
@@ -131,6 +141,7 @@ async function start() {
     return;
   }
   $("send-form").hidden = false;
+  showTitle(await pushTitles(ext, showTitle));
   try {
     await fillTargets(ext, c, $("target"));
   } catch (error) {

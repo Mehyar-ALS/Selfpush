@@ -91,6 +91,8 @@ internal data class StoredSession(
     val username: String,
     /** The device credential, sealed by [TokenCipher]. */
     val sealedToken: String,
+    /** Whether the server keeps push titles, as it last said. */
+    val pushTitles: Boolean = true,
 )
 
 @Serializable

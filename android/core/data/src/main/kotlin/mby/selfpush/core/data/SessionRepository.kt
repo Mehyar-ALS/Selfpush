@@ -103,7 +103,7 @@ class SessionRepository @Inject internal constructor(
                 val me = result.value
                 val state = store.updateData { current ->
                     val session = current.session ?: return@updateData current
-                    current.copy(session = session.copy(deviceName = me.deviceName, username = me.username))
+                    current.copy(session = session.copy(deviceName = me.deviceName, username = me.username, pushTitles = me.pushTitles))
                 }
                 val push = state.push
                 if (me.pushRegistered != (push.endpoint != null) || push.serverEndpoint != push.endpoint) {
@@ -220,7 +220,7 @@ private fun keyHash(key: String): String =
 private fun LocalState.toSessionState(): SessionState {
     val stored = session ?: return SessionState.SignedOut(signOutReason)
     return SessionState.SignedIn(
-        Session(stored.server, stored.deviceId, stored.deviceName, stored.username),
+        Session(stored.server, stored.deviceId, stored.deviceName, stored.username, stored.pushTitles),
         accountDisabled,
     )
 }

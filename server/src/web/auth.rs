@@ -773,11 +773,13 @@ impl App {
             #[serde(skip_serializing_if = "Option::is_none")]
             device: Option<DeviceJson>,
             is_admin: bool,
+            push_titles: bool,
             username: String,
         }
         let body = Me {
             device: p.device.as_ref().map(|d| device_json(d, Some(d))),
             is_admin: p.user.is_admin,
+            push_titles: self.cfg.push_titles,
             username: p.user.username.clone(),
         };
         Resp::new().json(200, &body)

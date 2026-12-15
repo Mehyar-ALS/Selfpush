@@ -115,6 +115,8 @@ export function client(server, token, fetchImpl = globalThis.fetch.bind(globalTh
   return {
     /** Turns an enrollment key into this browser's device credential. */
     exchange: (key, name) => call("POST", "/api/v1/enrollments/exchange", { key, name }),
+    /** Who this credential belongs to, and server settings such as push_titles. */
+    me: () => call("GET", "/api/v1/me"),
     /** The account's devices; the one for this browser is marked current. */
     devices: async () => (await call("GET", "/api/v1/devices")).devices ?? [],
     /** Sends one push; [idempotencyKey] makes a retry of the same send safe. */

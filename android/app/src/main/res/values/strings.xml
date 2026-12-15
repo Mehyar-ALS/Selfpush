@@ -288,6 +288,7 @@
     <string name="send_attach_files">Files</string>
     <string name="send_remove_file">Remove %1$s</string>
     <string name="send_files_hint">Each file arrives as its own push. The title and note go with the first one.</string>
+    <string name="send_files_hint_no_title">Each file arrives as its own push. The note goes with the first one.</string>
     <string name="send_server_note">Pushes are stored on your server, not end-to-end encrypted: don\'t send passwords.</string>
     <string name="send_lost_files">Some attached files were cleaned up while this screen was open. Attach them again.</string>
     <plurals name="send_unreadable">

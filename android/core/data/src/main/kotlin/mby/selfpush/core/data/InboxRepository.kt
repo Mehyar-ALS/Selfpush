@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import mby.selfpush.core.database.InboxStore
 import mby.selfpush.core.model.InboxItem
+import mby.selfpush.core.model.InboxPush
 import mby.selfpush.core.model.SessionState
 import mby.selfpush.core.network.ApiResult
 import mby.selfpush.core.network.SelfpushApi
@@ -28,14 +29,14 @@ class InboxRepository @Inject internal constructor(
     private val scheduler: InboxScheduler,
     private val clock: Clock,
 ) {
-    private val deviceId: Flow<String?> = sessions.state.mapDeviceId()
+    private val viewer: Flow<Viewer?> = sessions.state.mapViewer()
 
-    val items: Flow<List<InboxItem>> = combine(deviceId, store.observeAll()) { me, rows ->
-        if (me == null) emptyList() else rows.map { InboxItem.of(it.push, me) }
+    val items: Flow<List<InboxItem>> = combine(viewer, store.observeAll()) { me, rows ->
+        if (me == null) emptyList() else rows.map { me.item(it.push) }
     }
 
-    fun item(id: String): Flow<InboxItem?> = combine(deviceId, store.observe(id)) { me, row ->
-        if (me == null || row == null) null else InboxItem.of(row.push, me)
+    fun item(id: String): Flow<InboxItem?> = combine(viewer, store.observe(id)) { me, row ->
+        if (me == null || row == null) null else me.item(row.push)
     }
 
     suspend fun refresh(): SyncOutcome = engine.sync()
@@ -119,5 +120,11 @@ class LiveUpdates @Inject internal constructor(
     }
 }
 
-private fun Flow<SessionState>.mapDeviceId(): Flow<String?> =
-    map { (it as? SessionState.SignedIn)?.session?.deviceId }.distinctUntilChanged()
+/** This device, and whether titles are shown: pushes kept from before titles were turned off keep theirs here. */
+private data class Viewer(val deviceId: String, val titles: Boolean) {
+    fun item(push: InboxPush): InboxItem = InboxItem.of(if (titles) push else push.copy(title = ""), deviceId)
+}
+
+private fun Flow<SessionState>.mapViewer(): Flow<Viewer?> =
+    map { state -> (state as? SessionState.SignedIn)?.session?.let { Viewer(it.deviceId, it.pushTitles) } }
+        .distinctUntilChanged()

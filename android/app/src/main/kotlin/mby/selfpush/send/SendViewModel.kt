@@ -32,6 +32,8 @@ data class SendUiState(
     val devices: List<AccountDevice>? = null,
     val devicesFailed: Boolean = false,
     val accountDisabled: Boolean = false,
+    /** False when the server leaves titles off pushes; the title field is not shown. */
+    val titles: Boolean = true,
     val target: SendTarget = SendTarget.AllDevices,
     /** The app's copies of the attached files, in the order picked. */
     val files: List<OutgoingFile> = emptyList(),
@@ -66,7 +68,9 @@ class SendViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val session = sessions.state.first() as? SessionState.SignedIn
-            state.update { it.copy(accountDisabled = session?.accountDisabled == true) }
+            state.update {
+                it.copy(accountDisabled = session?.accountDisabled == true, titles = session?.session?.pushTitles != false)
+            }
         }
         viewModelScope.launch {
             val devices = outbox.otherDevices()?.sortedBy { it.name.lowercase() }
@@ -76,7 +80,7 @@ class SendViewModel @Inject constructor(
 
     /** What would be sent now. */
     val pushes: List<OutgoingPush>
-        get() = composedPushes(title, body, state.value.files)
+        get() = composedPushes(if (state.value.titles) title else "", body, state.value.files)
 
     /** True when there is anything to discard on leaving. */
     val hasDraft: Boolean

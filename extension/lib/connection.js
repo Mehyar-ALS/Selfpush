@@ -10,6 +10,8 @@ const TARGET = "target";
 const RECEIVING = ["cursor", "seen"];
 /** What lib/device.js keeps: paired devices, queued envelopes and shared phones. */
 const ENCRYPTION = "e2ee";
+/** Whether the server keeps push titles, as it last said. */
+const TITLES = "pushTitles";
 
 /** { server, token, deviceId, deviceName, username }, or null when not connected. */
 export async function connection(ext) {
@@ -30,10 +32,28 @@ export async function saveConnection(ext, value) {
  * with it, so they can't be used again.
  */
 export async function forget(ext, server) {
-  await ext.storage.local.remove([KEY, TARGET, ENCRYPTION, ...RECEIVING]);
+  await ext.storage.local.remove([KEY, TARGET, ENCRYPTION, TITLES, ...RECEIVING]);
   if (typeof indexedDB !== "undefined") await indexedDbKeystore.clear().catch(() => {});
   if (ext.storage.session) await ext.storage.session.remove(["texts", "mirrored", "alerts"]).catch(() => {});
   if (server) await ext.permissions.remove({ origins: [server + "/*"] }).catch(() => {});
+}
+
+/**
+ * Whether to ask for a push title. Returns the server's last answer at once
+ * (yes when it never said), then asks the server again and calls [changed]
+ * with the new answer if it differs. The server drops titles when they are off.
+ */
+export async function pushTitles(ext, changed = () => {}, fetchImpl) {
+  const c = await connection(ext);
+  const last = (await ext.storage.local.get(TITLES))[TITLES] !== false;
+  if (c) {
+    client(c.server, c.token, fetchImpl).me().then(async (me) => {
+      const on = me?.push_titles !== false;
+      await ext.storage.local.set({ [TITLES]: on });
+      if (on !== last) changed(on);
+    }).catch(() => {});
+  }
+  return last;
 }
 
 /** The device the popup sent to last: "all" or a device ID. */

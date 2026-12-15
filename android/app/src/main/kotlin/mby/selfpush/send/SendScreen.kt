@@ -153,15 +153,17 @@ fun SendScreen(onBack: () -> Unit, viewModel: SendViewModel = hiltViewModel()) {
                 Text(stringResource(R.string.home_account_disabled), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
             TargetMenu(ui, onChoose = viewModel::choose)
-            OutlinedTextField(
-                shape = MaterialTheme.shapes.medium,
-                value = viewModel.title,
-                onValueChange = { viewModel.title = it },
-                label = { Text(stringResource(R.string.send_title_label)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (ui.titles) {
+                OutlinedTextField(
+                    shape = MaterialTheme.shapes.medium,
+                    value = viewModel.title,
+                    onValueChange = { viewModel.title = it },
+                    label = { Text(stringResource(R.string.send_title_label)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             val tooLong = viewModel.tooLong
             OutlinedTextField(
                 shape = MaterialTheme.shapes.medium,
@@ -203,7 +205,7 @@ fun SendScreen(onBack: () -> Unit, viewModel: SendViewModel = hiltViewModel()) {
             }
             if (ui.files.size > 1) {
                 Text(
-                    stringResource(R.string.send_files_hint),
+                    stringResource(if (ui.titles) R.string.send_files_hint else R.string.send_files_hint_no_title),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

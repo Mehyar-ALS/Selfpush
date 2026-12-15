@@ -123,12 +123,14 @@
     {{- end}}
     <div class="composer-inner">
       <div class="composer-text">
+        {{- if .Titles}}
         <details class="composer-title">
           <summary>Add a title</summary>
           <label class="visually-hidden" for="title">Title (optional)</label>
           <input id="title" name="title" maxlength="200" autocomplete="off" enterkeyhint="next"
             placeholder="Title (optional)" value="{{.Title}}">
         </details>
+        {{- end}}
         <label class="visually-hidden" for="body">Note or link</label>
           <textarea id="body" name="body" rows="1" maxlength="65536" placeholder="Write a note or paste a link">{{.Body}}</textarea>
         <p id="file-chosen" class="file-chosen" hidden></p>

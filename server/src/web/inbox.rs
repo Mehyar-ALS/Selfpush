@@ -419,8 +419,11 @@ pub fn visible_to(p: &Principal) -> (String, Vec<Value>) {
 }
 
 /// Go's `queryPushes`: newest first, with recipients.
+///
+/// With `titles` off, every title reads as empty; the stored titles stay.
 pub fn query_pushes(
     db: &Connection,
+    titles: bool,
     cond: &str,
     limit: i64,
     mut args: Vec<Value>,
@@ -453,7 +456,7 @@ pub fn query_pushes(
                 seq: r.get(0)?,
                 id: r.get(1)?,
                 kind: r.get(2)?,
-                title: r.get(3)?,
+                title: if titles { r.get(3)? } else { String::new() },
                 body: r.get(4)?,
                 url: r.get(5)?,
                 sender_kind: r.get(6)?,
@@ -505,10 +508,10 @@ pub fn query_pushes(
     Ok(pushes)
 }
 
-fn get_push_tx(db: &Connection, p: &Principal, id: &str) -> Result<Push, Bad> {
+fn get_push_tx(db: &Connection, titles: bool, p: &Principal, id: &str) -> Result<Push, Bad> {
     let (cond, mut args) = visible_to(p);
     args.push(id.to_string().into());
-    query_pushes(db, &format!("{cond} AND p.id = ?"), 1, args)?
+    query_pushes(db, titles, &format!("{cond} AND p.id = ?"), 1, args)?
         .into_iter()
         .next()
         .ok_or(Bad::NotFound)
@@ -566,6 +569,16 @@ impl App {
         key: &str,
         input: &PushInput,
     ) -> Result<(Push, bool), Bad> {
+        let untitled;
+        let input = if self.cfg.push_titles || input.title.is_empty() {
+            input
+        } else {
+            untitled = PushInput {
+                title: String::new(),
+                ..input.clone()
+            };
+            &untitled
+        };
         let hash = push_hash(input);
         let now = now_unix();
         let mut db = self.db();
@@ -582,7 +595,7 @@ impl App {
             if stored != hash {
                 return Err(Bad::IdempotencyReuse);
             }
-            return Ok((get_push_tx(&tx, p, &existing)?, true));
+            return Ok((get_push_tx(&tx, self.cfg.push_titles, p, &existing)?, true));
         }
         let mut targets: Vec<(String, bool)> = Vec::new();
         if input.all_devices {
@@ -661,7 +674,7 @@ impl App {
 		VALUES (?, ?, ?, ?, ?, ?)",
             params![p.user.id, OP_CREATE_PUSH, key, hash, id, now],
         )?;
-        let push = get_push_tx(&tx, p, &id)?;
+        let push = get_push_tx(&tx, self.cfg.push_titles, p, &id)?;
         tx.commit()?;
         drop(db);
         self.live.notify(&p.user.id);
@@ -674,12 +687,12 @@ impl App {
     /// Go's `getPush`: a recipient's first fetch records `fetched_at`.
     fn get_push(&self, p: &Principal, id: &str) -> Result<Push, Bad> {
         let Some(device) = &p.device else {
-            return get_push_tx(&self.db(), p, id);
+            return get_push_tx(&self.db(), self.cfg.push_titles, p, id);
         };
         let now = now_unix();
         let mut db = self.db();
         let tx = db.transaction()?;
-        let push = get_push_tx(&tx, p, id)?;
+        let push = get_push_tx(&tx, self.cfg.push_titles, p, id)?;
         let n = tx.execute(
             "UPDATE push_recipients SET fetched_at = ?
 		WHERE push_id = ? AND device_id = ? AND fetched_at IS NULL",
@@ -689,7 +702,7 @@ impl App {
             return Ok(push);
         }
         record_event(&tx, &p.user.id, "push.updated", id, now)?;
-        let push = get_push_tx(&tx, p, id)?;
+        let push = get_push_tx(&tx, self.cfg.push_titles, p, id)?;
         tx.commit()?;
         drop(db);
         self.live.notify(&p.user.id);
@@ -722,7 +735,7 @@ impl App {
             cond.push_str(" AND p.seq < ?");
             args.push(seq.into());
         }
-        let mut pushes = query_pushes(&tx, &cond, limit + 1, args)?;
+        let mut pushes = query_pushes(&tx, self.cfg.push_titles, &cond, limit + 1, args)?;
         let cursor = last_event_seq(&tx)?;
         let more = pushes.len() as i64 > limit;
         pushes.truncate(limit as usize);
@@ -790,7 +803,7 @@ impl App {
         if !ids.is_empty() {
             let n = ids.len() as i64;
             let cond = format!("p.id IN (?{})", ", ?".repeat(ids.len() - 1));
-            let pushes = query_pushes(&tx, &cond, n, ids)?;
+            let pushes = query_pushes(&tx, self.cfg.push_titles, &cond, n, ids)?;
             let by_id: HashMap<String, Push> =
                 pushes.into_iter().map(|p| (p.id.clone(), p)).collect();
             for e in &mut events {
@@ -1404,6 +1417,7 @@ impl App {
             ("MaxUploadBytes", self.cfg.upload_max_bytes.into()),
             ("MaxUpload", ui::size_text(self.cfg.upload_max_bytes).into()),
             ("Title", page.title.into()),
+            ("Titles", self.cfg.push_titles.into()),
             ("Body", page.body.into()),
             ("URL", page.url.into()),
             ("Target", page.target.into()),

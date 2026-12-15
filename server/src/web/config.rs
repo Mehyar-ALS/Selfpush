@@ -23,6 +23,8 @@ pub struct Config {
     pub password_reset_user: String,
     pub oidc: Option<OidcConfig>,
     pub push_allow_private: bool,
+    /// Whether pushes carry a title. Off hides stored titles without deleting them.
+    pub push_titles: bool,
     pub upload_max_bytes: i64,
     pub upload_retention_secs: i64,
     pub envelope_retention_secs: i64,
@@ -181,6 +183,7 @@ pub fn load(getenv: &dyn Fn(&str) -> String) -> Result<Config, String> {
         password_reset_user: String::new(),
         oidc: None,
         push_allow_private: false,
+        push_titles: true,
         upload_max_bytes: 0,
         upload_retention_secs: 0,
         envelope_retention_secs: 0,
@@ -202,6 +205,10 @@ pub fn load(getenv: &dyn Fn(&str) -> String) -> Result<Config, String> {
     if !v.is_empty() {
         cfg.push_allow_private =
             parse_bool(&v).ok_or("APP_PUSH_ALLOW_PRIVATE_NETWORKS must be true or false")?;
+    }
+    let v = getenv("APP_PUSH_TITLES");
+    if !v.is_empty() {
+        cfg.push_titles = parse_bool(&v).ok_or("APP_PUSH_TITLES must be true or false")?;
     }
     let max_mb = int_setting(getenv, "APP_UPLOAD_MAX_MB", 100, 1, 10240)?;
     let days = int_setting(getenv, "APP_UPLOAD_RETENTION_DAYS", 30, 1, 3650)?;

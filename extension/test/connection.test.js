@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { connection, lastTarget, saveConnection, saveTarget, sendPush } from "../lib/connection.js";
+import { connection, lastTarget, pushTitles, saveConnection, saveTarget, sendPush } from "../lib/connection.js";
 
 /** The parts of the WebExtension API the connection uses. */
 function fakeExt() {
@@ -59,4 +59,30 @@ test("other failures keep the connection", async () => {
   const error = await sendPush(ext, { type: "note" }, fetch).catch((e) => e);
   assert.equal(error.code, "NETWORK");
   assert.ok(await connection(ext));
+});
+
+test("push titles show until the server says they are off, then stay off", async () => {
+  const ext = fakeExt();
+  await saveConnection(ext, stored);
+  const me = (on) => async (url) => {
+    assert.equal(url, "https://push.example.com/api/v1/me");
+    return new Response(JSON.stringify({ username: "mehyar", is_admin: false, push_titles: on }), { status: 200 });
+  };
+  const changed = Promise.withResolvers();
+  assert.equal(await pushTitles(ext, changed.resolve, me(false)), true);
+  assert.equal(await changed.promise, false);
+  // The next page knows at once; a server that turns them back on is noticed.
+  const again = Promise.withResolvers();
+  assert.equal(await pushTitles(ext, again.resolve, me(true)), false);
+  assert.equal(await again.promise, true);
+});
+
+test("push titles stay on when the server can't be asked", async () => {
+  const ext = fakeExt();
+  await saveConnection(ext, stored);
+  let called = false;
+  const on = await pushTitles(ext, () => { called = true; }, async () => { throw new Error("offline"); });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(on, true);
+  assert.equal(called, false);
 });

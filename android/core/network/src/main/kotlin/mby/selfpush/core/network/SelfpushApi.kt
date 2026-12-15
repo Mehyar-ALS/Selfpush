@@ -78,7 +78,7 @@ class SelfpushApi @Inject constructor(private val client: OkHttpClient) {
         val url = apiUrl(credential.server, "me") ?: return invalidServer(credential.server)
         return call(authorized(url, credential).get().build(), MeResponse.serializer()) { response ->
             val device = response.device?.takeIf { it.id == credential.deviceId } ?: return@call null
-            Me(response.username, response.isAdmin, device.name, device.pushRegistered)
+            Me(response.username, response.isAdmin, device.name, device.pushRegistered, response.pushTitles)
         }
     }
 

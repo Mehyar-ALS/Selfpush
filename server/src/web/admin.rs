@@ -369,6 +369,16 @@ impl App {
                         private_networks.into(),
                         "APP_PUSH_ALLOW_PRIVATE_NETWORKS",
                     ),
+                    setting(
+                        "Push titles",
+                        if cfg.push_titles {
+                            "On"
+                        } else {
+                            "Off: titles are not saved, shown or asked for"
+                        }
+                        .into(),
+                        "APP_PUSH_TITLES",
+                    ),
                 ],
             ),
             group(

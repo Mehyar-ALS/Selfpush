@@ -1,6 +1,6 @@
 import { ext } from "./lib/browser.js";
 import { errorMessage } from "./lib/api.js";
-import { connection, saveTarget, sendPush } from "./lib/connection.js";
+import { connection, pushTitles, saveTarget, sendPush } from "./lib/connection.js";
 import { isWebAddress, linkPush, notePush } from "./lib/push.js";
 import { fillTargets, targetName } from "./lib/targets.js";
 
@@ -28,13 +28,15 @@ $("files").addEventListener("click", () => {
 });
 
 let page = null;
+/** Whether the server keeps push titles. */
+let titles = true;
 
 const kind = () => (document.querySelector("input[name=kind]:checked")?.value ?? "page");
 
 function showKind() {
   const note = kind() === "note";
   $("page-card").hidden = note;
-  $("note-title").hidden = !note;
+  $("note-title").hidden = !note || !titles;
   $("note-label").textContent = note ? "Note" : "Note (optional)";
   $("note").required = note;
   $("note").rows = note ? 5 : 2;
@@ -49,6 +51,10 @@ async function start() {
     return;
   }
   $("footer").hidden = false;
+  titles = await pushTitles(ext, (on) => {
+    titles = on;
+    showKind();
+  });
   $("account").textContent = c.username + " · " + new URL(c.server).host;
 
   // Phone shortcuts are optional. Sending still works if the background is unavailable.
@@ -82,7 +88,7 @@ $("send-form").addEventListener("submit", async (event) => {
   const target = $("target").value;
   const push =
     kind() === "note"
-      ? notePush({ title: $("title").value, note: $("note").value }, target)
+      ? notePush({ title: titles ? $("title").value : "", note: $("note").value }, target)
       : linkPush({ ...page, note: $("note").value }, target);
   if (!push) return;
   $("send").disabled = true;

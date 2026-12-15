@@ -114,6 +114,7 @@ Edit `.env` before starting:
 | `APP_OIDC_ALLOWED_GROUPS` | empty | Comma-separated groups allowed to sign in |
 | `APP_OIDC_ADMIN_GROUPS` | empty | Comma-separated groups that make an account an administrator; they also allow sign-in |
 | `APP_PUSH_ALLOW_PRIVATE_NETWORKS` | `false` | `true` lets devices register `http://` and private-address push endpoints, for a LAN-only distributor; leave off otherwise |
+| `APP_PUSH_TITLES` | `true` | `false` turns push titles off. The server then stores every new push with an empty title, whoever sends it, and returns every push, older ones included, with `"title":""`; saved titles stay in the database and return when it is `true` again. The web composer leaves out its title field, `/api/v1/me` reports `"push_titles":false`, and the Android app and browser extension hide their title fields and any titles they kept |
 | `APP_UPLOAD_MAX_MB` | `100` | Largest file a user can send, in MiB (1–10240) |
 | `APP_UPLOAD_RETENTION_DAYS` | `30` | Days a sent file stays downloadable before its content is deleted (1–3650) |
 | `APP_ENVELOPE_RETENTION_DAYS` | `7` | Longest an encrypted envelope waits for its recipient device before it is deleted (1–30) |
@@ -328,7 +329,7 @@ JavaScript. The paper plane stays still when reduced motion is requested.
 ### Inbox
 
 Signed-in users send notes and links at `/inbox`: an optional title (up to
-200 characters) and a body (up to 10,000), to one device or all active
+200 characters; left out when `APP_PUSH_TITLES=false`) and a body (up to 10,000), to one device or all active
 devices. Filling in the link field sends a link instead, and the body becomes
 optional. A link must be an absolute `http` or `https` URL with a host, at
 most 2,048 characters, without spaces or a username or password. The server
@@ -597,6 +598,12 @@ offers page, note and file sending.
   up to half a minute. Reading a push marks it delivered for the sender.
   Pushes sent while the browser was closed show when it starts again.
 - **Disconnect** on the settings page removes the browser from the account.
+- **Titles**: the popup and `send.html` read `/api/v1/me` and hide the title
+  field while `push_titles` is `false`. They keep the last answer in extension
+  storage, so the field is right as the page opens, and change it if the
+  server's answer differs.
+- **Version**: the settings page shows the extension's own version (from
+  `manifest.json`, separate from the release version) in its credit line.
   A browser revoked on the website forgets its credential at its next send.
   Disconnecting also deletes the browser's keys, its pairings and the texts
   it holds.
@@ -678,7 +685,7 @@ For development, load the folder itself: in Firefox open
 | `GET /auth/oidc/login` | `oidc` mode: redirects to Authelia |
 | `GET /auth/oidc/link` | Local mode with OIDC settings: links the signed-in account to an Authelia identity |
 | `GET /auth/oidc/callback` | Authelia redirect target; finishes sign-in or linking |
-| `GET /api/v1/me` | `200 {"is_admin":…,"username":…}` for a valid session or device credential (devices also get a `device` object); otherwise `401 UNAUTHENTICATED` or `401 DEVICE_REVOKED` |
+| `GET /api/v1/me` | `200 {"is_admin":…,"push_titles":…,"username":…}` (`push_titles` is `APP_PUSH_TITLES`) for a valid session or device credential (devices also get a `device` object); otherwise `401 UNAUTHENTICATED` or `401 DEVICE_REVOKED` |
 | `GET /devices` | Device list, pending enrollment key, and its QR code; redirects to `/login` when signed out |
 | `POST /devices/enrollments`, `POST /devices/enrollments/{id}/cancel`, `POST /devices/{id}/revoke` | Web forms for generating and cancelling keys and revoking devices |
 | `POST /api/v1/enrollments`, `DELETE /api/v1/enrollments/{id}` | Generate or cancel a key with a web session |

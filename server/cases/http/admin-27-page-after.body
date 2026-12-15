@@ -141,6 +141,11 @@
           <dd>Not allowed</dd>
           <dd class="setting-source"><code>APP_PUSH_ALLOW_PRIVATE_NETWORKS</code></dd>
         </div>
+        <div>
+          <dt>Push titles</dt>
+          <dd>On</dd>
+          <dd class="setting-source"><code>APP_PUSH_TITLES</code></dd>
+        </div>
       </dl>
       <h3>Server</h3>
       <dl class="settings">

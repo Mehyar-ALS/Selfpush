@@ -6,6 +6,8 @@ data class Session(
     val deviceId: String,
     val deviceName: String,
     val username: String,
+    /** False when the server leaves titles off pushes: the app neither asks for nor shows them. */
+    val pushTitles: Boolean = true,
 )
 
 /** Why the app returned to onboarding. */

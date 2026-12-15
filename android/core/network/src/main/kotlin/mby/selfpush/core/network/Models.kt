@@ -11,7 +11,14 @@ data class DeviceCredential(val server: String, val deviceId: String, val token:
 
 data class Enrolled(val credential: DeviceCredential, val deviceName: String, val username: String)
 
-data class Me(val username: String, val isAdmin: Boolean, val deviceName: String, val pushRegistered: Boolean)
+data class Me(
+    val username: String,
+    val isAdmin: Boolean,
+    val deviceName: String,
+    val pushRegistered: Boolean,
+    /** False when the server is set to leave titles off pushes. */
+    val pushTitles: Boolean = true,
+)
 
 /** A page of the push list, newest first. [cursor] is where the event feed continues from. */
 data class PushPage(val pushes: List<InboxPush>, val cursor: Long, val hasMore: Boolean)
@@ -204,6 +211,8 @@ internal data class MeResponse(
     val username: String,
     @SerialName("is_admin") val isAdmin: Boolean = false,
     val device: DeviceJson? = null,
+    /** Older servers leave it out; they always keep titles. */
+    @SerialName("push_titles") val pushTitles: Boolean = true,
 )
 
 @Serializable
