@@ -46,7 +46,7 @@ CREATE TABLE enrollments (
 		cancelled_at INTEGER,
 		device_id TEXT REFERENCES devices(id) ON DELETE SET NULL
 	) STRICT;
-INSERT INTO enrollments VALUES('6HBAP2MGNUVOU3VV2OEADQ6TUQ','fixtureAdmin000000000000',x'25a95492ad5a2d65440e106896c7ad566a5ddce23c84bb1095e999781fc2caa8',1796668411,1796669011,1796668411,NULL,'BQH6KQCTL33YAMAZ3JSQ2WORAC');
+INSERT INTO enrollments VALUES('6HBAP2MGNUVOU3VV2OEADQ6TUQ','fixtureAdmin000000000000',x'25a95492ad5a2d65440e106896c7ad566a5ddce23c84bb1095e999781fc2caa8',[..],NULL,'BQH6KQCTL33YAMAZ3JSQ2WORAC');
 INSERT INTO enrollments VALUES('[..]','fixtureAdmin000000000000',x'[..]',[..],NULL,NULL,NULL);
 CREATE TABLE identities (
 		issuer TEXT NOT NULL,
@@ -135,13 +135,13 @@ CREATE TABLE audit_log (
 		detail TEXT NOT NULL,
 		remote TEXT NOT NULL
 	) STRICT;
-INSERT INTO audit_log VALUES(1,1796668411,'','operator','account.create','fixtureAdmin000000000000','admin','operator setup code; administrator','127.0.0.1');
-INSERT INTO audit_log VALUES(2,1796668412,'fixtureAdmin000000000000','admin','account.create','fixtureUserBob00000000000','bob','local account','127.0.0.1');
-INSERT INTO audit_log VALUES(3,1796668412,'fixtureAdmin000000000000','admin','invite.password.create','fixtureUserBob00000000000','bob','expires [..] UTC','127.0.0.1');
-INSERT INTO audit_log VALUES(4,1796668412,'fixtureAdmin000000000000','admin','account.create','fixtureUserCarol000000000','carol','local account','127.0.0.1');
-INSERT INTO audit_log VALUES(5,1796668412,'fixtureAdmin000000000000','admin','invite.password.create','fixtureUserCarol000000000','carol','expires [..] UTC','127.0.0.1');
-INSERT INTO audit_log VALUES(6,1796668412,'fixtureAdmin000000000000','admin','account.create','fixtureUserDave0000000000','dave','local account','127.0.0.1');
-INSERT INTO audit_log VALUES(7,1796668412,'fixtureAdmin000000000000','admin','invite.password.create','fixtureUserDave0000000000','dave','expires [..] UTC','127.0.0.1');
+INSERT INTO audit_log VALUES(1,[..],'','operator','account.create','fixtureAdmin000000000000','admin','operator setup code; administrator','127.0.0.1');
+INSERT INTO audit_log VALUES(2,[..],'fixtureAdmin000000000000','admin','account.create','fixtureUserBob00000000000','bob','local account','127.0.0.1');
+INSERT INTO audit_log VALUES(3,[..],'fixtureAdmin000000000000','admin','invite.password.create','fixtureUserBob00000000000','bob','expires [..] UTC','127.0.0.1');
+INSERT INTO audit_log VALUES(4,[..],'fixtureAdmin000000000000','admin','account.create','fixtureUserCarol000000000','carol','local account','127.0.0.1');
+INSERT INTO audit_log VALUES(5,[..],'fixtureAdmin000000000000','admin','invite.password.create','fixtureUserCarol000000000','carol','expires [..] UTC','127.0.0.1');
+INSERT INTO audit_log VALUES(6,[..],'fixtureAdmin000000000000','admin','account.create','fixtureUserDave0000000000','dave','local account','127.0.0.1');
+INSERT INTO audit_log VALUES(7,[..],'fixtureAdmin000000000000','admin','invite.password.create','fixtureUserDave0000000000','dave','expires [..] UTC','127.0.0.1');
 INSERT INTO audit_log VALUES(8,[..],'fixtureAdmin000000000000','admin','account.password.change','fixtureAdmin000000000000','admin','','127.0.0.1');
 INSERT INTO audit_log VALUES(9,[..],'fixtureUserBob00000000000','bob','account.password.set','fixtureUserBob00000000000','bob','setup code','127.0.0.1');
 INSERT INTO audit_log VALUES(10,[..],'fixtureAdmin000000000000','admin','account.create','[..]','erin','local account','127.0.0.1');
@@ -235,9 +235,9 @@ CREATE TABLE IF NOT EXISTS "pushes" (
 			CHECK ((type = 'file') = (attachment_id IS NOT NULL)),
 		created_at INTEGER NOT NULL
 	, deleted_at INTEGER) STRICT;
-INSERT INTO pushes VALUES(1,'fixturePushPng00000001','fixtureAdmin000000000000','device','BQH6KQCTL33YAMAZ3JSQ2WORAC',NULL,'file','A dot','',NULL,'fixtureAttachPng000001',1796601660,NULL);
-INSERT INTO pushes VALUES(2,'fixturePushText0000001','fixtureAdmin000000000000','device','BQH6KQCTL33YAMAZ3JSQ2WORAC',NULL,'file','Notes','',NULL,'fixtureAttachText00001',1796601660,NULL);
-INSERT INTO pushes VALUES(3,'fixturePushGone0000001','fixtureAdmin000000000000','device','BQH6KQCTL33YAMAZ3JSQ2WORAC',NULL,'file','Old file','',NULL,'fixtureAttachGone00001',1796601660,NULL);
+INSERT INTO pushes VALUES(1,'fixturePushPng00000001','fixtureAdmin000000000000','device','BQH6KQCTL33YAMAZ3JSQ2WORAC',NULL,'file','A dot','',NULL,'fixtureAttachPng000001',[..],NULL);
+INSERT INTO pushes VALUES(2,'fixturePushText0000001','fixtureAdmin000000000000','device','BQH6KQCTL33YAMAZ3JSQ2WORAC',NULL,'file','Notes','',NULL,'fixtureAttachText00001',[..],NULL);
+INSERT INTO pushes VALUES(3,'fixturePushGone0000001','fixtureAdmin000000000000','device','BQH6KQCTL33YAMAZ3JSQ2WORAC',NULL,'file','Old file','',NULL,'fixtureAttachGone00001',[..],NULL);
 INSERT INTO pushes VALUES(4,'[..],NULL);
 INSERT INTO pushes VALUES(5,'[..],NULL);
 INSERT INTO pushes VALUES(6,'[..],NULL);
