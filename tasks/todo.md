@@ -137,7 +137,7 @@ Scope: Medium; split generated scaffolding if necessary.
 
 ## T1: Prove background delivery
 
-- [ ] Complete
+- [x] Complete (the remaining device matrix was closed on 2026-12-15; see Open validation)
 
 Description: Create a disposable Android transport spike against a minimal relay.
 Compare self-hosted UnifiedPush with optional FCM only if that dependency is
@@ -211,11 +211,14 @@ Scope: Medium.
 
 ## Open validation
 
-- [ ] Complete the sustained-Doze, battery-use and force-stop matrix for T1.
-- [ ] Verify Android 17 local-network permission granted, denied and revoked behavior.
-- [ ] Record the target OS, app, transport and distributor versions for real-device delivery tests.
-- [ ] Finish the remaining T10 distribution checks: Firefox signing/install and Chrome Web Store or self-hosted install.
-- [ ] Complete the remaining real-phone SMS checks: Copy code, blocked-permission card and Load older.
+Closed by the owner on 2026-12-15: there are no planned real-phone checks.
+The owner reports anything that does not work, and it is fixed then.
+
+- [x] ~~Complete the sustained-Doze, battery-use and force-stop matrix for T1.~~ Closed.
+- [x] ~~Verify Android 17 local-network permission granted, denied and revoked behavior.~~ Closed.
+- [x] ~~Record the target OS, app, transport and distributor versions for real-device delivery tests.~~ Closed.
+- [x] ~~Finish the remaining T10 distribution checks: Firefox signing/install and Chrome Web Store or self-hosted install.~~ Closed: extensions ship on GitHub releases only.
+- [x] ~~Complete the remaining real-phone SMS checks: Copy code, blocked-permission card and Load older.~~ Closed.
 
 ## T3a: Sign in with a standalone local account
 
