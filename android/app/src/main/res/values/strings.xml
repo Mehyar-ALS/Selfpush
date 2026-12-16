@@ -466,4 +466,21 @@
     <string name="channel_mirror_test">Mirroring test</string>
     <string name="channel_group_mirrored">Mirrored notifications</string>
     <string name="channel_mirror_from">From %1$s</string>
+    <!-- Quick Settings tile and its invisible activity: send what is on the clipboard. -->
+    <string name="clipboard_tile">Send clipboard</string>
+    <string name="clipboard_sending">Sending clipboard to all devices</string>
+    <string name="clipboard_empty">There is no text on the clipboard.</string>
+    <string name="clipboard_too_long">The clipboard text is too long to send.</string>
+    <string name="clipboard_signed_out">Sign this phone in to Selfpush first.</string>
+    <!-- Home-screen widget. -->
+    <string name="widget_label">Recent pushes</string>
+    <string name="widget_description">Your newest pushes, a tap away</string>
+    <!-- Sample pushes in the widget picker's preview. -->
+    <string name="widget_sample_note_title">Groceries</string>
+    <string name="widget_sample_note_body">Milk, eggs, coffee beans, lemons</string>
+    <string name="widget_sample_link_title">Android developers</string>
+    <string name="widget_empty">No pushes yet</string>
+    <string name="widget_signed_out">Sign in to Selfpush to see your pushes here.</string>
+    <!-- Where the push came from, then how long ago, such as "From the website · 5 min. ago". -->
+    <string name="widget_meta">%1$s · %2$s</string>
 </resources>

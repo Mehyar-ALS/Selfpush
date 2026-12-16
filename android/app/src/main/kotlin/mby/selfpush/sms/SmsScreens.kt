@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package mby.selfpush.sms
 
 import android.content.pm.PackageManager
@@ -34,16 +36,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,6 +57,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -153,8 +158,12 @@ fun SmsListScreen(
         }
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
             ui.phone?.let { PhoneChooser(ui.phones, it, viewModel::choose) }
+            val pull = rememberPullToRefreshState()
+            val refreshing = ui.answer == PhoneAnswer.Asking && ui.conversations.isNotEmpty()
             PullToRefreshBox(
-                isRefreshing = ui.answer == PhoneAnswer.Asking && ui.conversations.isNotEmpty(),
+                isRefreshing = refreshing,
+                state = pull,
+                indicator = { PullToRefreshDefaults.LoadingIndicator(pull, refreshing, Modifier.align(Alignment.TopCenter)) },
                 onRefresh = viewModel::refresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -361,7 +370,7 @@ internal fun WaitingOrEmpty(answer: PhoneAnswer, phoneName: String, empty: Strin
             ) {
                 when (answer) {
                     PhoneAnswer.Asking -> {
-                        CircularProgressIndicator()
+                        LoadingIndicator()
                         Text(stringResource(R.string.sms_asking, phoneName), textAlign = TextAlign.Center)
                     }
                     PhoneAnswer.NoAnswer -> {
@@ -405,7 +414,7 @@ private fun AskingRow(phoneName: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        LoadingIndicator(Modifier.size(28.dp))
         Text(stringResource(R.string.sms_asking, phoneName), style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -505,7 +514,7 @@ fun SmsThreadScreen(
                         item(key = "older") {
                             Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                                 when {
-                                    ui.loadingOlder -> CircularProgressIndicator(Modifier.size(24.dp))
+                                    ui.loadingOlder -> LoadingIndicator(Modifier.size(32.dp))
                                     else -> TextButton(onClick = viewModel::loadOlder) {
                                         Text(stringResource(if (ui.olderFailed) R.string.sms_load_older_failed else R.string.sms_load_older))
                                     }

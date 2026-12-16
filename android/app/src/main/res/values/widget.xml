@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sizes of the recent pushes widget, from the canonical list widget layout. -->
+<resources>
+    <integer name="widget_target_cell_width">4</integer>
+    <integer name="widget_target_cell_height">2</integer>
+    <dimen name="widget_min_width">256dp</dimen>
+    <dimen name="widget_min_height">115dp</dimen>
+    <dimen name="widget_min_resize_width">120dp</dimen>
+    <dimen name="widget_min_resize_height">115dp</dimen>
+    <dimen name="widget_max_resize_width">624dp</dimen>
+    <dimen name="widget_max_resize_height">422dp</dimen>
+</resources>

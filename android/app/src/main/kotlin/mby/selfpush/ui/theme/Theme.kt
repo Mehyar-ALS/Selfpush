@@ -5,7 +5,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -18,7 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mby.selfpush.core.data.ThemeMode
 
-private val LightColors = lightColorScheme(
+/** Also used by the home-screen widget. */
+internal val LightColors = lightColorScheme(
     primary = Color(0xFF047857),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFC3F6E2),
@@ -56,7 +59,7 @@ private val LightColors = lightColorScheme(
     inversePrimary = Color(0xFF6EE7B7),
 )
 
-private val DarkColors = darkColorScheme(
+internal val DarkColors = darkColorScheme(
     primary = Color(0xFF6EE7B7),
     onPrimary = Color(0xFF003824),
     primaryContainer = Color(0xFF005137),
@@ -123,7 +126,12 @@ private val SelfpushShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
-/** Applies the selected colors and matching system bar icons. */
+/**
+ * Applies the selected colors and matching system bar icons, with Material 3
+ * Expressive motion: springs that settle with a little bounce, used by every
+ * component and by the app's own transitions through MaterialTheme.motionScheme.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ComponentActivity.SelfpushTheme(
     mode: ThemeMode,
@@ -149,8 +157,9 @@ fun ComponentActivity.SelfpushTheme(
         darkTheme -> DarkColors
         else -> LightColors
     }
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = colors,
+        motionScheme = MotionScheme.expressive(),
         shapes = SelfpushShapes,
         typography = SelfpushType,
         content = content,

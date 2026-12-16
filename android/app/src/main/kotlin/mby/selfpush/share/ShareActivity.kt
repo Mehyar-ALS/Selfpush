@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package mby.selfpush.share
 
 import android.content.Intent
@@ -27,8 +29,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -42,7 +45,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -138,8 +143,10 @@ private fun ShareSheet(viewModel: ShareViewModel, onClose: () -> Unit, onOpenApp
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
 
+    val haptics = LocalHapticFeedback.current
     LaunchedEffect(ui.queued) {
         if (ui.queued) {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
             val target = resources.targetLabel(ui.target)
             val message = if (ui.pushes.size > 1) {
                 resources.getQuantityString(R.plurals.share_queued_files, ui.pushes.size, ui.pushes.size, target)
@@ -166,7 +173,7 @@ private fun ShareSheet(viewModel: ShareViewModel, onClose: () -> Unit, onOpenApp
             Text(stringResource(R.string.share_title), style = MaterialTheme.typography.titleLarge)
             val push = ui.push
             when {
-                !ui.loaded -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                !ui.loaded -> LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
                 !ui.signedIn -> Problem(stringResource(R.string.share_signed_out), stringResource(R.string.share_open_app), onOpenApp)
                 ui.accountDisabled && push == null ->
                     Problem(stringResource(R.string.home_account_disabled), stringResource(R.string.share_close), onClose)
@@ -180,7 +187,7 @@ private fun ShareSheet(viewModel: ShareViewModel, onClose: () -> Unit, onOpenApp
                         .semantics { liveRegion = LiveRegionMode.Polite },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CircularProgressIndicator(Modifier.size(24.dp))
+                    LoadingIndicator(Modifier.size(32.dp))
                     Text(stringResource(R.string.share_preparing), Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyMedium)
                 }
                 ui.unreadable -> Problem(stringResource(R.string.share_unreadable), stringResource(R.string.share_close), onClose)
@@ -316,7 +323,7 @@ private fun Targets(ui: ShareUiState, onChoose: (SendTarget) -> Unit) {
         }
         if (ui.devices == null && !ui.devicesFailed) {
             Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                LoadingIndicator(Modifier.size(24.dp))
                 Text(
                     stringResource(R.string.share_devices_loading),
                     Modifier.padding(start = 12.dp),

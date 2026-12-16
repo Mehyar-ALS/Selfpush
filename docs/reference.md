@@ -579,6 +579,44 @@ In **Send**, tap the recipient row to choose a destination. The photo and
 file pickers stay beside **Send** above the keyboard. In **Devices**, tap
 a device row in the share colors section to change its shortcut color.
 
+**Motion and feel.** The app uses the Material 3 Expressive theme and its
+expressive motion scheme (springs). Screens follow Material transitions:
+a short shared-axis slide when going deeper into a tab and back, a fade
+through between tabs, and a container transform when a push opens (its
+card grows into the push's screen and shrinks back on Back, including
+predictive Back). Inbox rows fade in and out and slide into place when
+pushes arrive, are removed or are filtered; a queued push's card opens up
+smoothly when its send fails. The **Send** button shrinks to its icon once
+the inbox scrolls. Waits use the expressive loading indicator, also in
+pull to refresh. With **Remove animations** on in Android's settings,
+transitions are instant.
+
+Haptics: a tick when a swipe passes the point where letting go removes or
+deletes a push, and when a pull to refresh starts; a confirm when **Send**
+or the share sheet queues a push, and when the clipboard tile sends.
+
+**Launch screen.** The app icon on the theme's background color (light or
+dark) stays until the app knows whether to show sign-in or the inbox, so
+no blank frame shows first.
+
+**Quick Settings tile.** **Send clipboard** sends the text on the
+clipboard to all devices in one tap, as a link if it is a web address
+(the same rules as sharing text). A short message says whether it was
+queued, or that the clipboard holds no text, the text is too long, or the
+phone is not signed in. On a locked phone the tile asks to unlock first.
+It opens an invisible activity for a moment, because Android lets only
+the app in front read the clipboard; Android may also show its own
+"pasted from your clipboard" message.
+
+**Home-screen widget.** **Recent pushes** lists up to 20 of the newest
+pushes in the inbox, each with its title, a preview (a link shows its
+site), where it came from and how long ago. Tap a push to open it in the
+app, or the pencil to write a new one. On Android 15 and newer the widget
+picker shows a preview with two sample pushes. It follows the app's
+colors in light and dark mode, shows a sign-in message while signed out,
+and redraws while the app runs whenever the inbox changes. It is
+resizable from 2×2 cells up.
+
 `android/` needs JDK 21 or newer (the Robolectric unit tests run Android 37
 on the JVM) and an Android SDK (`ANDROID_HOME` or
 `local.properties`). The Android Gradle Plugin downloads the missing SDK

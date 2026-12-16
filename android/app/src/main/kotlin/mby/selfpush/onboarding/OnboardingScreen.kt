@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package mby.selfpush.onboarding
 
 import androidx.compose.foundation.Image
@@ -16,7 +18,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -197,7 +201,7 @@ internal fun SignInForm(
                 shape = MaterialTheme.shapes.medium,
             ) {
                 if (ui.busy) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    LoadingIndicator(Modifier.size(28.dp), color = LocalContentColor.current)
                 } else {
                     Text(
                         if (serverUrl != null) stringResource(R.string.onboarding_submit_to, serverUrl.displayHost())
