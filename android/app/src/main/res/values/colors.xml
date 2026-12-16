@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#059669</color>
+    <!-- The theme's background, so the launch screen hands over without a flash. -->
+    <color name="splash_background">#F2F6F5</color>
 </resources>

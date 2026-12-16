@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package mby.selfpush.sms
 
 import androidx.compose.foundation.layout.Arrangement
@@ -13,13 +15,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -276,7 +279,7 @@ private fun Matches(ui: NewMessageUi, phoneName: String, onChoose: (SmsContact) 
         when {
             ui.searching && ui.matches == null -> item {
                 ListItem(
-                    leadingContent = { CircularProgressIndicator(Modifier.size(24.dp)) },
+                    leadingContent = { LoadingIndicator(Modifier.size(32.dp)) },
                     headlineContent = {
                         Text(if (ui.searchUnanswered) stringResource(R.string.sms_no_answer, phoneName) else stringResource(R.string.sms_searching, phoneName))
                     },

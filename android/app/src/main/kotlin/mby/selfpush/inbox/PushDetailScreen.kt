@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package mby.selfpush.inbox
 
 import android.content.res.Resources
@@ -16,10 +18,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -45,7 +48,9 @@ import mby.selfpush.core.model.DeliveryState
 import mby.selfpush.core.model.InboxItem
 import mby.selfpush.core.model.PushFile
 import mby.selfpush.core.model.Recipient
+import mby.selfpush.ui.pushContainerKey
 import mby.selfpush.ui.readableWidth
+import mby.selfpush.ui.sharedContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,6 +66,8 @@ fun PushDetailScreen(
     val resources = LocalResources.current
 
     Scaffold(
+        // Grows out of the push's card in the inbox, and shrinks back into it.
+        modifier = Modifier.sharedContainer(pushContainerKey(pushId), MaterialTheme.shapes.large),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -218,7 +225,7 @@ private fun FileCard(file: PushFile, download: DownloadState, now: Instant, onDo
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     download == DownloadState.Running -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        LoadingIndicator(Modifier.size(24.dp))
                         Text(
                             stringResource(R.string.file_downloading),
                             Modifier.padding(start = 12.dp),

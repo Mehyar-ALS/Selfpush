@@ -38,6 +38,7 @@ import mby.selfpush.push.ConnectionService
 import mby.selfpush.share.DirectShareTargets
 import mby.selfpush.sms.SmsNotifications
 import mby.selfpush.sms.SmsStoreWatcher
+import mby.selfpush.widget.RecentPushesWidget
 
 @HiltAndroidApp
 class SelfpushApplication : Application(), Configuration.Provider {
@@ -148,6 +149,9 @@ class SelfpushApplication : Application(), Configuration.Provider {
         MainScope().launch {
             settingsReporter.reportChanges()
         }
+        // Placed home-screen widgets show new pushes as they arrive.
+        MainScope().launch { RecentPushesWidget.follow(this@SelfpushApplication) }
+        MainScope().launch { RecentPushesWidget.publishPreview(this@SelfpushApplication) }
         // Without a distributor, Selfpush's own connection delivers pushes in the background.
         MainScope().launch {
             connection.needed.collect { needed ->

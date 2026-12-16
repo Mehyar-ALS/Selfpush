@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package mby.selfpush.inbox
 
 import android.content.Context
@@ -5,6 +7,7 @@ import android.content.res.Resources
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,15 +29,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -46,8 +50,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -59,8 +66,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -91,8 +100,11 @@ import mby.selfpush.core.model.PushFile
 import mby.selfpush.core.model.PushType
 import mby.selfpush.core.model.Sender
 import mby.selfpush.share.ShareTargetColor
+import mby.selfpush.ui.listItemMotion
+import mby.selfpush.ui.pushContainerKey
 import mby.selfpush.ui.readableWidth
 import mby.selfpush.ui.rememberNotificationAccess
+import mby.selfpush.ui.sharedContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -130,6 +142,7 @@ fun InboxScreen(
     val swipeLabels = rememberSwipeLabels()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     val removedHere = stringResource(R.string.inbox_removed_here)
     val deletedEverywhere = stringResource(R.string.inbox_deleted_everywhere)
     val undoLabel = stringResource(R.string.inbox_undo)
@@ -150,8 +163,11 @@ fun InboxScreen(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
+            // Shrinks to its icon once the list scrolls, so it covers less of the pushes.
+            val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
             ExtendedFloatingActionButton(
                 onClick = onSend,
+                expanded = atTop,
                 containerColor = MaterialTheme.colorScheme.primary,
                 icon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
                 text = { Text(stringResource(R.string.inbox_send)) },
@@ -185,9 +201,15 @@ fun InboxScreen(
             }
         },
     ) { innerPadding ->
+        val pull = rememberPullToRefreshState()
         PullToRefreshBox(
             isRefreshing = ui.refreshing,
-            onRefresh = viewModel::refresh,
+            state = pull,
+            indicator = { PullToRefreshDefaults.LoadingIndicator(pull, ui.refreshing, Modifier.align(Alignment.TopCenter)) },
+            onRefresh = {
+                haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                viewModel.refresh()
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -201,10 +223,12 @@ fun InboxScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (ui.accountDisabled) {
-                    item(key = "disabled", contentType = "banner") { Banner(stringResource(R.string.home_account_disabled), error = true) }
+                    item(key = "disabled", contentType = "banner") {
+                        Banner(stringResource(R.string.home_account_disabled), error = true, modifier = listItemMotion())
+                    }
                 }
                 if (ui.offline) {
-                    item(key = "offline", contentType = "banner") { Banner(stringResource(R.string.inbox_offline)) }
+                    item(key = "offline", contentType = "banner") { Banner(stringResource(R.string.inbox_offline), modifier = listItemMotion()) }
                 }
                 if (!notifications.enabled) {
                     item(key = "notifications", contentType = "banner") {
@@ -212,15 +236,18 @@ fun InboxScreen(
                             stringResource(R.string.inbox_notifications_off),
                             action = stringResource(R.string.inbox_notifications_action),
                             onAction = notifications::request,
+                            modifier = listItemMotion(),
                         )
                     }
                 }
                 if (ui.loaded && ui.items.isEmpty() && ui.outbox.isEmpty()) {
                     item(key = "empty", contentType = "empty") {
-                        if (ui.type != null || ui.filter != InboxFilter.All) {
-                            FilteredEmpty(onShowAll = viewModel::resetFilters)
-                        } else {
-                            EmptyInbox()
+                        Box(listItemMotion()) {
+                            if (ui.type != null || ui.filter != InboxFilter.All) {
+                                FilteredEmpty(onShowAll = viewModel::resetFilters)
+                            } else {
+                                EmptyInbox()
+                            }
                         }
                     }
                 }
@@ -231,10 +258,13 @@ fun InboxScreen(
                         avatars = avatars,
                         onRetry = { viewModel.retry(entry.key) },
                         onDiscard = { viewModel.discard(entry.key) },
+                        modifier = listItemMotion(),
                     )
                 }
                 for (day in days) {
-                    item(key = "day-${day.date}", contentType = "day") { DayHeader(context.dayLabel(day.date, today, zone)) }
+                    item(key = "day-${day.date}", contentType = "day") {
+                        DayHeader(context.dayLabel(day.date, today, zone), listItemMotion())
+                    }
                     items(day.items, key = { it.push.id }, contentType = { it.push.type }) { item ->
                         val id = item.push.id
                         SwipeablePush(
@@ -247,7 +277,7 @@ fun InboxScreen(
                                 viewModel.deleteEverywhere(id)
                                 removed(id, deletedEverywhere)
                             },
-                            modifier = Modifier.padding(horizontal = 12.dp),
+                            modifier = listItemMotion().padding(horizontal = 12.dp),
                         ) {
                             PushCard(
                                 item,
@@ -385,12 +415,12 @@ private fun FilterMenu(
 }
 
 @Composable
-private fun DayHeader(label: String) {
+private fun DayHeader(label: String, modifier: Modifier = Modifier) {
     Text(
         label,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(start = 20.dp, end = 20.dp, top = 12.dp)
             .semantics { heading() },
@@ -415,7 +445,9 @@ private fun PushCard(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .sharedContainer(pushContainerKey(push.id), MaterialTheme.shapes.large),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CardHeader(
@@ -627,7 +659,7 @@ private fun FileRow(file: PushFile, context: Context, now: Instant, download: Do
                     TextButton(onClick = { context.openFile(download.uri, download.mediaType) }) { Text(stringResource(R.string.file_open)) }
                 download == DownloadStatus.Running ->
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                        LoadingIndicator(Modifier.size(32.dp))
                     }
                 download == DownloadStatus.Expired || !file.availableAt(now) ->
                     Text(
@@ -647,7 +679,14 @@ private fun FileRow(file: PushFile, context: Context, now: Instant, download: Do
 
 /** A push this phone has not handed to the server yet, or that the server refused. */
 @Composable
-private fun OutboxCard(entry: OutboxEntry, context: Context, avatars: Avatars, onRetry: () -> Unit, onDiscard: () -> Unit) {
+private fun OutboxCard(
+    entry: OutboxEntry,
+    context: Context,
+    avatars: Avatars,
+    onRetry: () -> Unit,
+    onDiscard: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val resources = context.resources
     val push = entry.push
     val preview = push.preview().replace(Regex("\\s*\\n\\s*"), " ")
@@ -655,11 +694,17 @@ private fun OutboxCard(entry: OutboxEntry, context: Context, avatars: Avatars, o
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Retry and Discard open up smoothly when a send fails.
+        Column(
+            Modifier
+                .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             CardHeader(
                 look = avatars.look(InboxFilter.ThisPhone),
                 name = resources.getString(R.string.inbox_filter_this_phone),
@@ -728,12 +773,12 @@ private fun FilteredEmpty(onShowAll: () -> Unit) {
 }
 
 @Composable
-private fun Banner(text: String, error: Boolean = false, action: String? = null, onAction: () -> Unit = {}) {
+private fun Banner(text: String, modifier: Modifier = Modifier, error: Boolean = false, action: String? = null, onAction: () -> Unit = {}) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
         contentColor = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp),
     ) {

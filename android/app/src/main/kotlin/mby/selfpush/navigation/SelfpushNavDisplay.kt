@@ -2,7 +2,9 @@ package mby.selfpush.navigation
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
@@ -12,6 +14,7 @@ import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneSt
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +33,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.serialization.Serializable
 import mby.selfpush.R
@@ -49,6 +53,8 @@ import mby.selfpush.sms.SmsListScreen
 import mby.selfpush.sms.SmsPlaceholder
 import mby.selfpush.sms.SmsThreadScreen
 import mby.selfpush.sms.SmsThreadViewModel
+import mby.selfpush.ui.LocalSharedTransitionScope
+import mby.selfpush.ui.ScreenTransitions
 
 /** A sign-in link the activity received; [link] is null when it could not be parsed. */
 @Immutable
@@ -101,6 +107,8 @@ fun SelfpushApp(
     onPushOpened: () -> Unit,
     openSms: OpenSms?,
     onSmsOpened: () -> Unit,
+    openNewPush: Boolean,
+    onNewPushOpened: () -> Unit,
     viewModel: RootViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -124,6 +132,9 @@ fun SelfpushApp(
     LaunchedEffect(signedOut, openSms) {
         if (signedOut && openSms != null) onSmsOpened()
     }
+    LaunchedEffect(signedOut, openNewPush) {
+        if (signedOut && openNewPush) onNewPushOpened()
+    }
 
     when (val current = state) {
         SessionState.Loading -> Unit
@@ -139,6 +150,8 @@ fun SelfpushApp(
             onPushOpened = onPushOpened,
             openSms = openSms,
             onSmsOpened = onSmsOpened,
+            openNewPush = openNewPush,
+            onNewPushOpened = onNewPushOpened,
         )
     }
 }
@@ -150,6 +163,18 @@ enum class Tab(val key: NavKey, @StringRes val label: Int, @DrawableRes val icon
     SMS(SmsList, R.string.tab_sms, R.drawable.ic_sms),
     DEVICES(Device, R.string.tab_devices, R.drawable.ic_smartphone),
 }
+
+/** Entry metadata: the tab a screen belongs to, to fade between tabs and slide within one. */
+private const val TAB = "selfpush.tab"
+
+/** Entry metadata: the screen grows out of the card that opened it. */
+private const val GROWS = "selfpush.grows"
+
+private fun Tab.meta(): Map<String, Any> = mapOf(TAB to this)
+
+private fun Scene<*>.tab(): Any? = entries.lastOrNull()?.metadata?.get(TAB)
+
+private fun Scene<*>.grows(): Boolean = entries.lastOrNull()?.metadata?.get(GROWS) == true
 
 /**
  * The signed-in app: a tab bar (a rail on large screens) over one back stack
@@ -166,6 +191,8 @@ fun SelfpushNavDisplay(
     onPushOpened: () -> Unit,
     openSms: OpenSms?,
     onSmsOpened: () -> Unit,
+    openNewPush: Boolean,
+    onNewPushOpened: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.INBOX) }
@@ -197,6 +224,15 @@ fun SelfpushNavDisplay(
         }
     }
 
+    LaunchedEffect(openNewPush) {
+        if (openNewPush) {
+            tab = Tab.INBOX
+            val inbox = stacks.getValue(Tab.INBOX)
+            if (inbox.lastOrNull() != NewPush) inbox.add(NewPush)
+            onNewPushOpened()
+        }
+    }
+
     // The conversation a tapped text notification asks for, until the list finds it.
     var smsToOpen by remember { mutableStateOf<OpenSms?>(null) }
     LaunchedEffect(openSms) {
@@ -218,7 +254,7 @@ fun SelfpushNavDisplay(
                 rememberViewModelStoreNavEntryDecorator(),
             ),
             entryProvider = entryProvider {
-                entry<Inbox> {
+                entry<Inbox>(metadata = Tab.INBOX.meta()) {
                     InboxScreen(
                         requestNotifications = requestNotifications,
                         onNotificationsRequested = onNotificationsRequested,
@@ -226,13 +262,13 @@ fun SelfpushNavDisplay(
                         onSend = { stacks.getValue(Tab.INBOX).let { inbox -> if (inbox.lastOrNull() != NewPush) inbox.add(NewPush) } },
                     )
                 }
-                entry<NewPush> { SendScreen(onBack = ::goBack) }
-                entry<PushDetail> { key -> PushDetailScreen(key.id, onBack = ::goBack) }
-                entry<Mirroring> {
+                entry<NewPush>(metadata = Tab.INBOX.meta()) { SendScreen(onBack = ::goBack) }
+                entry<PushDetail>(metadata = Tab.INBOX.meta() + (GROWS to true)) { key -> PushDetailScreen(key.id, onBack = ::goBack) }
+                entry<Mirroring>(metadata = Tab.MIRRORING.meta()) {
                     MirroringScreen(onOpenApps = { stacks.getValue(Tab.MIRRORING).add(MirroringApps) })
                 }
-                entry<MirroringApps> { MirroringAppsScreen(onBack = ::goBack) }
-                entry<SmsList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { SmsPlaceholder() })) {
+                entry<MirroringApps>(metadata = Tab.MIRRORING.meta()) { MirroringAppsScreen(onBack = ::goBack) }
+                entry<SmsList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { SmsPlaceholder() }) + Tab.SMS.meta()) {
                     val smsStack = stacks.getValue(Tab.SMS)
                     SmsListScreen(
                         open = smsToOpen,
@@ -254,10 +290,10 @@ fun SelfpushNavDisplay(
                         },
                     )
                 }
-                entry<NewSms>(metadata = ListDetailSceneStrategy.detailPane()) { key ->
+                entry<NewSms>(metadata = ListDetailSceneStrategy.detailPane() + Tab.SMS.meta()) { key ->
                     NewMessageScreen(phoneId = key.phoneId, showBack = !twoPane, onBack = ::goBack)
                 }
-                entry<SmsThread>(metadata = ListDetailSceneStrategy.detailPane()) { key ->
+                entry<SmsThread>(metadata = ListDetailSceneStrategy.detailPane() + Tab.SMS.meta()) { key ->
                     SmsThreadScreen(
                         key = SmsThreadViewModel.Key(key.phoneId, key.thread, key.address, key.sim),
                         title = key.title,
@@ -266,8 +302,8 @@ fun SelfpushNavDisplay(
                         onBack = ::goBack,
                     )
                 }
-                entry<Device> { HomeScreen(onOpenPairing = { stacks.getValue(Tab.DEVICES).add(Pairing) }) }
-                entry<Pairing> { PairingScreen(onBack = ::goBack) }
+                entry<Device>(metadata = Tab.DEVICES.meta()) { HomeScreen(onOpenPairing = { stacks.getValue(Tab.DEVICES).add(Pairing) }) }
+                entry<Pairing>(metadata = Tab.DEVICES.meta()) { PairingScreen(onBack = ::goBack) }
             },
         )
     }
@@ -291,6 +327,20 @@ fun SelfpushNavDisplay(
             }
         },
     ) {
-        NavDisplay(entries = shown, sceneStrategies = listOf(listDetail), onBack = ::goBack)
+        val motion = MaterialTheme.motionScheme
+        val transitions = remember(motion) { ScreenTransitions<NavKey>(motion, tabOf = { it.tab() }, grows = { it.grows() }) }
+        SharedTransitionLayout {
+            CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                NavDisplay(
+                    entries = shown,
+                    sceneStrategies = listOf(listDetail),
+                    sharedTransitionScope = this,
+                    transitionSpec = transitions.forward,
+                    popTransitionSpec = transitions.back,
+                    predictivePopTransitionSpec = transitions.predictiveBack,
+                    onBack = ::goBack,
+                )
+            }
+        }
     }
 }

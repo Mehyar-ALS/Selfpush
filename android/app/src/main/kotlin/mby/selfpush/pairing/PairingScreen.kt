@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package mby.selfpush.pairing
 
 import androidx.activity.compose.BackHandler
@@ -19,12 +21,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -104,7 +107,7 @@ fun PairingScreen(onBack: () -> Unit, viewModel: PairingViewModel = hiltViewMode
                 PairingStep.Scan -> {
                     Text(stringResource(R.string.pairing_scan_help))
                     if (ui.busy) {
-                        CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                        LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
                     } else {
                         QrScanner(
                             onScanned = viewModel::onScanned,
@@ -115,7 +118,7 @@ fun PairingScreen(onBack: () -> Unit, viewModel: PairingViewModel = hiltViewMode
                 }
                 is PairingStep.Waiting -> {
                     Text(stringResource(R.string.pairing_waiting, step.peerName))
-                    CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                    LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
                     TextButton(onClick = viewModel::backToOverview) { Text(stringResource(R.string.pairing_cancel)) }
                 }
                 is PairingStep.Compare -> {
