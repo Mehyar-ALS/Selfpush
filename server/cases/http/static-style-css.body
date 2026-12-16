@@ -1191,8 +1191,9 @@
   .sidebar a:hover, .mobile-nav a:hover { color: var(--text); background: var(--surface-2); }
   .admin-nav { margin-block-start: 1.5rem; padding-block-start: 1rem; border-block-start: 1px solid var(--divider); }
   .mobile-nav { display: none; }
+  /* Every signed-in page shares one measure, so switching tabs keeps the headings in place. */
   #content {
-    --measure: 62rem;
+    --measure: 56rem;
     margin: 0;
     max-inline-size: none;
     min-inline-size: 0;
@@ -1200,7 +1201,6 @@
     overflow-wrap: anywhere;
     padding: 2rem max(2rem, (100% - var(--measure)) / 2);
   }
-  #content.pushes-page { --measure: 49rem; }
   .page-head { margin-block: 0 1.5rem; }
   .filter { gap: 0.5rem; margin-block-end: 1rem; }
   .filter input[type="search"] { display: none; inline-size: min(100%, 18rem); min-block-size: 2.5rem; border-radius: 0.5rem; }
@@ -1222,7 +1222,7 @@
     padding: 1rem 2rem max(1rem, env(safe-area-inset-bottom));
     box-shadow: 0 -4px 18px rgb(0 45 34 / 4%);
   }
-  .composer-inner, .composer-note { max-inline-size: 49rem; }
+  .composer-inner, .composer-note { max-inline-size: 56rem; }
   .composer-text { border-radius: 0.75rem; }
   .composer-title summary { grid-row: 1; padding: 0.25rem 0.75rem; color: var(--muted); font-size: 0.8125rem; cursor: pointer; }
   .composer-title input { grid-row: 2; }
@@ -1360,6 +1360,7 @@
   .device-icon { display: inline-grid; place-items: center; inline-size: 2rem; block-size: 2rem; flex: none; color: var(--muted); background: var(--surface-2); border-radius: 0.5rem; }
   .device-icon .icon { inline-size: 1.125rem; block-size: 1.125rem; }
   .device-table td { font-size: 0.875rem; }
+  .device-table button { white-space: nowrap; }
   .device-settings { display: grid; grid-template-columns: repeat(3, minmax(4.5rem, auto)); gap: 0.5rem; margin: 0; }
   .device-settings dt { color: var(--muted); font-size: 0.75rem; }
   .device-settings dd { margin: 0; }
@@ -1405,7 +1406,6 @@
   }
   .action-menu[open] summary::after, .composer-title[open] summary::after { transform: translateY(0.0625rem) rotate(-135deg); }
   .composer-title summary { display: inline-flex; align-items: center; justify-self: start; min-block-size: 2.25rem; }
-  .delivery-none { display: flex; align-items: center; gap: 0.5rem; min-block-size: 1.75rem; margin: 0; }
 
   /* Keep the meta on one line: the sender gives way, the kind and time stay whole. */
   .push-heading .meta { flex-wrap: nowrap; white-space: nowrap; }
@@ -1419,23 +1419,54 @@
   }
 }
 @layer components {
-  /* Search on the left, Clear history on the right; they stack on narrow screens. */
-  .feed-tools { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.5rem 1rem; }
-  .feed-tools search { flex: 1 1 24rem; min-inline-size: 0; }
-  .clear-history { margin-inline-start: auto; }
+  /* The heading row: title, live state, and Clear history at the end. */
+  .page-head:has(.clear-history, .live) { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+  .page-head .clear-history { margin-inline-start: auto; }
   .clear-history .action-panel, .push-menu .action-panel { box-sizing: border-box; max-inline-size: calc(100vw - 2rem); }
-  .feed-tools { margin-block-end: 1rem; }
-  .feed-tools .filter { margin-block-end: 0; }
   .clear-history .action-panel { inline-size: min(20rem, 85vw); }
+  .feed-tools { display: block; margin-block-end: 1rem; }
+  .feed-tools .filter { margin-block-end: 0; }
 
-  /* Delivery on the left, the delete menu on the right of each push. */
-  .push footer { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
-  .push footer > :first-child { flex: 1; min-inline-size: 0; }
-  .push-menu summary { inline-size: 2.75rem; min-block-size: 2.75rem; padding: 0; justify-content: center; }
+  /* The live state is a quiet pill beside the heading; a problem reads in full. */
+  .live:not(:empty) {
+    display: inline-flex; align-items: center; gap: 0.375rem; margin: 0;
+    padding: 0.125rem 0.625rem; background: var(--surface-2); border-radius: 999px;
+    color: var(--muted); font-size: 0.75rem; font-weight: 600;
+  }
+  .live[data-state="ok"]::before { content: ""; inline-size: 0.4rem; block-size: 0.4rem; background: var(--accent); border-radius: 50%; }
+  .live[data-state="problem"] { background: var(--error-surface); color: var(--error); }
+
+  /* The delete button sits at the top right of each push. */
+  .push { grid-template-columns: 1.75rem minmax(0, 1fr) auto; }
+  .push > .push-menu { grid-column: 3; grid-row: 1; align-self: start; margin-block: -0.375rem; }
+  .push-menu summary { inline-size: 2.25rem; min-block-size: 2.25rem; padding: 0; justify-content: center; }
   .push-menu summary::after, .push-menu[open] summary::after { content: none; display: none; }
   .push-menu summary .icon { inline-size: 1.125rem; block-size: 1.125rem; }
-  /* Upward, so the last pushes' confirmation is not hidden behind the composer. */
-  .push-menu .action-panel { inset-block: auto calc(100% + 0.25rem); }
+  .push-menu .action-panel { inset-block-start: calc(100% + 0.25rem); }
+  .push footer { margin-block-start: 0.25rem; }
+
+  /* With a mouse, the delete button shows on hover or focus, like a mail client. */
+  @media (hover: hover) and (pointer: fine) {
+    .push-menu summary { opacity: 0; transition: opacity 120ms var(--ease-out), background-color 150ms var(--ease-out), color 150ms var(--ease-out); }
+    .push-list > li:hover .push-menu summary,
+    .push:focus-within .push-menu summary,
+    .push-menu[open] summary { opacity: 1; }
+  }
+
+  /* Delivery: one quiet mark in the meta line once every device has the push,
+     a line of text while it waits or has a problem. */
+  .push-heading .meta { position: relative; }
+  .meta .delivery-details summary { min-block-size: 1.5rem; min-inline-size: 1.5rem; justify-content: center; padding-inline: 0.125rem; }
+  .delivery-done .delivery-text { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .delivery-done .state-dot { inline-size: 0.875rem; block-size: 0.875rem; background: none; }
+  .delivery-done .state-dot::before { content: "✓"; content: "✓" / ""; display: block; color: var(--accent); font-size: 0.8125rem; font-weight: 700; line-height: 0.875rem; }
+  .meta .delivery-details[open] ul {
+    position: absolute; z-index: 5; inset-inline-start: 0; inset-block-start: calc(100% + 0.25rem);
+    padding: 0.5rem; background: var(--surface); border: 1px solid var(--divider); border-radius: 0.75rem;
+    box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 12%); white-space: normal;
+  }
+  .delivery-details summary::-webkit-details-marker { display: none; }
+  .delivery-details summary { list-style: none; }
 }
 
 @layer components {
@@ -1460,5 +1491,97 @@
   @media (width >= 40rem) {
     .settings > div { grid-template-columns: minmax(12rem, 2fr) 3fr; }
     .settings dt { grid-row: span 2; }
+  }
+}
+
+/* Page changes cross-fade; the top bar and navigation hold still. Browsers
+   without cross-document view transitions change pages at once. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 160ms; }
+
+@layer components {
+  .topbar { view-transition-name: topbar; }
+  .sidebar { view-transition-name: sidebar; }
+  .mobile-nav { view-transition-name: mobile-nav; }
+
+  /* The composer stays one line until it is used: the title switch and the
+     storage note appear while writing, and on narrow screens so does the
+     device choice. Browsers without :has() always show everything. */
+  .composer:not(:has(.composer-text:focus-within, #target:focus, #file:focus,
+      #body:not(:placeholder-shown), #title:not(:placeholder-shown), .composer-title[open],
+      .file-chosen:not([hidden]), .error:not([hidden]))) {
+    & .composer-title summary,
+    & .composer-note { display: none; }
+
+    @media (max-width: 52rem) {
+      & .composer-text { flex-basis: 8rem; }
+      & .composer-actions { flex-basis: auto; }
+      & .composer-actions select { display: none; }
+    }
+  }
+
+  /* On narrow screens the filter and the search share one row. */
+  @media (max-width: 52rem) {
+    .filter { flex-wrap: nowrap; }
+    .filter > label[for="show"] { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .filter select { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 50%; }
+    .js .filter input[type="search"] { flex: 1 1 8rem; inline-size: auto; min-inline-size: 0; }
+    .page-head { margin-block-end: 1rem; }
+  }
+
+  .no-devices { margin-block: -0.25rem 1rem; }
+
+  /* A chosen file is a chip with a button to take it off again. */
+  .file-chosen:has(button) { display: inline-flex; align-items: center; gap: 0.25rem; margin-block-start: 0.25rem; padding-inline-end: 0.25rem; }
+  .file-chosen button {
+    min-block-size: 1.5rem; min-inline-size: 1.5rem; padding: 0;
+    background: transparent; color: inherit; border-radius: 999px;
+
+    & .icon { inline-size: 1rem; block-size: 1rem; }
+  }
+  @media (any-hover: hover) {
+    .file-chosen button:hover:not(:disabled) { background: color-mix(in oklab, var(--accent-surface), var(--text) 10%); }
+  }
+
+  /* A deleted push leaves a short-lived row to take it back. */
+  .undo-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+    margin-block: 0.25rem; padding: 0.375rem 0.375rem 0.375rem 1rem;
+    background: var(--surface-2); color: var(--muted); border-radius: 0.75rem;
+    font-size: 0.875rem;
+
+    & p { margin: 0; }
+    & button { min-block-size: 2.25rem; background: var(--surface); color: var(--text); border-color: var(--field-border); }
+  }
+
+  /* A push on its way: the text as written, then the server's copy replaces it. */
+  .push.sending { opacity: 0.75; }
+  .push.sending .meta { gap: 0.5rem; }
+  .push.sending progress { inline-size: min(100%, 16rem); block-size: 0.375rem; margin-block-start: 0.375rem; }
+
+  /* Dragging a file over the page offers to attach it. */
+  body.dropping::after {
+    content: "Drop the file to attach it";
+    position: fixed; inset: 0.5rem; z-index: 40;
+    display: grid; place-items: center;
+    background: color-mix(in oklab, var(--background) 85%, transparent);
+    color: var(--accent); border: 3px dashed var(--accent); border-radius: 1rem;
+    font-size: 1.25rem; font-weight: 700;
+    pointer-events: none;
+  }
+}
+
+/* New pushes fade in where they land; with motion allowed they also slide down into place. */
+.push-list > li.arriving { transition: opacity 240ms var(--ease-out), translate 240ms var(--ease-out); }
+@starting-style {
+  .push-list > li.arriving { opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .push-list > li.arriving { translate: 0 -0.5rem; }
   }
 }

@@ -7,6 +7,7 @@
   <meta name="text-scale" content="scale">
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/style.css">
+  <link rel="expect" href="#content" blocking="render">
   <script src="/app.js" defer></script>
   <title>carol - Admin - Selfpush</title>
 </head>
