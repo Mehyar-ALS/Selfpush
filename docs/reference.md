@@ -320,11 +320,19 @@ Every other API call with a token gets `403 TOKEN_SCOPE`. Pushes it sent show th
 
 The public start page offers sign-in or first-time administrator setup.
 Signed-in pages use a sidebar above 52rem wide and bottom navigation at
-smaller widths. The device table switches to labelled rows at 74rem.
+smaller widths. They all share one content width (56rem), so headings stay in
+place when switching tabs. The device table switches to labelled rows at 74rem.
 The inbox scrolls between the header and composer, so expanding the title
 or adding a file leaves the last push reachable. On screens at most 28rem
 high, the whole page scrolls together. Navigation and sending work without
 JavaScript. The paper plane stays still when reduced motion is requested.
+
+Moving between pages cross-fades in 160 ms while the top bar, sidebar and
+bottom navigation stay still (a cross-document view transition). The page's
+head waits for `#content` to be parsed before the new page is shown
+(`<link rel="expect" blocking="render">`). There is no transition when reduced
+motion is requested, or in browsers without cross-document view transitions,
+such as Firefox; they change pages at once.
 
 ### Inbox
 
@@ -335,6 +343,56 @@ optional. A link must be an absolute `http` or `https` URL with a host, at
 most 2,048 characters, without spaces or a username or password. The server
 stores and shows it but never fetches it. The page lists recent notes and
 links with each device's delivery state and updates live in other open tabs.
+
+The page shows each push's kind, sender and time on one line. Once every
+recipient device has a push, a check mark at the end of that line stands for
+"Received by …" (the words are read out and shown on hover); the mark opens
+the per-device list. While a push waits or has a problem, that summary is a
+line of text below it. An account with no devices sees one line above the list
+pointing to **Devices**. The delete button sits at the top right of each push;
+with a mouse it shows on hover or keyboard focus. The heading carries a
+**Live** status and **Clear history**.
+
+Times come from the server in the browser's time zone, read from the `tz`
+cookie that `app.js` writes (percent-encoded, such as `Europe%2FLondon`; an
+unknown or missing zone shows UTC and says so). With JavaScript, times within
+the last hour read "Just now" or "5 minutes ago", then the local clock, with
+the full date and time on hover. They use the browser's first English
+language (for example `en-GB` for a 24-hour clock) and update every 30
+seconds.
+
+The composer stays one line until it is used. The title switch and the note
+that pushes are stored unencrypted appear while the note field (or the title)
+has focus, holds text, or a file is chosen; on screens up to 52rem wide the
+device choice appears then too. Browsers without `:has()` always show all of
+it.
+
+With JavaScript, the page enhances its forms without changing what they
+send:
+
+* **Send** posts the same form in the background. The composer empties at
+  once and the focus stays in the note field. If the server takes longer than
+  150 ms, or a file is attached, a "Sending…" row appears at the top of the
+  list, with upload progress for a file; the server's copy then replaces it.
+  If the send fails, the text and file come back, with the server's message
+  (or a connection message) below the field. The form's idempotency key comes
+  from the server's answer, so a retried send cannot arrive twice. One send
+  runs at a time.
+* **Delete** replaces the push at once with "Deleted from all your devices"
+  and **Undo**. The server deletes it 5 seconds later. The time stands still
+  while the pointer is over the row or focus is in it, and resumes with at
+  least 1.5 seconds left. Leaving the page or hiding the tab deletes at once.
+  Deleting with the keyboard moves the focus to **Undo**. If the server
+  refuses, the push comes back. Without JavaScript, the button opens a
+  confirmation instead.
+* A pasted image or file, or a file dropped anywhere on the page, is attached
+  (one at a time; pasted text stays text). The chosen file shows as a chip
+  with a button to remove it.
+* `/` focuses the search, `c` focuses the note field, and Escape closes an
+  open menu. Ctrl or Cmd with Enter sends.
+* Live updates swap in the server's list without moving what is being read or
+  losing focus, and new pushes fade in (and slide down when motion is
+  allowed).
 
 The form can also send one file, up to `APP_UPLOAD_MAX_MB` (100 MiB by
 default), with an optional title and note; a push carries a link or a file,

@@ -23,9 +23,17 @@ pub enum Zone {
 
 pub fn zone_of(r: &Req) -> Zone {
     match r.cookie("tz") {
-        Some(v) if !v.is_empty() && v.len() <= 64 => load_location(&v).unwrap_or(Zone::Utc),
+        Some(v) if !v.is_empty() && v.len() <= 64 => zone_named(&v),
         _ => Zone::Utc,
     }
+}
+
+/// The zone a `tz` cookie names. The page writes it percent-encoded, as
+/// `Europe%2FLondon`; an unknown name means UTC.
+fn zone_named(v: &str) -> Zone {
+    super::goenc::unescape(v, false)
+        .and_then(|name| load_location(&name))
+        .unwrap_or(Zone::Utc)
 }
 
 /// Go's `time.LoadLocation`.
@@ -296,5 +304,19 @@ impl App {
         let mut resp = Resp::new();
         resp.cookie(&c);
         resp.redirect(&r.method, &local_path(&form.value("back")), 303)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zone_cookie_is_percent_decoded() {
+        let t = 1_765_900_800; // 2025-12-16 16:00 UTC
+        assert_eq!(clock(t, zone_named("Europe%2FBerlin")), "17:00");
+        assert_eq!(clock(t, zone_named("Europe/Berlin")), "17:00");
+        assert_eq!(clock(t, zone_named("Nowhere%2FAtAll")), "16:00 UTC");
+        assert_eq!(clock(t, zone_named("%zz")), "16:00 UTC");
     }
 }
