@@ -9,8 +9,8 @@ encrypted.
 ## Download
 
 [![Android app](https://img.shields.io/badge/Android-Download%20the%20app-047857?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Mehyar-ALS/Selfpush/releases/latest)
-[![Firefox add-on](https://img.shields.io/badge/Firefox-Download%20the%20add--on-047857?style=for-the-badge&logo=firefoxbrowser&logoColor=white)](https://github.com/Mehyar-ALS/Selfpush/releases/latest/download/selfpush-firefox.xpi)
-[![Chrome extension](https://img.shields.io/badge/Chrome-Download%20the%20extension-047857?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/Mehyar-ALS/Selfpush/releases/latest/download/selfpush-chrome.zip)
+[![Firefox add-on](https://img.shields.io/badge/Firefox-Download%20the%20add--on-047857?style=for-the-badge&logo=firefoxbrowser&logoColor=white)](https://github.com/Mehyar-ALS/Selfpush/releases/latest)
+[![Chrome extension](https://img.shields.io/badge/Chrome-Download%20the%20extension-047857?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/Mehyar-ALS/Selfpush/releases/latest)
 [![Server](https://img.shields.io/badge/Server-Set%20it%20up-047857?style=for-the-badge&logo=docker&logoColor=white)](#set-up-the-server)
 
 Set up the server first. Then connect each device with a key from the
@@ -57,7 +57,8 @@ For automatic updates, add this repository to
 
 Needs Firefox 140 or newer.
 
-1. Download `selfpush-firefox.xpi` with the **Firefox** button above.
+1. Open the newest release with the **Firefox** button above and download
+   `selfpush-firefox-v<version>.xpi`.
 2. In Firefox, open `about:addons`. Click the gear icon, choose **Install
    Add-on From File…**, and pick the file.
 3. On the website, open **Devices** and choose **Add a device**. Copy the key
@@ -70,8 +71,8 @@ To update, install the file from the newest release.
 
 Works in Chrome 137 or newer, Edge and Brave.
 
-1. Download `selfpush-chrome.zip` with the **Chrome** button above. Unzip it
-   into a folder you keep. The browser loads the extension from that folder.
+1. Open the newest release with the **Chrome** button above and download
+   `selfpush-chrome-v<version>.zip`. Unzip it into a folder you keep. The browser loads the extension from that folder.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Choose **Load unpacked** and pick the folder.
 4. Open the extension's **Options** and connect it with a key, as for Firefox.

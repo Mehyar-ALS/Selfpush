@@ -790,11 +790,13 @@ cd extension
 node --test test/     # unit tests (Node 22 or newer)
 ```
 
-`bash package.sh` (or `npm run build`) writes `dist/selfpush-firefox.zip`,
-the file to upload to addons.mozilla.org for signing (unlisted: Mozilla signs
-it and the signed `.xpi` is attached to the release), and
-`dist/selfpush-chrome.zip`, the release's Chrome download, without the
-Firefox-only manifest keys. The Firefox package leaves out the `offscreen`
+`bash package.sh` (or `npm run build`) writes
+`dist/selfpush-firefox-v<version>.zip`, the file to upload to
+addons.mozilla.org for signing (unlisted: Mozilla signs it and the signed
+`.xpi` is attached to the release as `selfpush-firefox-v<version>.xpi`), and
+`dist/selfpush-chrome-v<version>.zip`, the release's Chrome download, without
+the Firefox-only manifest keys. `<version>` is the release version from the
+repository's `VERSION` file, as in the APK's name. The Firefox package leaves out the `offscreen`
 permission and `offscreen.html`.
 
 For development, load the folder itself: in Firefox open

@@ -65,16 +65,19 @@ gh release edit v<version> --notes-file docs/releases/v<version>/NOTES.md
 From v0.11.0 a release also carries the browser extension (`extension/`):
 - Raise `version` in `extension/manifest.json` when the extension changed;
   addons.mozilla.org never accepts the same version twice.
-- Run `bash extension/package.sh`. It writes `extension/dist/selfpush-firefox.zip`
-  and `extension/dist/selfpush-chrome.zip`.
+- Run `bash extension/package.sh`. It writes
+  `extension/dist/selfpush-firefox-v<version>.zip` and
+  `extension/dist/selfpush-chrome-v<version>.zip`, named with the release
+  version (from `VERSION`) like the APK, not the extension's own version.
 - The owner uploads the Firefox zip on addons.mozilla.org as **On your own**
   (unlisted) and downloads the signed `.xpi`. Attach it as
-  `selfpush-firefox.xpi`, and the Chrome zip as `selfpush-chrome.zip`. The
-  names carry no version, so the README's buttons
-  (`releases/latest/download/<name>`) always reach the newest files.
+  `selfpush-firefox-v<version>.xpi`, with both zips under the names
+  `package.sh` gave them. From v0.13.3 the names carry the version (owner,
+  2026-12-18), so the README's buttons open the latest release page instead
+  of downloading a file.
 - A release can be published before Mozilla signs: add the `.xpi` later with
-  `gh release upload v<version> selfpush-firefox.xpi` and regenerate
-  `SHA256SUMS`.
+  `gh release upload v<version> selfpush-firefox-v<version>.xpi` and
+  regenerate `SHA256SUMS`.
 
 ## Signing key
 The release key lives in the `release` GitHub environment as
