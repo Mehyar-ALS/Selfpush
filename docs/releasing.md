@@ -57,7 +57,9 @@ gh release edit v<version> --notes-file docs/releases/v<version>/NOTES.md
   - writes `SHA256SUMS` for the files it names explicitly
   - creates the release as a draft titled `Selfpush v<version> (<short sha>)`,
     uploads everything, then un-drafts it and marks it latest
-- Releases and image tags are never replaced or deleted.
+- Releases and image tags are never replaced. Only the three newest releases
+  are kept on GitHub (owner, 2026-12-18); older ones are deleted, but their
+  git tags and image tags stay.
 
 ## Browser extension files
 From v0.11.0 a release also carries the browser extension (`extension/`):
