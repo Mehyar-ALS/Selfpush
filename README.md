@@ -72,7 +72,8 @@ To update, install the file from the newest release.
 Works in Chrome 137 or newer, Edge and Brave.
 
 1. Open the newest release with the **Chrome** button above and download
-   `selfpush-chrome-v<version>.zip`. Unzip it into a folder you keep. The browser loads the extension from that folder.
+   `selfpush-chrome-v<version>.zip`. Unzip it into a folder you keep. The
+   browser loads the extension from that folder.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Choose **Load unpacked** and pick the folder.
 4. Open the extension's **Options** and connect it with a key, as for Firefox.
