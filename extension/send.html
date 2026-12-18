@@ -32,9 +32,9 @@
       </div>
 
       <label for="files">Files</label>
-      <p class="help" id="files-help">Choose files, or drop them anywhere on this page. Each file arrives as its own
-        push. Keep this tab open until the files are sent.</p>
+      <p class="help" id="files-help">Choose files or drop them on this page. Each file arrives separately. Keep this tab open until sending finishes.</p>
       <input type="file" id="files" name="files" multiple aria-describedby="files-help">
+      <ul class="attachments" id="attachments" aria-label="Selected files"></ul>
 
       <label for="title" id="title-label">Title (optional)</label>
       <input type="text" id="title" name="title" maxlength="200" autocomplete="off">

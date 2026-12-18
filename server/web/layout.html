@@ -16,15 +16,21 @@
     <div class="topbar-row">
       <a class="brand" href="/inbox" aria-label="{{.Nav.Name}}"><span class="brand-mark">{{template "i-send"}}</span><span>{{.Nav.Name}}</span></a>
       {{- with .Nav.Version}}<span class="version" title="Server release">{{.}}</span>{{end}}
-      <a class="identity" href="/account"{{if eq .Nav.Tab "account"}} aria-current="page"{{end}} aria-label="Account: {{.Nav.User.Username}}">{{.Nav.User.Username}}</a>
-      <form method="post" action="/theme" class="theme-form" aria-label="Color theme">
-        <input type="hidden" name="back" value="{{.Nav.Back}}">
-        <button type="submit" name="theme" value="auto" aria-pressed="{{if eq .Nav.Theme ""}}true{{else}}false{{end}}" aria-label="Use system theme">{{template "i-monitor"}}<span>Auto</span></button>
-        <button type="submit" name="theme" value="light" aria-pressed="{{if eq .Nav.Theme "light"}}true{{else}}false{{end}}" aria-label="Use light theme">{{template "i-sun"}}<span>Light</span></button>
-        <button type="submit" name="theme" value="dark" aria-pressed="{{if eq .Nav.Theme "dark"}}true{{else}}false{{end}}" aria-label="Use dark theme">{{template "i-moon"}}<span>Dark</span></button>
-      </form>
-      <form method="post" action="/logout" class="signout"><button type="submit" class="secondary">{{template "i-logout"}}<span>Sign out</span></button></form>
-      {{- if eq .Nav.Link "available"}}<a class="identity-link" href="/auth/oidc/link">Link Authelia account</a>{{else if eq .Nav.Link "linked"}}<span class="identity-link">Authelia linked</span>{{end}}
+      <button type="button" class="account-button" popovertarget="account-panel" aria-label="Account options for {{.Nav.User.Username}}">
+        {{template "i-user"}}<span class="account-name">{{.Nav.User.Username}}</span>{{template "i-arrow_drop_down"}}
+      </button>
+      <div class="account-panel" id="account-panel" popover>
+        <a class="identity" href="/account"{{if eq .Nav.Tab "account"}} aria-current="page"{{end}}>{{template "i-user"}}<span>{{.Nav.User.Username}}<small>Manage account</small></span></a>
+        {{- if eq .Nav.Link "available"}}<a class="identity-link" href="/auth/oidc/link">Link Authelia account</a>{{else if eq .Nav.Link "linked"}}<span class="identity-link">Authelia linked</span>{{end}}
+        <p class="theme-label">Appearance</p>
+        <form method="post" action="/theme" class="theme-form" aria-label="Color theme">
+          <input type="hidden" name="back" value="{{.Nav.Back}}">
+          <button type="submit" name="theme" value="auto" aria-pressed="{{if eq .Nav.Theme ""}}true{{else}}false{{end}}" aria-label="Use system theme">{{template "i-monitor"}}<span>Auto</span></button>
+          <button type="submit" name="theme" value="light" aria-pressed="{{if eq .Nav.Theme "light"}}true{{else}}false{{end}}" aria-label="Use light theme">{{template "i-sun"}}<span>Light</span></button>
+          <button type="submit" name="theme" value="dark" aria-pressed="{{if eq .Nav.Theme "dark"}}true{{else}}false{{end}}" aria-label="Use dark theme">{{template "i-moon"}}<span>Dark</span></button>
+        </form>
+        <form method="post" action="/logout" class="signout"><button type="submit" class="secondary">{{template "i-logout"}}<span>Sign out</span></button></form>
+      </div>
     </div>
   </header>
   <aside class="sidebar" aria-label="Main navigation">
@@ -56,7 +62,9 @@
 {{define "i-bolt"}}<svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M422,686L629,438L469,438L498,211L313,478L452,478L422,686ZM320,880L360,600L160,600L520,80L600,80L560,400L800,400L400,880L320,880Z "/></svg>{{end}}
 {{define "i-smartphone"}}<svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M280,920Q247,920 223.5,896.5Q200,873 200,840L200,120Q200,87 223.5,63.5Q247,40 280,40L680,40Q713,40 736.5,63.5Q760,87 760,120L760,840Q760,873 736.5,896.5Q713,920 680,920L280,920ZM280,800L280,840L680,840L680,800L280,800ZM280,720L680,720L680,240L280,240L280,720ZM280,160L680,160L680,120L280,120L280,160Z "/></svg>{{end}}
 {{define "i-link"}}<svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M440,680L280,680Q197,680 138.5,621.5Q80,563 80,480Q80,397 138.5,338.5Q197,280 280,280L440,280L440,360L280,360Q230,360 195,395Q160,430 160,480Q160,530 195,565Q230,600 280,600L440,600L440,680ZM320,520L320,440L640,440L640,520L320,520ZM520,680L520,600L680,600Q730,600 765,565Q800,530 800,480Q800,430 765,395Q730,360 680,360L520,360L520,280L680,280Q763,280 821.5,338.5Q880,397 880,480Q880,563 821.5,621.5Q763,680 680,680L520,680Z "/></svg>{{end}}
-{{define "i-send"}}<svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M120,800L120,160L880,480L120,800ZM200,680L674,480L200,280L200,420L440,480L200,540L200,680ZM200,680L200,480L200,280L200,420L200,420L200,540L200,540L200,680Z "/></svg>{{end}}
+{{define "i-send"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M1 10 23 1 15 23 10 14 19 5 8 13Z"/></svg>{{end}}
+{{define "i-user"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="7.5" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/></g></svg>{{end}}
+{{define "i-search"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></g></svg>{{end}}
 {{define "i-devices"}}<svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M80,800L80,680L160,680L160,240Q160,207 183.5,183.5Q207,160 240,160L800,160L800,240L240,240L240,680L480,680L480,800L80,800ZM600,800Q583,800 571.5,788.5Q560,777 560,760L560,360Q560,343 571.5,331.5Q583,320 600,320L840,320Q857,320 868.5,331.5Q880,343 880,360L880,760Q880,777 868.5,788.5Q857,800 840,800L600,800ZM640,680L800,680L800,400L640,400L640,680Z "/></svg>{{end}}
 {{define "i-image"}}<svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M200,840Q167,840 143.5,816.5Q120,793 120,760L120,200Q120,167 143.5,143.5Q167,120 200,120L760,120Q793,120 816.5,143.5Q840,167 840,200L840,760Q840,793 816.5,816.5Q793,840 760,840L200,840ZM200,760L760,760L760,200L200,200L200,760ZM240,680L720,680L570,480L450,640L360,520L240,680Z "/></svg>{{end}}
 {{define "i-draft"}}<svg class="icon" viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path d="M240,880Q207,880 183.5,856.5Q160,833 160,800L160,160Q160,127 183.5,103.5Q207,80 240,80L560,80L800,320L800,800Q800,833 776.5,856.5Q753,880 720,880L240,880ZM520,360L520,160L240,160L240,800L720,800L720,360L520,360Z "/></svg>{{end}}

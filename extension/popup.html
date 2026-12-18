@@ -38,17 +38,17 @@
         <label for="title">Title (optional)</label>
         <input type="text" id="title" name="title" maxlength="200" autocomplete="off">
       </div>
+      <label for="note" id="note-label">Note (optional)</label>
+      <textarea id="note" name="note" rows="2" maxlength="10000"></textarea>
       <div class="destination">
         <label for="target"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#devices"/></svg>To</label>
         <select id="target" name="target">
           <option value="all">All devices</option>
         </select>
       </div>
-      <label for="note" id="note-label">Note (optional)</label>
-      <textarea id="note" name="note" rows="2" maxlength="10000"></textarea>
       <div class="actions">
         <button type="button" class="secondary" id="files"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#attach"/></svg>Send files…</button>
-        <button type="submit" id="send"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#send"/></svg>Send</button>
+        <button type="submit" id="send" aria-keyshortcuts="Control+Enter Meta+Enter" title="Send (Ctrl or Cmd + Enter)"><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#send"/></svg><span id="send-label">Send</span></button>
       </div>
     </form>
 
@@ -57,8 +57,8 @@
     <div class="footer" id="footer" hidden>
       <span id="account"></span>
       <span>
-        <a href="texts.html" id="texts-link" target="_blank" hidden>Texts</a>
-        <a href="notifications.html" id="mirror-link" target="_blank" hidden>Phone notifications</a>
+        <a href="texts.html" id="texts-link" target="_blank" hidden><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#message"/></svg>Texts</a>
+        <a href="notifications.html" id="mirror-link" target="_blank" hidden><svg class="icon" aria-hidden="true"><use href="icons/actions.svg#bell"/></svg>Phone notifications</a>
       </span>
     </div>
   </main>

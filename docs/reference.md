@@ -245,7 +245,7 @@ administrator and has no password: the administrator sends its single-use
 setup link (`<APP_PUBLIC_URL>/account/setup#<code>`, valid for 24 hours), and
 its owner chooses a password there. A new code can be issued only while the
 account is unused. Anyone signed in with a password can change it on the
-**Account** page (`/account`, the username in the top bar) by entering the
+**Account** page (`/account`, under **Manage account**) by entering the
 current one; that signs out their other browser sessions but not their devices
 or automation tokens. Forgotten passwords use the operator reset above, so an
 administrator cannot take over someone else's account. Invitation and setup
@@ -319,6 +319,11 @@ Every other API call with a token gets `403 TOKEN_SCOPE`. Pushes it sent show th
 ### Web layout
 
 The public start page offers sign-in or first-time administrator setup.
+On signed-in pages, choose your username in the top bar for **Manage account**,
+**Appearance** (Auto, Light or Dark) and **Sign out**. When available, the
+Authelia link or linked status appears here too. This panel uses a native
+popover. Browsers without popover support show its contents in the header.
+
 Signed-in pages use a sidebar above 52rem wide and bottom navigation at
 smaller widths. They all share one content width (56rem), so headings stay in
 place when switching tabs. The device table switches to labelled rows at 74rem.
@@ -344,11 +349,13 @@ most 2,048 characters, without spaces or a username or password. The server
 stores and shows it but never fetches it. The page lists recent notes and
 links with each device's delivery state and updates live in other open tabs.
 
-The page shows each push's kind, sender and time on one line. Once every
-recipient device has a push, a check mark at the end of that line stands for
+Pushes are grouped by day. Each row shows the kind, sender and time under
+the title. On narrow screens these details can wrap and the message or
+attachment uses the full width of the row. Once every recipient device
+has a push, a check mark beside the time stands for
 "Received by …" (the words are read out and shown on hover); the mark opens
 the per-device list. While a push waits or has a problem, that summary is a
-line of text below it. An account with no devices sees one line above the list
+line of text below it. An account with no devices sees a link above the list
 pointing to **Devices**. The delete button sits at the top right of each push;
 with a mouse it shows on hover or keyboard focus. The heading carries a
 **Live** status and **Clear history**.
@@ -389,7 +396,10 @@ send:
   (one at a time; pasted text stays text). The chosen file shows as a chip
   with a button to remove it.
 * `/` focuses the search, `c` focuses the note field, and Escape closes an
-  open menu. Ctrl or Cmd with Enter sends.
+  open menu. Ctrl or Cmd with Enter sends. Search filters the loaded pushes.
+  When none match, **Clear search** restores the list and returns focus to
+  the search field. If the selected source is empty, **Show all pushes**
+  opens the unfiltered inbox.
 * Live updates swap in the server's list without moving what is being read or
   losing focus, and new pushes fade in (and slide down when motion is
   allowed).
@@ -570,14 +580,18 @@ Sign-in and the empty inbox use the same paper plane as the website.
 
 Tap the device name at the top of the inbox to choose a device or source.
 **All**, **Notes**, **Links** and **Files** narrow that selection, including
-queued and failed sends. **All** keeps the chosen device. If nothing
+queued and failed sends. The four choices share one row, or two rows when
+the available width is below 248 dp times the system font scale. Each target
+is at least 48 dp high. **All** keeps the chosen device. If nothing
 matches, **Reset filters** restores all devices and types. The menu for
 clearing the entire inbox appears only in the unfiltered inbox with saved
 pushes. Individual swipe actions still work in filtered views.
 
-In **Send**, tap the recipient row to choose a destination. The photo and
-file pickers stay beside **Send** above the keyboard. In **Devices**, tap
-a device row in the share colors section to change its shortcut color.
+In **Send**, tap the recipient row to choose a destination. The optional
+title and note share a writing area. When the server turns off titles, only
+the note field appears. The photo and file pickers stay beside **Send**
+above the keyboard. In **Devices**, tap a device row in the share colors
+section to change its shortcut color.
 
 **Motion and feel.** The app uses the Material 3 Expressive theme and its
 expressive motion scheme (springs). Screens follow Material transitions:
@@ -660,7 +674,10 @@ step or dependencies: Firefox loads the files as they are.
 The popup and extension tabs follow the browser’s light or dark theme.
 They share the website’s paper plane and emerald accent. The popup groups
 **This page** and **A note** as keyboard-accessible radio buttons, displays
-the destination in a tinted row and keeps **Settings** in the header.
+the destination just above **Send** and keeps **Settings** in the header.
+Ctrl or Cmd with Enter in the note field sends the push. The button changes
+to **Sending…** and then **Sent** with a check mark. If the send fails,
+the popup shows the error and enables **Send** again.
 Phone shortcuts appear below the send controls when sharing is enabled.
 If the background process cannot report sharing status, the popup still
 offers page, note and file sending.
@@ -674,8 +691,11 @@ offers page, note and file sending.
   browser page, such as the new tab page, only **A note** is available.
   **Send files…** opens `send.html` in a tab, because Firefox closes the popup
   when a file picker opens. That page sends files (chosen, or dropped anywhere
-  on the page), a note, or both. Each file is its own file push, as from the
-  Android app; the title and note go with the first file. Each file goes
+  on the page), a note, or both. The list below the file picker shows each
+  file by name. **Remove** takes one file out before sending and moves focus
+  to the next removal button, the previous button or the empty picker.
+  As in the Android app, each file arrives as a separate push. The title
+  and note go with the first file. Each file goes
   through the upload steps (reserve, `PUT` the bytes, confirm the SHA-256) and
   then a `"type":"file"` push. The browser reads each file into memory to hash
   it, so a file that does not fit fails with "The browser could not read this

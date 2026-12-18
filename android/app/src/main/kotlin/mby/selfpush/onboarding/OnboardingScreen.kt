@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -99,8 +100,8 @@ internal fun SignInForm(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Image(painterResource(R.drawable.flight), contentDescription = null, modifier = Modifier.size(96.dp, 80.dp))
-                Text(stringResource(R.string.onboarding_title), style = MaterialTheme.typography.headlineSmall)
+                Image(painterResource(R.drawable.flight), contentDescription = null, modifier = Modifier.size(112.dp, 92.dp))
+                Text(stringResource(R.string.onboarding_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                 Text(
                     stringResource(R.string.onboarding_intro),
                     textAlign = TextAlign.Center,
@@ -126,6 +127,7 @@ internal fun SignInForm(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !ui.busy,
                         label = { Text(stringResource(R.string.onboarding_server)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_desktop), contentDescription = null) },
                         placeholder = { Text(stringResource(R.string.onboarding_server_placeholder)) },
                         supportingText = {
                             Text(
@@ -156,6 +158,7 @@ internal fun SignInForm(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !ui.busy,
                         label = { Text(stringResource(R.string.onboarding_key)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_lock), contentDescription = null) },
                         supportingText = {
                             Text(stringResource(if (keyInvalid) R.string.onboarding_key_invalid else R.string.onboarding_key_hint))
                         },
@@ -176,6 +179,7 @@ internal fun SignInForm(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !ui.busy,
                         label = { Text(stringResource(R.string.onboarding_name)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_smartphone), contentDescription = null) },
                         supportingText = {
                             Text(
                                 stringResource(

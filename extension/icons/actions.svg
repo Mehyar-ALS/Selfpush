@@ -17,4 +17,13 @@
   <symbol id="send" viewBox="0 0 24 24">
     <path fill="currentColor" stroke="none" d="M1 10 23 1 15 23 10 14 19 5 8 13Z"/>
   </symbol>
+  <symbol id="message" viewBox="0 0 24 24">
+    <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-5 4V6a2 2 0 0 1 2-2Z"/>
+  </symbol>
+  <symbol id="bell" viewBox="0 0 24 24">
+    <path d="M18 10a6 6 0 0 0-12 0c0 5-2 5-2 7h16c0-2-2-2-2-7ZM10 20a2 2 0 0 0 4 0M12 2v2"/>
+  </symbol>
+  <symbol id="check" viewBox="0 0 24 24">
+    <path d="m4 12 5 5L20 6"/>
+  </symbol>
 </svg>

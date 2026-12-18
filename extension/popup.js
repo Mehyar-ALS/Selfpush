@@ -39,8 +39,10 @@ function showKind() {
   $("note-title").hidden = !note || !titles;
   $("note-label").textContent = note ? "Note" : "Note (optional)";
   $("note").required = note;
-  $("note").rows = note ? 5 : 2;
-  status("");
+  $("note").rows = note ? 4 : 2;
+  $("note").placeholder = note ? "Write a note" : "Add a message to this page";
+  $("note").setCustomValidity("");
+  if (!$("send").disabled) status("");
 }
 for (const radio of document.querySelectorAll("input[name=kind]")) radio.addEventListener("change", showKind);
 
@@ -52,6 +54,7 @@ async function start() {
   }
   $("footer").hidden = false;
   titles = await pushTitles(ext, (on) => {
+    if (!on && document.activeElement === $("title")) $("note").focus();
     titles = on;
     showKind();
   });
@@ -75,7 +78,7 @@ async function start() {
   }
   showKind();
   $("send-form").hidden = false;
-  $(kind() === "note" ? "title" : "note").focus();
+  $(kind() === "note" && titles ? "title" : "note").focus();
   try {
     await fillTargets(ext, c, $("target"));
   } catch (error) {
@@ -83,24 +86,41 @@ async function start() {
   }
 }
 
+$("note").addEventListener("input", () => $("note").setCustomValidity(""));
+$("note").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.isComposing) return;
+  event.preventDefault();
+  if (!event.repeat) $("send-form").requestSubmit();
+});
+
 $("send-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if ($("send").disabled) return;
   const target = $("target").value;
   const push =
     kind() === "note"
       ? notePush({ title: titles ? $("title").value : "", note: $("note").value }, target)
       : linkPush({ ...page, note: $("note").value }, target);
-  if (!push) return;
+  if (!push) {
+    $("note").setCustomValidity("Write a note before sending.");
+    $("note").reportValidity();
+    return;
+  }
+  const destination = targetName($("target"));
   $("send").disabled = true;
+  $("send-label").textContent = "Sending…";
   status("Sending…");
   try {
     await sendPush(ext, push);
     await saveTarget(ext, target);
-    status("Sent to " + targetName($("target")) + ".", "ok");
+    $("send-label").textContent = "Sent";
+    $("send").querySelector("use").setAttribute("href", "icons/actions.svg#check");
+    status("Sent to " + destination + ".", "ok");
     setTimeout(() => window.close(), 1200);
   } catch (error) {
     status(errorMessage(error), "error");
     $("send").disabled = false;
+    $("send-label").textContent = "Send";
   }
 });
 

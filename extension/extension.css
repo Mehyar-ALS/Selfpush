@@ -1,9 +1,9 @@
 /* Selfpush's shared palette. Both extension browser minimums support light-dark(). */
 :root {
   color-scheme: light dark;
-  --background: light-dark(#f6f9f8, #101916);
+  --background: light-dark(#f4f7f6, #101916);
   --surface: light-dark(#fff, #1a2923);
-  --surface-2: light-dark(#edf2f0, #20362d);
+  --surface-2: light-dark(#edf2f0, #23352e);
   --text: light-dark(#1b2421, #e4ede8);
   --muted: light-dark(#4d5a55, #b5c7be);
   --divider: light-dark(#dce4df, #32483e);
@@ -14,7 +14,8 @@
   --tint: light-dark(#dcf6eb, #254438);
   --error: light-dark(#a4161a, #ffa198);
   --error-surface: light-dark(#fdecec, #3a1c1c);
-  --radius: 0.875rem;
+  --radius: 0.75rem;
+  --shadow: 0 2px 4px rgb(0 45 34 / 3%), 0 8px 24px rgb(0 45 34 / 5%);
   accent-color: var(--action);
   background: var(--background);
 }
@@ -103,6 +104,7 @@ input:not([type="checkbox"], [type="radio"]), textarea, select {
   font: inherit;
   font-size: 1rem;
 }
+::placeholder { color: var(--muted); opacity: 1; }
 textarea { min-block-size: 4.5rem; resize: vertical; }
 select, input[type="file"] { cursor: pointer; }
 :focus-visible, .choice input:focus-visible + label {
@@ -123,7 +125,13 @@ button, input::file-selector-button {
   overflow-wrap: anywhere;
 }
 button:enabled:hover { background: var(--hover); }
-button:disabled { opacity: 0.6; cursor: progress; }
+button:disabled { opacity: 0.65; cursor: progress; }
+@media (prefers-reduced-motion: no-preference) {
+  button, .choice label, header a {
+    transition: background-color 140ms ease, color 140ms ease, transform 100ms ease-out;
+  }
+  button:enabled:active, .choice input:enabled + label:active { transform: scale(0.97); }
+}
 button.secondary, input::file-selector-button { color: var(--action); background: var(--tint); }
 button.secondary:enabled:hover, input::file-selector-button:hover { background: var(--surface-2); border-color: var(--action); }
 button.danger { color: var(--error); background: transparent; border-color: currentColor; }
@@ -137,7 +145,9 @@ button.danger:enabled:hover { background: var(--error-surface); }
 .status { margin-block: 0.75rem 0; padding: 0.625rem 0.875rem; border-radius: var(--radius); background: var(--surface-2); }
 .status:empty { display: none; }
 .status.error { background: var(--error-surface); color: var(--error); }
-.status.ok { background: var(--tint); }
+.status.ok { background: var(--tint); color: var(--action); font-weight: 600; }
+.popup .status { text-align: center; }
+.popup:has(.status.ok) #send { opacity: 1; cursor: default; }
 .destination {
   display: flex;
   align-items: center;
@@ -145,6 +155,7 @@ button.danger:enabled:hover { background: var(--error-surface); }
   background: var(--tint);
   border-radius: var(--radius);
   padding-inline: 0.875rem 0.5rem;
+  border: 1px solid var(--field-border);
 }
 .destination label { flex: none; margin: 0; color: var(--action); }
 .destination select { flex: 1; background: transparent; border-color: transparent; font-weight: 600; }
@@ -153,9 +164,19 @@ button.danger:enabled:hover { background: var(--error-surface); }
 #send { min-inline-size: 7.5rem; }
 
 /* The browser sizes the popup to its content. */
-.popup { inline-size: 24.5rem; max-inline-size: 100%; }
-.popup header { padding-block: 0.625rem; }
-.popup main { padding-block-end: 1rem; }
+.popup { inline-size: 25rem; max-inline-size: 100%; background: var(--surface); }
+.popup header { padding-block: 0.5rem; border-block-end: 1px solid var(--divider); }
+.popup header a { color: var(--muted); padding-inline: 0.5rem; border-radius: var(--radius); }
+.popup header a:hover { color: var(--action); background: var(--surface-2); text-decoration: none; }
+.popup main { padding-block: 1rem 0.75rem; }
+.popup main:has(#not-connected:not([hidden])) { background: linear-gradient(var(--tint), var(--surface)); }
+.popup #not-connected h1 { margin-block-end: 0.5rem; }
+.popup .flight { inline-size: 8.5rem; block-size: auto; }
+.popup #note { min-block-size: 4.5rem; max-block-size: 10rem; }
+.popup .destination { margin-block-start: 0.75rem; }
+.popup .destination select { padding-block: 0.375rem; min-block-size: 2.75rem; }
+.popup #note-label { margin-block-start: 0.75rem; }
+.popup .actions { margin-block-start: 0.75rem; }
 .popup #not-connected, #none, #off, .pages #not-connected { text-align: center; }
 .flight { display: block; margin: 0 auto 0.75rem; }
 .popup #not-connected { padding: 0.75rem 0.5rem; }
@@ -171,7 +192,7 @@ button.danger:enabled:hover { background: var(--error-surface); }
   background: var(--surface-2);
   border-radius: 1rem;
 }
-.choice span { flex: 1; }
+.choice span { flex: 1; min-inline-size: 0; }
 .choice label {
   inline-size: 100%;
   min-block-size: 2.75rem;
@@ -180,8 +201,8 @@ button.danger:enabled:hover { background: var(--error-surface); }
   color: var(--muted);
   cursor: pointer;
 }
-.choice input:enabled + label:hover { color: var(--action); }
-.choice input:checked + label { background: var(--surface); color: var(--action); box-shadow: 0 1px 4px #10271f18; }
+.choice input:enabled:not(:checked) + label:hover { color: var(--action); }
+.choice input:checked + label { color: var(--on-action); background: var(--action); box-shadow: 0 2px 5px #10271f24; }
 .choice input:disabled + label { opacity: 0.55; cursor: not-allowed; }
 @media (forced-colors: active) {
   .choice input:checked + label { border: 2px solid Highlight; }
@@ -192,25 +213,29 @@ button.danger:enabled:hover { background: var(--error-surface); }
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 0.75rem;
   align-items: center;
-  padding: 0.875rem;
+  padding: 0.75rem;
   border-radius: 1rem;
-  background: var(--surface);
+  background: var(--background);
   border: 1px solid var(--divider);
 }
 .page-card .icon { grid-row: span 2; inline-size: 2.5rem; block-size: 2.5rem; padding: 0.625rem; background: var(--tint); color: var(--action); border-radius: 0.75rem; }
 .page-card :is(strong, span), #account, .row strong, .row .snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .popup .actions > button { flex: 1 1 auto; }
-.popup #send { flex-grow: 2; }
+.popup #files { padding-inline: 0.875rem; }
+.popup #send { flex-grow: 3; }
+.popup #account { font-size: 0.8125rem; }
+.popup #account + span:not(:has(a:not([hidden]))) { display: none; }
 .footer { margin-block-start: 1rem; padding-block-start: 0.75rem; border-block-start: 1px solid var(--divider); justify-content: space-between; }
 .footer span:last-child { display: flex; flex-wrap: wrap; gap: 0 1rem; }
-.footer a { display: inline-flex; align-items: center; }
+.footer a { display: inline-flex; align-items: center; gap: 0.375rem; }
 
 /* Settings, file transfer and pairing */
 .settings section, .pages #send-form, #none, #off, .pages #not-connected, .mirror, .compose, #new-form {
   padding: clamp(1rem, 4vw, 1.75rem);
   background: var(--surface);
   border: 1px solid var(--divider);
-  border-radius: 1.5rem;
+  border-radius: 1.25rem;
+  box-shadow: var(--shadow);
 }
 .settings section:not([hidden]) + section { margin-block-start: 1rem; }
 .settings dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem 1rem; padding: 1rem; border-radius: 1rem; background: var(--tint); }
@@ -221,9 +246,29 @@ button.danger:enabled:hover { background: var(--error-surface); }
 #connect > p { color: var(--muted); }
 .credit { margin-block-start: 1.5rem; }
 .pages .destination, .toolbar label, #new-form label, .compose > label { margin-block-start: 0; }
-input[type="file"][multiple] { border-style: dashed; background: var(--background); }
+input[type="file"][multiple] {
+  border-style: dashed;
+  background: var(--background);
+  padding: 1.25rem;
+}
+input[type="file"][multiple]:hover, .dropping input[type="file"][multiple] {
+  border-color: var(--action);
+  background: var(--tint);
+}
+.attachments { list-style: none; margin: 0; padding: 0; }
+.attachments li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.375rem;
+  border-block-end: 1px solid var(--divider);
+  font-size: 0.875rem;
+}
+.attachments button { flex: none; min-block-size: 2.75rem; padding-inline: 0.75rem; background: transparent; }
+.progress { margin-block-start: 1rem; }
 input::file-selector-button { margin-inline-end: 0.75rem; }
-.progress progress { display: block; inline-size: 100%; }
+.progress progress { accent-color: var(--action); display: block; inline-size: 100%; }
 body.dropping #send-form { outline: 3px dashed var(--action); outline-offset: 0.25rem; }
 .qr { display: block; inline-size: min(16rem, 100%); aspect-ratio: 1; margin: 0.5rem auto; }
 .words { padding: 0.75rem; background: var(--tint); border-radius: var(--radius); font-size: 1.25rem; font-weight: 600; text-align: center; word-spacing: 0.5rem; }
