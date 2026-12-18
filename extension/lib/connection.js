@@ -6,6 +6,8 @@ import { indexedDbKeystore } from "./e2ee/keystore.js";
 
 const KEY = "connection";
 const TARGET = "target";
+/** The To menu's devices as the server last listed them, so the menu opens filled. */
+export const TARGET_DEVICES = "targetDevices";
 /** What lib/receive.js keeps: where it is in the event feed and what it showed. */
 const RECEIVING = ["cursor", "seen"];
 /** What lib/device.js keeps: paired devices, queued envelopes and shared phones. */
@@ -32,7 +34,7 @@ export async function saveConnection(ext, value) {
  * with it, so they can't be used again.
  */
 export async function forget(ext, server) {
-  await ext.storage.local.remove([KEY, TARGET, ENCRYPTION, TITLES, ...RECEIVING]);
+  await ext.storage.local.remove([KEY, TARGET, TARGET_DEVICES, ENCRYPTION, TITLES, ...RECEIVING]);
   if (typeof indexedDB !== "undefined") await indexedDbKeystore.clear().catch(() => {});
   if (ext.storage.session) await ext.storage.session.remove(["texts", "mirrored", "alerts"]).catch(() => {});
   if (server) await ext.permissions.remove({ origins: [server + "/*"] }).catch(() => {});

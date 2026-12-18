@@ -701,6 +701,9 @@ offers page, note and file sending.
 - **Send**: the toolbar popup sends **This page** (the current page as a link)
   or **A note** (an optional title and a note), to all devices or one. On a
   browser page, such as the new tab page, only **A note** is available.
+  The **To** menu opens with the devices the server listed last time and the
+  last device sent to already chosen; the server's current list then replaces
+  them, keeping a choice made meanwhile. Signing out forgets the list.
   **Send files…** opens `send.html` in a tab, because Firefox closes the popup
   when a file picker opens. That page sends files (chosen, or dropped anywhere
   on the page), a note, or both. The list below the file picker shows each
