@@ -33,7 +33,6 @@ that device already chosen.
 * `selfpush-v0.13.2.apk`: the Android app, signed with the Selfpush release key. It has not changed since 0.13.1.
 * `selfpush-chrome.zip`: the extension (0.5.2) for Chrome, Edge and Brave (Load unpacked).
 * `selfpush-firefox.xpi`: the extension (0.5.2) for Firefox, signed by Mozilla.
-* `selfpush-firefox.zip`: the same extension, unsigned, as sent to Mozilla.
 * `SHA256SUMS`: SHA-256 checksums of these files.
 * Server image: `ghcr.io/mehyar-als/selfpush:v0.13.2` (also `:latest`), for Linux amd64 and arm64.
 

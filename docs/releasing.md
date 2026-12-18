@@ -71,10 +71,11 @@ From v0.11.0 a release also carries the browser extension (`extension/`):
   version (from `VERSION`) like the APK, not the extension's own version.
 - The owner uploads the Firefox zip on addons.mozilla.org as **On your own**
   (unlisted) and downloads the signed `.xpi`. Attach it as
-  `selfpush-firefox-v<version>.xpi`, with both zips under the names
-  `package.sh` gave them. From v0.13.3 the names carry the version (owner,
-  2026-12-18), so the README's buttons open the latest release page instead
-  of downloading a file.
+  `selfpush-firefox-v<version>.xpi`, and the Chrome zip under the name
+  `package.sh` gave it. The Firefox zip is only for Mozilla: it is unsigned,
+  so Firefox will not install it, and releases leave it out. From v0.13.3
+  the names carry the version (owner, 2026-12-18), so the README's buttons
+  open the latest release page instead of downloading a file.
 - A release can be published before Mozilla signs: add the `.xpi` later with
   `gh release upload v<version> selfpush-firefox-v<version>.xpi` and
   regenerate `SHA256SUMS`.
