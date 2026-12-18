@@ -597,8 +597,37 @@ fn url_normalize(s: &str) -> String {
     out
 }
 
-/// The web folder's files, embedded.
+/// The web folder's files, embedded, with asset links versioned for caching
+/// (`files::version_links`).
 pub fn file(name: &str) -> &'static str {
+    static FILES: std::sync::LazyLock<std::collections::HashMap<&'static str, String>> =
+        std::sync::LazyLock::new(|| {
+            FILE_NAMES
+                .iter()
+                .map(|&n| (n, super::files::version_links(embedded(n))))
+                .collect()
+        });
+    FILES.get(name).map_or("", String::as_str)
+}
+
+const FILE_NAMES: &[&str] = &[
+    "account.html",
+    "account-setup.html",
+    "admin-account.html",
+    "admin.html",
+    "automation.html",
+    "delivery.html",
+    "devices.html",
+    "inbox.html",
+    "index.html",
+    "layout.html",
+    "link.html",
+    "login.html",
+    "oidc-error.html",
+    "setup.html",
+];
+
+fn embedded(name: &str) -> &'static str {
     match name {
         "account.html" => include_str!("../../web/account.html"),
         "account-setup.html" => include_str!("../../web/account-setup.html"),

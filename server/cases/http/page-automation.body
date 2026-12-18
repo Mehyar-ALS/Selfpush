@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
   <meta name="text-scale" content="scale">
-  <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/favicon.ico?v=[..]" sizes="32x32">
+  <link rel="icon" href="/icon.svg?v=[..]" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=[..]">
+  <link rel="stylesheet" href="/style.css?v=[..]">
   <link rel="expect" href="#content" blocking="render">
-  <script src="/app.js" defer></script>
+  <script src="/app.js?v=[..]" defer></script>
   <title>Automation - Selfpush</title>
 </head>
 <body>

@@ -104,6 +104,8 @@ const PORTED: &[&str] = &[
     "GET /healthz",
     "GET /readyz",
     "GET /favicon.ico",
+    "GET /icon.svg",
+    "GET /apple-touch-icon.png",
     "GET /style.css",
     "GET /app.js",
     "GET /inbox.js",
@@ -363,8 +365,10 @@ impl App {
         match pattern {
             "GET /healthz" => Resp::new().json(200, &serde_json::json!({"status": "ok"})),
             "GET /readyz" => self.readyz(),
-            "GET /favicon.ico" => Resp::new().status(204),
-            "GET /style.css"
+            "GET /favicon.ico"
+            | "GET /icon.svg"
+            | "GET /apple-touch-icon.png"
+            | "GET /style.css"
             | "GET /app.js"
             | "GET /inbox.js"
             | "GET /code.js"
@@ -373,7 +377,7 @@ impl App {
                     .iter()
                     .find(|a| pattern.ends_with(a.path))
                     .expect("asset");
-                files::serve(&r.method, &r.headers, asset)
+                files::serve(&r.method, &r.raw_query, &r.headers, asset)
             }
             "GET /{$}" => self.index(&r),
             "GET /login" => self.login_page(&r),
@@ -659,6 +663,8 @@ fn routes(cfg: &Config) -> Vec<&'static str> {
         "GET /{$}",
         "GET /style.css",
         "GET /favicon.ico",
+        "GET /icon.svg",
+        "GET /apple-touch-icon.png",
         "/",
     ]);
     r

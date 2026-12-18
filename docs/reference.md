@@ -339,6 +339,18 @@ head waits for `#content` to be parsed before the new page is shown
 motion is requested, or in browsers without cross-document view transitions,
 such as Firefox; they change pages at once.
 
+Pages link their stylesheet, scripts and icons with the first 12 hex digits
+of the file's SHA-256 (`/style.css?v=ab6a17333a5d`). A request with the
+current value gets `Cache-Control: public, max-age=31536000, immutable`, so
+after the first page the browser loads them from its cache without asking.
+A changed file gets a new URL. Requests without `v`, or with an old value
+after an update, keep the server's default `no-store`. Pages themselves stay
+`no-store`, so after signing out the back button cannot show the inbox.
+The browser tab and bookmarks show the emerald paper plane
+(`/icon.svg`, with `/favicon.ico` at 16 and 32 px for browsers without SVG
+icons); iOS home-screen shortcuts use `/apple-touch-icon.png` (180 px,
+square, as iOS rounds the corners itself).
+
 ### Inbox
 
 Signed-in users send notes and links at `/inbox`: an optional title (up to
@@ -842,6 +854,7 @@ For development, load the folder itself: in Firefox open
 | `GET /delivery-test` | Browser UI for sending a synthetic Android delivery hint |
 | `GET /delivery-test.js` | Client-side test sender; the endpoint is not sent to or stored by Selfpush |
 | `GET /v1/items/ZGVsaXZlcnktdGVzdC0wMQ` | Fixed synthetic test item, using the public spike token or an active device credential |
+| `GET /style.css`, `/app.js`, `/inbox.js`, `/code.js`, `/delivery-test.js`, `/favicon.ico`, `/icon.svg`, `/apple-touch-icon.png` | Embedded web files; cached for a year with the current `?v=` version (see Web layout), otherwise `no-store` |
 | `GET /healthz` | `200 {"status":"ok"}` when the HTTP process is alive |
 | `GET /readyz` | `200 {"status":"ok"}` when the database connection responds; otherwise `503 {"status":"unavailable"}` |
 | Unimplemented routes, including other `/api/v1/*` paths | `404 {"error":{"code":"NOT_FOUND","message":"Endpoint not available"}}` |

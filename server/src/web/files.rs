@@ -5,6 +5,10 @@ use axum::body::Body;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 
+use std::sync::LazyLock;
+
+use sha2::{Digest, Sha256};
+
 use super::{respond, respond_body};
 
 /// A web asset embedded in the server binary.
@@ -47,7 +51,61 @@ pub static ASSETS: &[Asset] = &[
         body: include_bytes!("../../web/delivery-test.js"),
         needs_login: false,
     },
+    Asset {
+        path: "/favicon.ico",
+        content_type: "image/x-icon",
+        body: include_bytes!("../../web/favicon.ico"),
+        needs_login: false,
+    },
+    Asset {
+        path: "/icon.svg",
+        content_type: "image/svg+xml",
+        body: include_bytes!("../../web/icon.svg"),
+        needs_login: false,
+    },
+    Asset {
+        path: "/apple-touch-icon.png",
+        content_type: "image/png",
+        body: include_bytes!("../../web/apple-touch-icon.png"),
+        needs_login: false,
+    },
 ];
+
+impl Asset {
+    /// The first 12 hex digits of the SHA-256 of the body: pages link to
+    /// `path?v=version`, which changes whenever the file does.
+    pub fn version(&self) -> &'static str {
+        static VERSIONS: LazyLock<Vec<String>> = LazyLock::new(|| {
+            ASSETS
+                .iter()
+                .map(|a| {
+                    Sha256::digest(a.body)[..6]
+                        .iter()
+                        .map(|b| format!("{b:02x}"))
+                        .collect()
+                })
+                .collect()
+        });
+        let i = ASSETS
+            .iter()
+            .position(|a| a.path == self.path)
+            .expect("asset in ASSETS");
+        &VERSIONS[i]
+    }
+}
+
+/// `html` with every quoted asset path (`"/style.css"`) replaced by its
+/// versioned URL (`"/style.css?v=..."`).
+pub fn version_links(html: &str) -> String {
+    let mut out = html.to_string();
+    for a in ASSETS {
+        let quoted = format!("\"{}\"", a.path);
+        if out.contains(&quoted) {
+            out = out.replace(&quoted, &format!("\"{}?v={}\"", a.path, a.version()));
+        }
+    }
+    out
+}
 
 /// Go's `textproto.TrimString`.
 fn trim(s: &str) -> &str {
@@ -251,12 +309,23 @@ fn boundary() -> String {
 }
 
 /// Answers `req` with `asset` as Go's `serveContent` would.
-pub fn serve(method: &Method, rh: &HeaderMap, asset: &Asset) -> Response {
+///
+/// A request for the current version (`?v=` as `version_links` writes it) may
+/// be kept for a year: a changed file gets a new URL. Any other request keeps
+/// the server's default `no-store`, so an outdated version is never cached
+/// under a URL that pages may still use.
+pub fn serve(method: &Method, raw_query: &str, rh: &HeaderMap, asset: &Asset) -> Response {
     let mut h = HeaderMap::new();
     h.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static(asset.content_type),
     );
+    if raw_query == format!("v={}", asset.version()) {
+        h.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=31536000, immutable"),
+        );
+    }
     serve_content(method, rh, h, Content::Bytes(asset.body))
 }
 
@@ -427,4 +496,43 @@ pub fn serve_content(
         }
     };
     respond_body(h, status, body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cache_control(query: &str) -> String {
+        let asset = ASSETS.iter().find(|a| a.path == "/style.css").unwrap();
+        let res = serve(&Method::GET, query, &HeaderMap::new(), asset);
+        res.headers()[header::CACHE_CONTROL]
+            .to_str()
+            .unwrap()
+            .to_string()
+    }
+
+    #[test]
+    fn only_the_current_version_is_cached() {
+        let style = ASSETS.iter().find(|a| a.path == "/style.css").unwrap();
+        let current = format!("v={}", style.version());
+        assert_eq!(
+            cache_control(&current),
+            "public, max-age=31536000, immutable"
+        );
+        assert_eq!(cache_control(""), "no-store");
+        assert_eq!(cache_control("v=000000000000"), "no-store");
+    }
+
+    #[test]
+    fn links_name_the_current_version() {
+        let style = ASSETS.iter().find(|a| a.path == "/style.css").unwrap();
+        let html = version_links(r#"<link href="/style.css"><a href="/style.css-not">"#);
+        assert_eq!(
+            html,
+            format!(
+                r#"<link href="/style.css?v={}"><a href="/style.css-not">"#,
+                style.version()
+            )
+        );
+    }
 }
