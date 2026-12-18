@@ -5,7 +5,7 @@
 
     <!-- Onboarding -->
     <string name="onboarding_title">Connect this phone</string>
-    <string name="onboarding_intro">On the Selfpush website, choose Devices → Add device. Scan the QR code with your camera or enter the details below.</string>
+    <string name="onboarding_intro">Open Devices → Add a device on your Selfpush website. Scan the QR code with your camera or enter the details below.</string>
     <string name="onboarding_server">Server address</string>
     <string name="onboarding_server_placeholder">selfpush.example.com</string>
     <string name="onboarding_server_hint">The address of your Selfpush website</string>
@@ -289,7 +289,7 @@
     <string name="send_remove_file">Remove %1$s</string>
     <string name="send_files_hint">Each file arrives as its own push. The title and note go with the first one.</string>
     <string name="send_files_hint_no_title">Each file arrives as its own push. The note goes with the first one.</string>
-    <string name="send_server_note">Pushes are stored on your server, not end-to-end encrypted: don\'t send passwords.</string>
+    <string name="send_server_note">Your server stores pushes without end-to-end encryption. Avoid sending passwords.</string>
     <string name="send_lost_files">Some attached files were cleaned up while this screen was open. Attach them again.</string>
     <plurals name="send_unreadable">
         <item quantity="one">Selfpush could not read one of the files. It was left out.</item>

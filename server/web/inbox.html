@@ -29,22 +29,31 @@
     {{- end}}
     <search class="feed-tools">
     <form class="filter" method="get" action="/inbox">
-      <label for="show">Show</label>
+      <label class="visually-hidden" for="show">Show pushes from</label>
       <select id="show" name="show" data-auto-submit>
         {{- range .Filters}}
         <option value="{{.Value}}"{{if eq .Value $.Show}} selected{{end}}>{{.Label}}</option>
         {{- end}}
       </select>
-      <label class="visually-hidden" for="push-search">Search pushes</label>
-      <input id="push-search" name="q" type="search" autocomplete="off" placeholder="Search this history" value="{{.Query}}"
-        aria-controls="feed" aria-keyshortcuts="/">
+      <div class="push-search">
+        {{template "i-search"}}
+        <label class="visually-hidden" for="push-search">Search pushes</label>
+        <input id="push-search" name="q" type="search" autocomplete="off" placeholder="Search pushes" value="{{.Query}}"
+          aria-controls="feed" aria-keyshortcuts="/">
+        <kbd aria-hidden="true">/</kbd>
+      </div>
       <button type="submit" class="secondary" data-auto-submit-hide>Apply</button>
     </form>
     </search>
     <p id="announce" class="visually-hidden" role="status"></p>
     {{- if not .Devices}}
-    <p class="help no-devices">Pushes stay on this website until you connect a phone or browser. <a href="/devices">Add a device</a></p>
+    <p class="help no-devices">{{template "i-devices"}}<span>Pushes stay here until you <a href="/devices">connect a phone or browser</a>.</span></p>
     {{- end}}
+    <div id="no-results" class="empty" hidden>
+      {{template "i-search"}}
+      <strong>No matching pushes</strong>
+      <button type="button" class="secondary" id="clear-search">Clear search</button>
+    </div>
     <div id="feed" class="feed" data-cursor="{{.Cursor}}">
       {{- range .Days}}
       <section class="day" aria-label="{{.Name}}">
@@ -102,7 +111,7 @@
         </ol>
       </section>
       {{- else}}
-      <p class="empty">{{template "i-inbox"}}{{if .Show}}Nothing here for this filter.{{else}}No pushes yet. Write one below.{{end}}</p>
+      <p class="empty">{{template "i-inbox"}}{{if .Show}}<strong>No pushes from this source</strong><a href="/inbox">Show all pushes</a>{{else}}<strong>No pushes yet</strong>Write a note, paste a link or attach a file below.{{end}}</p>
       {{- end}}
       {{- if .More}}
       <p class="help more">Only the 50 most recent pushes are shown.</p>
@@ -149,7 +158,7 @@
         <button type="submit" class="send">{{template "i-send"}}<span>Send</span></button>
       </div>
     </div>
-    <p class="composer-note">Pushes are stored on this server, not end-to-end encrypted: don't send passwords.</p>
+    <p class="composer-note">This server stores pushes without end-to-end encryption. Avoid sending passwords.</p>
   </form>
 </body>
 </html>

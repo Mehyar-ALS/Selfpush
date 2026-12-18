@@ -40,7 +40,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
@@ -55,6 +57,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -161,32 +164,12 @@ fun SendScreen(onBack: () -> Unit, viewModel: SendViewModel = hiltViewModel()) {
                 Text(stringResource(R.string.home_account_disabled), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
             TargetMenu(ui, onChoose = viewModel::choose)
-            if (ui.titles) {
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
-                    value = viewModel.title,
-                    onValueChange = { viewModel.title = it },
-                    label = { Text(stringResource(R.string.send_title_label)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            val tooLong = viewModel.tooLong
-            OutlinedTextField(
-                shape = MaterialTheme.shapes.medium,
-                value = viewModel.body,
-                onValueChange = { viewModel.body = it },
-                label = { Text(stringResource(R.string.send_body_label)) },
-                minLines = 7,
-                isError = tooLong,
-                supportingText = if (tooLong) {
-                    { Text(stringResource(R.string.share_too_long, NumberFormat.getIntegerInstance().format(PushLimits.MAX_BODY))) }
-                } else {
-                    null
-                },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth(),
+            PushEditor(
+                title = if (ui.titles) viewModel.title else null,
+                body = viewModel.body,
+                tooLong = viewModel.tooLong,
+                onTitleChange = { viewModel.title = it },
+                onBodyChange = { viewModel.body = it },
             )
             ui.files.forEach { file -> Attachment(file, onRemove = { viewModel.remove(file) }) }
             if (ui.attaching > 0) {
@@ -222,6 +205,56 @@ fun SendScreen(onBack: () -> Unit, viewModel: SendViewModel = hiltViewModel()) {
                 stringResource(R.string.send_server_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** The two fields share a writing surface. The label and underline show focus. */
+@Composable
+private fun PushEditor(
+    title: String?,
+    body: String,
+    tooLong: Boolean,
+    onTitleChange: (String) -> Unit,
+    onBodyChange: (String) -> Unit,
+) {
+    val paper = MaterialTheme.colorScheme.surfaceContainerLow
+    val colors = TextFieldDefaults.colors(
+        focusedContainerColor = paper,
+        unfocusedContainerColor = paper,
+        errorContainerColor = paper,
+        unfocusedIndicatorColor = Color.Transparent,
+    )
+    Surface(color = paper, shape = MaterialTheme.shapes.medium) {
+        Column(Modifier.padding(vertical = 4.dp)) {
+            if (title != null) {
+                TextField(
+                    value = title,
+                    onValueChange = onTitleChange,
+                    label = { Text(stringResource(R.string.send_title_label)) },
+                    textStyle = MaterialTheme.typography.titleMedium,
+                    singleLine = true,
+                    colors = colors,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            }
+            TextField(
+                value = body,
+                onValueChange = onBodyChange,
+                label = { Text(stringResource(R.string.send_body_label)) },
+                minLines = 5,
+                isError = tooLong,
+                colors = colors,
+                supportingText = if (tooLong) {
+                    { Text(stringResource(R.string.share_too_long, NumberFormat.getIntegerInstance().format(PushLimits.MAX_BODY))) }
+                } else {
+                    null
+                },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -357,6 +390,7 @@ private fun SendBar(canSend: Boolean, sending: Boolean, onPhotos: () -> Unit, on
             Button(
                 onClick = onSend,
                 enabled = canSend,
+                shape = MaterialTheme.shapes.medium,
                 contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {

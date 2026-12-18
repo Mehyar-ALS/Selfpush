@@ -19,7 +19,38 @@ function setFiles(files) {
   const list = new DataTransfer();
   for (const file of files) list.items.add(file);
   $("files").files = list.files;
+  showFiles();
 }
+
+// The native file input remains the source of truth, including after a partial upload.
+function showFiles() {
+  const files = [...$("files").files];
+  const rows = files.map((file, index) => {
+    const row = document.createElement("li");
+    const name = document.createElement("span");
+    name.textContent = file.name;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "secondary";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", "Remove " + file.name);
+    remove.disabled = sending;
+    remove.addEventListener("click", () => {
+      setFiles(files.filter((_, i) => i !== index));
+      const buttons = $("attachments").querySelectorAll("button");
+      (buttons[index] ?? buttons[index - 1] ?? $("files")).focus();
+      status("Removed " + file.name + ".");
+    });
+    row.append(name, remove);
+    return row;
+  });
+  $("attachments").replaceChildren(...rows);
+}
+
+$("files").addEventListener("change", () => {
+  showFiles();
+  status("");
+});
 
 const hasFiles = (event) => event.dataTransfer?.types.includes("Files");
 
@@ -39,7 +70,8 @@ document.addEventListener("drop", (event) => {
   event.preventDefault();
   if (sending || $("send-form").hidden) return;
   setFiles([...$("files").files, ...event.dataTransfer.files]);
-  status($("files").files.length + " files chosen.");
+  const count = $("files").files.length;
+  status(count === 1 ? "1 file chosen." : count + " files chosen.");
 });
 
 window.addEventListener("beforeunload", (event) => {
@@ -55,11 +87,13 @@ function busy(on) {
   sending = on;
   $("send").disabled = on;
   $("files").disabled = on;
+  for (const button of $("attachments").querySelectorAll("button")) button.disabled = on;
   $("progress-row").hidden = !on;
 }
 
 $("send-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (sending) return;
   const files = [...$("files").files];
   const title = $("title").hidden ? "" : $("title").value;
   const note = $("note").value;
@@ -97,6 +131,7 @@ $("send-form").addEventListener("submit", async (event) => {
     await saveTarget(ext, target);
     $("send-form").reset();
     select.value = target;
+    showFiles();
     const what = files.length === 1 ? files[0].name : files.length + " files";
     status("Sent " + what + " to " + targetName(select) + ".", "ok");
   } catch (error) {

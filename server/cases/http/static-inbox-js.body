@@ -170,6 +170,7 @@
   // Search hides the pushes on this page that don't match. The device and sender
   // filters stay on the server and work without JavaScript.
 
+  const noResults = document.getElementById('no-results');
   const applySearch = () => {
     if (!search) return;
     const feed = document.getElementById('feed');
@@ -185,9 +186,15 @@
       day.hidden = dayMatches === 0;
       matches += dayMatches;
     }
+    if (noResults) noResults.hidden = !query || matches > 0 || !feed.querySelector('.day');
     return query ? matches : null;
   };
   if (search) {
+    document.getElementById('clear-search')?.addEventListener('click', () => {
+      search.value = '';
+      applySearch();
+      search.focus();
+    });
     search.addEventListener('input', () => {
       const matches = applySearch();
       if (matches !== null) announce(matches + (matches === 1 ? ' matching push' : ' matching pushes'));
@@ -613,6 +620,7 @@
   document.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Escape') {
+      if ('popover' in HTMLElement.prototype && document.getElementById('account-panel')?.matches(':popover-open')) return;
       const menu = document.activeElement?.closest('details[open]') ?? document.querySelector('main details[open]');
       if (menu) {
         event.preventDefault();

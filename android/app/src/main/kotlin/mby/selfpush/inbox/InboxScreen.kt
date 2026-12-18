@@ -11,10 +11,11 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -27,15 +28,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -69,10 +70,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -169,7 +172,12 @@ fun InboxScreen(
                 onClick = onSend,
                 expanded = atTop,
                 containerColor = MaterialTheme.colorScheme.primary,
-                icon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
+                icon = {
+                    Icon(
+                        painterResource(R.drawable.ic_send),
+                        contentDescription = if (atTop) null else stringResource(R.string.inbox_send),
+                    )
+                },
                 text = { Text(stringResource(R.string.inbox_send)) },
             )
         },
@@ -238,6 +246,13 @@ fun InboxScreen(
                             onAction = notifications::request,
                             modifier = listItemMotion(),
                         )
+                    }
+                }
+                if (!ui.loaded && ui.outbox.isEmpty()) {
+                    item(key = "loading", contentType = "loading") {
+                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                            LoadingIndicator()
+                        }
                     }
                 }
                 if (ui.loaded && ui.items.isEmpty() && ui.outbox.isEmpty()) {
@@ -340,28 +355,44 @@ private fun Avatar(look: AvatarLook, size: Dp = 36.dp) {
 
 @Composable
 private fun TypeFilters(selected: PushType?, onChoose: (PushType?) -> Unit) {
-    Row(
-        Modifier.readableWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        for (type in listOf(null, PushType.NOTE, PushType.LINK, PushType.FILE)) {
-            val label = when (type) {
-                null -> R.string.inbox_all_types
-                PushType.NOTE -> R.string.inbox_notes
-                PushType.LINK -> R.string.inbox_links
-                PushType.FILE -> R.string.inbox_files
+    val types = listOf(null, PushType.NOTE, PushType.LINK, PushType.FILE)
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.readableWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        // Keep every choice in view in split screen and at large font scales.
+        val columns = if (maxWidth < 248.dp * LocalDensity.current.fontScale) 2 else 4
+        FlowRow(
+            maxItemsInEachRow = columns,
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup()
+                .background(colors.surfaceContainer, MaterialTheme.shapes.medium)
+                .padding(4.dp),
+        ) {
+            for (type in types) {
+                val active = type == selected
+                val label = when (type) {
+                    null -> R.string.inbox_all_types
+                    PushType.NOTE -> R.string.inbox_notes
+                    PushType.LINK -> R.string.inbox_links
+                    PushType.FILE -> R.string.inbox_files
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(if (active) colors.primary else Color.Transparent)
+                        .selectable(active, role = Role.Tab, onClick = { onChoose(type) })
+                        .heightIn(min = 48.dp)
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (active) colors.onPrimary else colors.onSurfaceVariant,
+                    )
+                }
             }
-            FilterChip(
-                selected = type == selected,
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-                onClick = { onChoose(type) },
-                label = { Text(stringResource(label)) },
-                shape = CircleShape,
-                modifier = Modifier.heightIn(min = 48.dp),
-            )
         }
     }
 }
@@ -416,15 +447,19 @@ private fun FilterMenu(
 
 @Composable
 private fun DayHeader(label: String, modifier: Modifier = Modifier) {
-    Text(
-        label,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 12.dp)
-            .semantics { heading() },
-    )
+    Row(
+        modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { heading() },
+        )
+        HorizontalDivider(Modifier.weight(1f))
+    }
 }
 
 /** One push as a card: who sent it and when, then a preview of what it holds. */
@@ -490,7 +525,13 @@ private fun CardHeader(look: AvatarLook, name: String, destination: String?, tim
                 )
             }
         }
-        Text(time, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            time,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -515,7 +556,7 @@ private fun LinkContent(push: InboxPush, context: Context, onOpened: () -> Unit)
         val openLabel = stringResource(R.string.inbox_open_link, host)
         Surface(
             shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
@@ -556,6 +597,9 @@ private fun LinkContent(push: InboxPush, context: Context, onOpened: () -> Unit)
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                if (link != null) {
+                    Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }
